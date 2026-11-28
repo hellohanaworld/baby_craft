@@ -482,9 +482,9 @@ function itemNames(def) {
 // Store — localStorage 래퍼 (기기 안에만 저장)
 // ============================================================
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
-const NET_URL = './net.js?v=28';
+const NET_URL = './net.js?v=30';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 144;
+const GAME_V = 145;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -1973,6 +1973,19 @@ const SKILLS = {
   ],
 };
 const SKILL_KEYS = ['KeyZ', 'KeyX', 'KeyV', 'KeyR'];
+// 🏚️ 무너진 마을 (3-1): 집 둘레 터 5곳. 재료를 넣으면 (방 모두 같이) 다시 지어진다. at: 집(왼쪽 위) 기준 2x2 터의 왼쪽 위
+const TOWN = [
+  { id: 'hall',    emoji: '🏛️', ko: '촌장 집',   en: 'Chief hall', at: [0, -5],  needs: { wood: 20, stone: 15, brick: 6, clover: 3 },
+    roof: '#1e88e5', wall: '#ffe0b2', desc: ['마을의 중심. 촌장님이 돌아와요', 'Heart of the village. The chief returns'] },
+  { id: 'forge',   emoji: '⚒️', ko: '대장간',    en: 'Forge',      at: [-6, 0],  needs: { stone: 25, wood: 10, gem: 3 },
+    roof: '#616161', wall: '#bcaaa4', desc: ['집 앞에서 무기 · 옷 만들기', 'Craft gear right by home'] },
+  { id: 'kitchen', emoji: '🍲', ko: '화덕',      en: 'Kitchen',    at: [7, 0],   needs: { stone: 15, wood: 10, meat: 5, honey: 3 },
+    roof: '#e53935', wall: '#fff3e0', desc: ['음식 · 물약 만들기', 'Cook food and potions'] },
+  { id: 'farm',    emoji: '🥕', ko: '밭',        en: 'Farm',       at: [-6, 5],  needs: { wood: 10, sapling: 6, carrot: 8, apple: 5 },
+    desc: ['당근 · 사과를 길러요 (곧)', 'Grow carrots and apples (soon)'] },
+  { id: 'pen',     emoji: '🐾', ko: '동물 우리', en: 'Animal pen', at: [7, 5],   needs: { wood: 20, leather: 6, thorn: 6 },
+    desc: ['길들인 동물의 집 (곧)', 'A home for tamed animals (soon)'] },
+];
 const MP_MAX = 100;
 
 // ⚔️ 장비 능력치 (%): 공격 힘 / 막기(맞아도 안 다칠 확률) / 빠르기 / 치명타 (기본 CRIT_CHANCE 에 더한다)
@@ -4463,6 +4476,14 @@ const World = {
       }
     }
     this.stations = [];
+    // 🏚️ 마을 터: 둘레 한 칸까지 풀밭으로 치우고 2x2 칸을 막는다 (그림은 Render.drawTown)
+    this.town = [];
+    for (const b of TOWN) {
+      const x = this.house.x + b.at[0], y = this.house.y + b.at[1];
+      for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) t[(y + dy) * W + x + dx] = TILE.GRASS;
+      for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) t[(y + dy) * W + x + dx] = TILE.STATION;
+      this.town.push({ id: b.id, def: b, x, y });
+    }
     for (const [at, kind] of [[tent, 'tent'], [this.mazeForge, 'forge'], ...(this.mazes || []).filter(m => m.forge).map(m => [m.forge, 'forge'])]) {
       if (!at) continue;
       t[at.y * W + at.x] = TILE.STATION;
@@ -4535,6 +4556,7 @@ const World = {
     }
     // ⚒️ 대장간 불도 어두운 미로를 밝힌다
     for (const st of this.stations || []) if (st.kind === 'forge' && this.tile(st.x, st.y) === TILE.STATION) this.torches.push({ x: st.x * T + T / 2, y: st.y * T + T / 2 });
+    for (const b of this.town || []) if (Town.built(b.id)) this.torches.push({ x: (b.x + 1) * T, y: (b.y + 1) * T });
   },
   // 그 탄의 제작대 (그 칸이 그대로일 때만)
   stationIn(stage) { return (this.stations || []).find(st => this.stageAt(st.x, st.y) === stage && this.tile(st.x, st.y) === TILE.STATION); },
@@ -6510,6 +6532,151 @@ const Particles = {
 };
 
 // ============================================================
+// 🏚️ Town — 무너진 마을 되살리기. 넣은 재료 수는 방 모두 같이 (rooms/{방}/town), 혼자 하면 이 기기 저장에
+// ============================================================
+const Town = {
+  prog: {}, // { hall: { wood: 3, ... }, ... }
+  def(id) { return TOWN.find(b => b.id === id); },
+  have(id, item) { return Math.max(0, (this.prog[id] || {})[item] | 0); },
+  left(id, item) { return Math.max(0, this.def(id).needs[item] - this.have(id, item)); },
+  built(id) { const d = this.def(id); return !!d && Object.keys(d.needs).every(k => this.left(id, k) === 0); },
+  // 0 ~ 1
+  ratio(id) {
+    const d = this.def(id), total = Object.values(d.needs).reduce((a, b) => a + b, 0);
+    return Object.keys(d.needs).reduce((a, k) => a + Math.min(d.needs[k], this.have(id, k)), 0) / total;
+  },
+  count() { return TOWN.filter(b => this.built(b.id)).length; },
+  load(v) { this.prog = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {}; World.findTorches(); },
+
+  // 다른 사람이 넣었다 (방): 새로 다 지어진 건물은 축하
+  onRemote(v) {
+    const before = new Set(TOWN.filter(b => this.built(b.id)).map(b => b.id));
+    this.prog = v && typeof v === 'object' ? v : {};
+    World.findTorches();
+    // 방에 처음 붙을 때 받은 것 (이미 지어진 건물)은 축하하지 않는다
+    if (this.synced) for (const b of TOWN) if (this.built(b.id) && !before.has(b.id) && this.justMine !== b.id && this.pending !== b.id) this.celebrate(b.id, false);
+    this.synced = true;
+    if (this.panel) this.renderPanel();
+  },
+
+  // 재료 넣기 (n: 넣을 만큼, 남은 만큼만). 여럿이 하면 방에 동시에 넣어도 넘치지 않게 (transaction)
+  async give(id, item, n) {
+    n = Math.min(n, Game.inventory[item] | 0, this.left(id, item));
+    if (!(n > 0) || this.busy) return 0;
+    this.busy = true;
+    const was = this.built(id);
+    let added = n;
+    this.pending = id; // 방에서 바로 돌아오는 값으로 "다른 사람이 지었다" 축하를 하지 않게
+    try {
+      if (Multi.online && Multi.net && Multi.net.addTown) {
+        const r = await Multi.net.addTown(id, item, n, this.def(id).needs[item]);
+        added = r.add;
+        this.prog[id] = { ...(this.prog[id] || {}), [item]: Math.max(this.have(id, item), r.total) };
+      } else this.prog[id] = { ...(this.prog[id] || {}), [item]: this.have(id, item) + n };
+    } catch (e) { console.warn('[Town] 넣기 실패', e); added = 0; }
+    this.busy = false;
+    this.pending = null;
+    if (!(added > 0)) { Sfx.soft(); if (this.panel) this.renderPanel(); return 0; }
+    Game.inventory[item] -= added;
+    Game.renderInventory();
+    Game.gainXp(added * 2);
+    Sfx.pickup();
+    Floaters.add(Player.x, Player.y - 40, `${ITEMS[item].emoji} -${added}`, 14, { num: true, color: '#ffcc80', life: 0.9, vx: 0 });
+    if (!was && this.built(id)) { this.justMine = id; World.findTorches(); this.celebrate(id, true); setTimeout(() => { this.justMine = null; }, 3000); }
+    if (this.panel) this.renderPanel();
+    Game.writeSave();
+    return added;
+  },
+  async giveAll(id) {
+    for (const item of Object.keys(this.def(id).needs)) await this.give(id, item, 999);
+  },
+
+  celebrate(id, mine) {
+    const d = this.def(id), b = World.town.find(t => t.id === id);
+    Sfx.success();
+    burst();
+    Render.shake(0.3, 2);
+    if (b) for (let i = 0; i < 14; i++) Floaters.add((b.x + 1) * T + randFloat(-30, 30), (b.y + 1) * T - randFloat(0, 40), i % 2 ? '✨' : '🎉', 18);
+    toast(`${d.emoji} ${tr(d.ko, d.en)} ${tr('다시 지었어요!', 'rebuilt!')} (${this.count()}/${TOWN.length})`);
+    if (Store.settings.lang === 'en') Speech.speak(`The ${d.en} is rebuilt!`, 'en');
+    else Speech.speak(`${josa(d.ko, '이', '가')} 다시 생겼어요!`, 'ko');
+    if (mine) Game.gainXp(150);
+  },
+
+  // 터 옆에 서면: 다 못 지었으면 재료 넣는 창, 다 지은 대장간/화덕은 제작대
+  nearest() {
+    let best = null, bd = Infinity;
+    for (const b of World.town || []) {
+      if (World.tile(b.x, b.y) !== TILE.STATION) continue;
+      const d = Math.max(Math.abs(Player.x - (b.x + 1) * T), Math.abs(Player.y - (b.y + 1) * T));
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best ? { b: best, d: bd } : null;
+  },
+  check() {
+    const n = this.nearest();
+    if (!n || n.d > T * 2.2) { this.at = null; return; }
+    if (n.d > T * 1.75 || this.at === n.b.id || Buddy.on) return;
+    this.at = n.b.id;
+    this.open(n.b);
+  },
+  async open(b) {
+    const d = b.def;
+    if (this.built(b.id)) {
+      if (b.id === 'forge' || b.id === 'kitchen') {
+        Game.state = 'craft';
+        Input.reset();
+        Sfx.door();
+        toast(`${d.emoji} ${tr(d.ko, d.en)}`);
+        await Craft.show(d.emoji);
+        Game.state = 'play';
+      } else toast(`${d.emoji} ${tr(d.ko, d.en)} · ${tr(...d.desc)}`);
+      return;
+    }
+    Game.state = 'card';
+    Input.reset();
+    Sfx.door();
+    const ov = document.createElement('div');
+    ov.className = 'overlay town-panel';
+    document.body.appendChild(ov);
+    this.panel = { ov, b };
+    ov.addEventListener('pointerdown', e => {
+      const t = e.target.closest('[data-give],[data-all],[data-close]');
+      if (!t && e.target !== ov) return;
+      e.preventDefault(); e.stopPropagation();
+      if (!t || t.dataset.close != null) { this.close(); return; }
+      if (t.dataset.all != null) this.giveAll(b.id);
+      else this.give(b.id, t.dataset.give, 999);
+    });
+    this.renderPanel();
+    if (Store.settings.lang === 'en') Speech.speak(`Let's rebuild the ${d.en}!`, 'en');
+    else Speech.speak(`${josa(d.ko, '을', '를')} 다시 지어요!`, 'ko');
+  },
+  close() {
+    if (!this.panel) return;
+    this.panel.ov.remove();
+    this.panel = null;
+    Sfx.click();
+    if (Game.state === 'card') Game.state = 'play';
+  },
+  renderPanel() {
+    const { ov, b } = this.panel, d = b.def, pct = Math.round(this.ratio(b.id) * 100);
+    const rows = Object.entries(d.needs).map(([k, need]) => {
+      const got = this.have(b.id, k), mine = Game.inventory[k] | 0, left = this.left(b.id, k), it = ITEMS[k];
+      return `<div class="tw-row${left ? '' : ' done'}">${iconHtml(it)}<i>${itemNames(it).main}</i>` +
+        `<div class="tw-bar"><b style="width:${Math.round(Math.min(1, got / need) * 100)}%"></b><span>${got}/${need}</span></div>` +
+        (left ? `<button data-give="${k}"${mine ? '' : ' disabled'}>🎒${mine} ➜</button>` : '<em>✅</em>') + '</div>';
+    }).join('');
+    const can = Object.keys(d.needs).some(k => this.left(b.id, k) && (Game.inventory[k] | 0));
+    ov.innerHTML = `<div class="tw-box"><button class="tw-x" data-close>✕</button>` +
+      `<h2><span>🏚️</span> ${d.emoji} ${tr(d.ko, d.en)}</h2><p class="tw-desc">${tr(...d.desc)}</p>` +
+      `<div class="tw-total"><b style="width:${pct}%"></b><span>${pct}%</span></div>${rows}` +
+      `<button class="tw-all" data-all${can ? '' : ' disabled'}>${tr('🎒 있는 것 모두 넣기', '🎒 Give everything')}</button>` +
+      `<small>${Multi.online ? tr('👥 방 모두가 같이 지어요', '👥 Everyone in the room builds together') : tr('재료를 모아서 다시 와요', 'Gather materials and come back')}</small></div>`;
+  },
+};
+
+// ============================================================
 // ✨ Skills — 직업 스킬 (내 기기에서만 돌리고, 때리는 것은 Monsters.damage 로: 손님이면 방장에게 간다)
 // ============================================================
 const Skills = {
@@ -7231,6 +7398,7 @@ const Multi = {
     Session.set({ mode: 'host', code: this.net.code });
     this.mode = 'host';
     await this.uploadWorld();
+    if (this.net.setTown && Object.keys(Town.prog).length) await this.net.setTown(Town.prog).catch(() => {});
     this.listen();
     // 옛 연결이 늦게 방을 지웠으면 다시 연다 (바뀐 칸, 아이템도 다시 올린다)
     this.net.onRoom(async h => {
@@ -7363,6 +7531,8 @@ const Multi = {
 
   listen() {
     this.net.onPlayers(all => this.onPlayers(all));
+    Town.synced = false;
+    if (this.net.onTown) this.net.onTown(v => Town.onRemote(v));
     this.net.onTiles((i, v) => (v === null ? this.onTileGone(i) : World.setTile(i, fixLand(i, v))));
   },
 
@@ -8050,6 +8220,11 @@ const Render = {
         drawables.push({ y: st.y * T + T * 0.9, draw: () => this.hd(c => { const saved = this.ctx; this.ctx = c; try { this.drawStation(st, time); } finally { this.ctx = saved; } }) });
       }
     }
+    for (const b of World.town || []) {
+      if (World.tile(b.x, b.y) === TILE.STATION && Math.abs((b.x + 1) * T - this.camX - viewW / 2) < viewW && Math.abs((b.y + 1) * T - this.camY - viewH / 2) < viewH) {
+        drawables.push({ y: (b.y + 2) * T - 2, draw: () => this.hd(c => this.drawTown(c, b, time)) });
+      }
+    }
     this.hd(c => Skills.drawUnder(c, time));
     drawables.sort((a, b) => a.y - b.y).forEach(d => d.draw());
     this.hd(c => Skills.drawOver(c, time));
@@ -8224,6 +8399,7 @@ const Render = {
     for (const mz of World.mazes || []) if (World.tile(mz.goal.x, mz.goal.y) === TILE.CHEST) mark(mz.goal.x, mz.goal.y, '🎁');
     const bench = World.stationIn(st);
     if (bench) mark(bench.x, bench.y, STATION_EMOJI[bench.kind]);
+    for (const b of World.town || []) if (World.tile(b.x, b.y) === TILE.STATION) mark(b.x + 0.5, b.y + 0.5, Town.built(b.id) ? b.def.emoji : '🏚️');
     g.globalAlpha = 1;
     // 지금 낮인지 밤인지 (왼쪽 위)
     {
@@ -8239,6 +8415,109 @@ const Render = {
   },
 
   // 2탄 ⛺ 클로버 텐트 / 3탄 ⚒️ 대장간: 한 칸 자리에 칸보다 크게 그린다 (위에 🔨 표시가 둥실)
+  // 🏚️ 마을 터 (2x2 칸): 무너진 벽 + 돌무더기 + 진행 막대 / 다 지으면 건물
+  drawTown(c, b, time) {
+    const d = b.def, x0 = b.x * T, y0 = b.y * T, w = 2 * T, cx = x0 + T, by = y0 + 2 * T, built = Town.built(b.id);
+    c.save();
+    c.fillStyle = 'rgba(0,0,0,.22)';
+    c.beginPath(); c.ellipse(cx, by - 4, T * 1.05, 7, 0, 0, Math.PI * 2); c.fill();
+    const rect = (x, y, ww, hh, col) => { c.fillStyle = col; c.fillRect(x, y, ww, hh); };
+    if (!built) {
+      // 흙바닥 + 부서진 돌벽 + 널빤지 + 돌무더기
+      c.fillStyle = '#a1887f';
+      c.beginPath(); c.ellipse(cx, by - 12, T * 0.98, T * 0.62, 0, 0, Math.PI * 2); c.fill();
+      const wall = (x, hh) => {
+        for (let r = 0; r < hh; r++) for (let k = 0; k < 2; k++) {
+          rect(x + k * 7 + (r % 2) * 3, by - 14 - r * 6, 6, 5, r % 2 ? '#9e9e9e' : '#bdbdbd');
+        }
+      };
+      wall(x0 + 3, 4); wall(x0 + w - 18, 2); wall(cx - 6, 1);
+      c.save();
+      c.translate(cx + 2, by - 22); c.rotate(-0.5);
+      rect(-14, -2, 28, 4, '#8d6e63'); rect(-10, 4, 22, 4, '#795548');
+      c.restore();
+      for (const [dx, dy, r] of [[-10, -6, 5], [6, -4, 6], [16, -10, 4], [-20, -12, 4], [0, -14, 3]]) {
+        c.fillStyle = '#9e9e9e'; c.beginPath(); c.arc(cx + dx, by + dy, r, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#e0e0e0'; c.beginPath(); c.arc(cx + dx - r * 0.3, by + dy - r * 0.3, r * 0.35, 0, Math.PI * 2); c.fill();
+      }
+      // 팻말
+      rect(cx + T * 0.55, by - 30, 3, 22, '#6d4c41');
+      rect(cx + T * 0.55 - 9, by - 40, 21, 14, '#a1683a');
+      c.font = `11px ${FONT_EMOJI}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#000';
+      c.fillText(d.emoji, cx + T * 0.55 + 1.5, by - 33);
+    } else if (b.id === 'farm') {
+      // 울타리 친 밭 + 당근 줄
+      rect(x0 + 2, by - T * 1.5, w - 4, T * 1.4, '#6d4c41');
+      for (let r = 0; r < 3; r++) {
+        rect(x0 + 6, by - T * 1.35 + r * 14, w - 12, 6, '#5d4037');
+        for (let k = 0; k < 5; k++) {
+          const px = x0 + 10 + k * ((w - 20) / 4), py = by - T * 1.35 + r * 14;
+          c.fillStyle = '#43a047'; c.beginPath(); c.ellipse(px, py - 1, 2.5, 4.5, Math.sin(time * 2 + k + r) * 0.2, 0, Math.PI * 2); c.fill();
+          c.fillStyle = '#fb8c00'; c.fillRect(px - 1.5, py + 2, 3, 3);
+        }
+      }
+      for (let k = 0; k <= 6; k++) rect(x0 + 1 + k * ((w - 4) / 6), by - T * 1.6, 2.5, T * 1.55, '#a1683a');
+      rect(x0, by - T * 1.45, w, 2.5, '#8d5a2b'); rect(x0, by - 6, w, 2.5, '#8d5a2b');
+    } else if (b.id === 'pen') {
+      // 나무 울타리 우리 + 짚더미 + 물통
+      rect(x0 + 2, by - T * 1.5, w - 4, T * 1.4, '#c5e1a5');
+      c.fillStyle = '#fdd835'; c.beginPath(); c.ellipse(x0 + w * 0.32, by - T * 0.9, 11, 8, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#f9a825'; for (let k = 0; k < 6; k++) c.fillRect(x0 + w * 0.32 - 9 + k * 3, by - T * 0.9 - 6 + (k % 2) * 4, 1.5, 8);
+      rect(x0 + w * 0.62, by - T * 0.75, 16, 9, '#8d6e63'); rect(x0 + w * 0.62 + 2, by - T * 0.75 + 1, 12, 3, '#4fc3f7');
+      for (let k = 0; k <= 6; k++) rect(x0 + 1 + k * ((w - 4) / 6), by - T * 1.6, 3, T * 1.55, '#8d5a2b');
+      rect(x0, by - T * 1.4, w, 3, '#a1683a'); rect(x0, by - T * 0.8, w, 3, '#a1683a'); rect(x0, by - 7, w, 3, '#a1683a');
+    } else {
+      // 집: 벽 + 지붕 + 문 + 창문 (대장간은 굴뚝 불, 화덕은 연기)
+      const top = by - T * 1.25, roofTop = by - T * 2.05;
+      rect(x0 + 5, top, w - 10, by - top - 2, d.wall);
+      c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 1; c.strokeRect(x0 + 5.5, top + 0.5, w - 11, by - top - 3);
+      if (b.id === 'forge') for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) rect(x0 + 7 + k * 13 + (r % 2) * 5, top + 3 + r * 9, 10, 6, '#a1887f');
+      c.fillStyle = d.roof;
+      c.beginPath(); c.moveTo(x0 - 2, top + 3); c.lineTo(cx, roofTop); c.lineTo(x0 + w + 2, top + 3); c.closePath(); c.fill();
+      c.fillStyle = 'rgba(255,255,255,.18)';
+      c.beginPath(); c.moveTo(x0 - 2, top + 3); c.lineTo(cx, roofTop); c.lineTo(cx, top + 3); c.closePath(); c.fill();
+      if (b.id !== 'hall') {
+        rect(x0 + w - 20, roofTop + 8, 8, 14, '#5d4037');
+        for (let i = 0; i < 3; i++) {
+          const k = (time * 0.5 + i / 3) % 1;
+          c.fillStyle = b.id === 'forge' ? `rgba(255,${150 + 80 * k | 0},60,${0.7 * (1 - k)})` : `rgba(220,220,220,${0.55 * (1 - k)})`;
+          c.beginPath(); c.arc(x0 + w - 16 + Math.sin(k * 6 + i) * 3, roofTop + 4 - k * 20, 3 + k * 4, 0, Math.PI * 2); c.fill();
+        }
+      }
+      rect(cx - 6, by - 18, 12, 16, '#6d4c41'); c.fillStyle = '#ffd54f'; c.fillRect(cx + 3, by - 10, 2, 2);
+      const lit = DayNight.state().moon ? '#ffe082' : '#b3e5fc';
+      rect(x0 + 10, top + 8, 10, 9, lit); rect(x0 + w - 20, top + 8, 10, 9, lit);
+      c.fillStyle = '#5d4037'; c.fillRect(x0 + 14.5, top + 8, 1, 9); c.fillRect(x0 + w - 15.5, top + 8, 1, 9);
+      if (b.id === 'hall') {
+        rect(cx - 1, roofTop - 14, 2, 14, '#5d4037');
+        c.fillStyle = '#e53935'; c.beginPath(); c.moveTo(cx + 1, roofTop - 14); c.lineTo(cx + 12 + Math.sin(time * 4) * 1.5, roofTop - 10); c.lineTo(cx + 1, roofTop - 6); c.fill();
+      }
+    }
+    c.restore();
+    // 이름 / 진행 막대 (글자는 맨 위에)
+    this.later(ctx => {
+      const sx = cx, sy = built ? by - T * (b.id === 'farm' || b.id === 'pen' ? 1.75 : 2.3) : by - T * 1.45;
+      ctx.save();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (built) {
+        ctx.font = `900 12px ${FONT_UI}`;
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(62,39,35,.85)'; ctx.fillStyle = '#fff';
+        const label = `${d.emoji} ${tr(d.ko, d.en)}`;
+        ctx.strokeText(label, sx, sy); ctx.fillText(label, sx, sy);
+      } else {
+        const p = Town.ratio(b.id), bw = 64, bh = 9;
+        ctx.fillStyle = 'rgba(40,24,18,.65)'; ctx.fillRect(sx - bw / 2 - 2, sy - bh / 2 - 2, bw + 4, bh + 4);
+        ctx.fillStyle = '#ffb74d'; ctx.fillRect(sx - bw / 2, sy - bh / 2, bw * p, bh);
+        ctx.font = `900 9px ${FONT_UI}`; ctx.fillStyle = '#fff';
+        ctx.fillText(`${Math.round(p * 100)}%`, sx, sy + 0.5);
+        ctx.font = `900 11px ${FONT_UI}`; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(62,39,35,.85)';
+        const label = `🏚️ ${tr(d.ko, d.en)}`;
+        ctx.strokeText(label, sx, sy - 13); ctx.fillText(label, sx, sy - 13);
+      }
+      ctx.restore();
+    });
+  },
+
   drawStation(st, time) {
     const ctx = this.ctx, cx = st.x * T + T / 2, by = st.y * T + T;
     ctx.save();
@@ -9421,6 +9700,7 @@ const Game = {
     this.applyBag(save.bag);
     Monsters.kills = save.monsterKills || 0;
     Monsters.nextBossAt = save.nextBossAt || CONFIG.BOSS_AFTER_KILLS;
+    Town.load(save.town);
     console.log(`[Save] 불러옴: 바뀐 칸 ${Object.keys(save.edits || {}).length}개`);
   },
 
@@ -9503,7 +9783,7 @@ const Game = {
     Store.set(KEYS.world, {
       gen: WORLD_GEN, seed: this.seed, edits: World.edits(), bag, pets: Monsters.myPets(),
       monsterKills: Monsters.kills, nextBossAt: Monsters.nextBossAt, w: World.w,
-      luck: Monsters.luck, nextEagleAt: Monsters.nextEagleAt,
+      luck: Monsters.luck, nextEagleAt: Monsters.nextEagleAt, town: Multi.online ? old.town : Town.prog,
     });
   },
 
@@ -9841,6 +10121,7 @@ const Game = {
     this.checkRegion(dt);
     this.checkMaze();
     this.checkStation();
+    Town.check();
     Monsters.touch();
     if (this.state !== 'play') return; // 다쳐서 기절했을 수 있다
     const onDoor = World.tileAtPx(Player.x, Player.y) === TILE.DOOR;

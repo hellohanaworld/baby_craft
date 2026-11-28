@@ -10,6 +10,7 @@
 //   w      몬스터 (방장이 쓴다)
 //   items  아이템 (방장이 쓴다)
 //   t/{칸} 캐거나 놓아서 바뀐 맵 칸 (누구나 쓴다. 같은 칸을 동시에 바꾸면 한 사람만 된다)
+//   town   🏚️ 마을 되살리기 (건물마다 넣은 재료 수. 누구나 쓴다)
 //   world  이 채널의 세상 { seed, w, s: 보스 진행 } (서버가 쓴다. 서버가 꺼져도 t 와 같이 남아서, 다시 켜면 이어서)
 // bags/{캐릭터 이름}  가방 (같은 이름으로 들어오면 어느 기기에서든 이어서 한다)
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
@@ -129,6 +130,19 @@ function room(code, seed, sid) {
     // 지워진 칸만 다시 적기 (다른 칸은 그대로)
     restoreTiles: edits => update(path(code, 't'), edits),
     saveWorld: world => set(path(code, 'world'), world),
+    // 🏚️ 마을 되살리기: 넣은 재료 수 { 건물: { 재료: 수 } } (누구나 넣는다. 방장/서버가 꺼져도 남는다)
+    onTown: cb => onValue(path(code, 'town'), s => cb(s.val() || {})),
+    setTown: v => update(path(code, 'town'), v),
+    // n 개 넣기 (max 를 넘지 않게). { add: 실제로 넣은 수, total: 넣은 뒤 모두 }
+    async addTown(id, item, n, max) {
+      let add = 0;
+      const res = await runTransaction(path(code, `town/${id}/${item}`), cur => {
+        cur = cur || 0;
+        add = Math.max(0, Math.min(n, max - cur));
+        return add ? cur + add : undefined;
+      });
+      return { add: res.committed ? add : 0, total: res.snapshot.val() || 0 };
+    },
     // 방 정보가 바뀔 때마다 (방장이 나가면 null, 같은 번호로 다시 열면 다시 온다)
     onRoom: cb => onValue(path(code, 'host'), s => cb(s.val())),
     // 맵 칸: 처음 붙을 때 지금까지 바뀐 칸이 모두 오고, 그 뒤로는 바뀔 때마다 온다. 칸이 지워지면 null
