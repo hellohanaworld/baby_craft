@@ -11,8 +11,11 @@
 //   items  아이템 (방장이 쓴다)
 //   t/{칸} 캐거나 놓아서 바뀐 맵 칸 (누구나 쓴다. 같은 칸을 동시에 바꾸면 한 사람만 된다)
 //   town   🏚️ 마을 되살리기 (건물마다 넣은 재료 수. 누구나 쓴다)
-//   world  이 채널의 세상 { seed, w, s: 보스 진행 } (서버가 쓴다. 서버가 꺼져도 t 와 같이 남아서, 다시 켜면 이어서)
-// bags/{캐릭터 이름}  가방 (같은 이름으로 들어오면 어느 기기에서든 이어서 한다)
+//   world  이 채널의 세상 { gen, seed, w, s: 보스 진행 } (서버가 쓴다. 서버가 꺼져도 t 와 같이 남아서, 다시 켜면 이어서)
+//   chars/{캐릭터 이름}  이 채널의 캐릭터 가방 (채널마다 따로: 새 채널은 Lv 1, 빈 가방부터)
+// rooms/0000/  🖥️ 메인 서버
+//   base   기본 맵 { gen, v, w, h, hash, data } (메인 서버만 쓴다. 채널 서버는 이걸 받아 세상을 띄운다)
+//   ch/{채널}  켜져 있는 채널 서버 { v, n: 사람 수, t } (채널 서버가 30초마다 쓴다. 꺼지면 지워진다)
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
@@ -66,15 +69,42 @@ export async function host(seed, sid, want, key) {
   return { ...room(code, seed, sid), reopen: open };
 }
 
-// 캐릭터 이름별 가방: 없으면 null
-export async function loadBag(name) {
+// 채널마다 캐릭터 이름별 가방: 없으면 null
+export async function loadBag(code, name) {
   await connect();
-  return (await get(ref(db, `bags/${name}`))).val();
+  return (await get(path(code, `chars/${name}`))).val();
 }
 
-export async function saveBag(name, bag) {
+export async function saveBag(code, name, bag) {
   await connect();
-  await set(ref(db, `bags/${name}`), bag);
+  await set(path(code, `chars/${name}`), bag);
+}
+
+// 🖥️ 메인 서버
+const MAIN = '0000';
+export async function loadBase() {
+  await connect();
+  return (await get(path(MAIN, 'base'))).val();
+}
+export async function saveBase(base) {
+  await connect();
+  await set(path(MAIN, 'base'), base);
+}
+// 채널 서버 켜짐 알리기 (꺼지면 저절로 지워진다)
+export async function channelBeat(code, info) {
+  await connect();
+  const r = path(MAIN, `ch/${code}`);
+  onDisconnect(r).remove();
+  await set(r, { ...info, t: serverTimestamp() });
+}
+export async function onChannels(cb) {
+  await connect();
+  onValue(path(MAIN, 'ch'), s => cb(s.val() || {}));
+}
+// 새 기본 맵으로 바뀐 채널: 바뀐 칸 / 마을 / 캐릭터를 처음부터
+export async function resetWorld(code) {
+  await connect();
+  await Promise.all(['t', 'town', 'chars', 'world'].map(k => remove(path(code, k))));
 }
 
 // 방이 열려 있는지 (열려 있으면 { seed, key, t }, 없으면 null)
@@ -85,10 +115,10 @@ export async function peek(code) {
 
 // 서버: 채널 주인 자리를 (누가 있든) 차지한다. srv: 서버 표시 (key 와 같다. 예전 버전 기기가 자리를 베껴 가면 key 만 달라진다). 서버가 꺼지면 방 정보 / 몬스터 / 아이템만 지우고 세상(world, t)은 남긴다
 // v: 서버의 게임 버전 (더 옛 버전 기기는 새로고침한다)
-export async function serve(code, seed, sid, key, v) {
+export async function serve(code, seed, sid, key, v, bh) {
   await connect();
   const open = async () => {
-    await set(path(code, 'host'), { seed, key, srv: key, v, t: serverTimestamp() });
+    await set(path(code, 'host'), { seed, key, srv: key, v, bh: bh || 0, t: serverTimestamp() });
     for (const k of ['host', 'w', 'items']) onDisconnect(path(code, k)).remove();
   };
   await open();
@@ -109,7 +139,7 @@ export async function join(code, sid) {
   await connect();
   const snap = await get(path(code, 'host'));
   if (!snap.exists()) throw new Error('no-room');
-  return room(code, snap.val().seed, sid);
+  return { ...room(code, snap.val().seed, sid), bh: snap.val().bh || 0 };
 }
 
 function room(code, seed, sid) {

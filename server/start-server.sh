@@ -23,6 +23,16 @@ PIDS=($!)
 trap 'kill "${PIDS[@]}" 2>/dev/null; echo "서버를 껐어요."' EXIT
 sleep 1
 
+# 🖥️ 메인 서버 (기본 맵을 Firebase 에 올리고, 켜진 채널 목록을 본다)
+pkill -f -- "\.profile-main.*main=1" 2>/dev/null || true
+"$CHROME" --headless=new --user-data-dir="$HERE/.profile-main" --no-first-run --no-default-browser-check \
+  --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows \
+  --disk-cache-size=1 --enable-logging=stderr --v=0 \
+  "http://127.0.0.1:$PORT/index.html?main=1&t=$(date +%s)" 2>"$HERE/logs/main.log" &
+PIDS+=($!)
+echo "메인 서버 켬 (기록: server/logs/main.log)"
+sleep 3
+
 for ch in "${CHANNELS[@]}"; do
   [[ "$ch" =~ ^[0-9]{4}$ ]] || { echo "채널 번호는 숫자 4자리: $ch"; continue; }
   "$CHROME" --headless=new --user-data-dir="$HERE/.profile-$ch" --no-first-run --no-default-browser-check \

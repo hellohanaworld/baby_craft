@@ -16,9 +16,9 @@ const CONFIG = {
   TILE: 32,               // 맵 그림의 타일 크기(px). 화면 배율은 VIEW_TILES 로 정해진다
   STAGE_W: 120,           // 한 탄(스테이지)의 넓이 (칸)
   MAP_W: 240,             // 옆으로 이어 붙인 탄 수 × STAGE_W (1탄 + 2탄)
-  STAGE_H: 90,            // 1탄 / 2탄의 높이 (칸)
-  MAP_H: 240,             // STAGE_H + 3탄/4탄 줄(60) + 5탄/6탄 줄(90). 넓이는 그대로라 예전에 바뀐 칸 번호도 그대로
-  MAZE_Y: 150,            // 3탄(오른쪽)/4탄(왼쪽) 줄 아래 = 5탄(왼쪽)/6탄(오른쪽) 줄 시작
+  STAGE_H: 132,           // 위 줄 (🏘️ 마을 + 🌼🌲🏞️🍄 사냥터 4개) 의 높이 (칸)
+  MAP_H: 282,             // STAGE_H + 미로 가운데 줄(60) + 미로 아래 줄(90)
+  MAZE_Y: 192,            // 🧭 절벽(오른쪽)/🌴 정글(왼쪽) 줄 아래 = 🏔️ 골짜기(왼쪽)/🌊 바다(오른쪽) 줄 시작
   VIEW_TILES: 9,          // 화면 짧은 변에 보이는 타일 수
   PLAYER_SPEED: 4.2,      // 타일/초
   PLAYER_RADIUS: 0.3,     // 타일 단위 충돌 반경
@@ -203,7 +203,7 @@ const recipeGroup = r => {
 };
 
 // 지도 네 구역 (집은 가운데, 경계는 구불구불하게 이어진다). 구역마다 땅 색과 사는 동물이 다르다
-const REGION = { FOREST: 0, LAKE: 1, SWAMP: 2, MEADOW: 3, CLOVER: 4, MAZE: 5, JUNGLE: 6, CANYON: 7, SEA: 8 };
+const REGION = { FOREST: 0, LAKE: 1, SWAMP: 2, MEADOW: 3, CLOVER: 4, MAZE: 5, JUNGLE: 6, CANYON: 7, SEA: 8, VILLAGE: 9 };
 // 미로 탄 구역 (3탄 ~ 6탄)
 const MAZE_REGIONS = new Set([REGION.MAZE, REGION.JUNGLE, REGION.CANYON, REGION.SEA]);
 // 어두운 구역: 🍄 늪, 🧭 절벽 미로 (내 둘레와 🔥 횃불 둘레만 밝다)
@@ -218,6 +218,7 @@ const REGIONS = [
   { emoji: '🌴', ko: '정글 미로', en: 'Jungle Maze' },  // 4탄: 동글동글 덤불 사이 길 (3탄보다 길이 길고 구불구불)
   { emoji: '🏔️', ko: '골짜기 미로', en: 'Canyon Maze' }, // 5탄: 낭떠러지 사이 좁은 길 (더 크고 구불구불)
   { emoji: '🌊', ko: '바다 미로', en: 'Sea Maze' },     // 6탄: 섬과 다리. 끊어진 다리는 🌉 다리를 놓아서 건넌다
+  { emoji: '🏘️', ko: '마을',     en: 'Village' },     // 가운데: 건물과 마을 사람. 사냥 몬스터는 없다 (밤 습격만)
 ];
 // 구역 색감 (soft-light 로 얹는 색 r, g, b, 세기): 숲은 깊은 초록, 호수는 맑은 파랑, 늪은 보라, 초원은 따뜻한 햇살,
 // 절벽은 흙빛, 정글은 눅눅한 초록, 골짜기는 노을, 바다는 청록
@@ -226,6 +227,7 @@ const REGION_GRADE = {
   [REGION.FOREST]: [40, 110, 70, 0.32], [REGION.LAKE]: [130, 200, 255, 0.28], [REGION.SWAMP]: [110, 70, 150, 0.38],
   [REGION.MEADOW]: [255, 220, 120, 0.3], [REGION.CLOVER]: [210, 255, 150, 0.24], [REGION.MAZE]: [230, 170, 110, 0.26],
   [REGION.JUNGLE]: [60, 170, 100, 0.32], [REGION.CANYON]: [255, 140, 70, 0.34], [REGION.SEA]: [60, 210, 220, 0.3],
+  [REGION.VILLAGE]: [255, 226, 160, 0.24],
 };
 // 땅 색 (풀 + 점, 물, 모래, 나뭇잎). DEFAULT 는 블록 그림 같은 구역 없는 그림
 const GROUND = {
@@ -242,6 +244,7 @@ const GROUND = {
   [REGION.CANYON]: { grass: ['#d7a77a', '#c8966a', '#e6bb92'], water: ['#3b8de0', '#74b9f0'], sand: ['#e6c49b', '#d6b088', '#f0d4b0'], leaf: ['#6d7a3a', '#7d8b45', '#9aab5a'] },
   [REGION.SEA]:    { grass: ['#f0dc9c', '#e3cc86', '#f8e8b8'], water: ['#26c6da', '#80deea'], sand: ['#f0dc9c', '#e3cc86', '#f8e8b8'], leaf: ['#2e7d32', '#43a047', '#66bb6a'] },
 };
+GROUND[REGION.VILLAGE] = GROUND[REGION.MEADOW];
 
 // 동물 (이름도 글자로 같이 보여준다. emoji 가 words.csv 와 같으면 잡은 뒤 그 단어 카드가 나온다)
 //   drops: 잡으면 나오는 것 (동물에 맞게: 사냥하는 짐승은 고기/가죽, 거미/양은 실, 고슴도치/복어/전갈은 가시, 벌은 꿀, 물고기/게는 생선)
@@ -299,11 +302,13 @@ const MONSTERS = {
   octopus:  { emoji: '🐙', ko: '문어',   en: 'octopus',  hp: 3, speed: 1.2, size: 24, drops: { string: 2 },        region: REGION.SEA, count: 4, calm: true, swim: true },
   turtle:   { emoji: '🐢', ko: '거북이', en: 'turtle',   hp: 4, speed: 0.9, size: 24, drops: { stone: 1 },         region: REGION.SEA, count: 4, calm: true, likes: 'apple' },
 };
+// 🗺️ 맵이 넓어져서 (예전 구역의 약 2배) 동물도 많이: 사냥터 2배, 미로 1.5배
+for (const d of Object.values(MONSTERS)) if (d.count) d.count = Math.round(d.count * (d.region <= REGION.CLOVER ? 2 : 1.5));
 const BOSS = { emoji: '🐉', ko: '용', en: 'dragon', hp: 12, speed: 1.4, size: 56, drops: { gem: 2, meat: 2 }, boss: true };
 
 const FACING = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 // 맵 만드는 방법이 바뀌면 +1 (예전 저장의 바뀐 칸은 버린다)
-const WORLD_GEN = 2;
+const WORLD_GEN = 3; // 3: 🏘️ 마을 + 사냥터 4개 + 미로 4개 (맵 나누기)
 
 // ============================================================
 // 유틸
@@ -487,9 +492,9 @@ function itemNames(def) {
 // Store — localStorage 래퍼 (기기 안에만 저장)
 // ============================================================
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
-const NET_URL = './net.js?v=30';
+const NET_URL = './net.js?v=31';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 150;
+const GAME_V = 151;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -499,13 +504,11 @@ const ONE_ROOM = (new URLSearchParams(location.search).get('room') || '').match(
 // 서버로 켜기: index.html?server=1111 (server/ 폴더의 실행 스크립트가 화면 없는 크롬으로 연다).
 // 캐릭터 없이 그 채널의 세상(동물, 아이템, 보스, 바뀐 칸)을 돌리고, 사람 기기는 모두 손님으로 들어온다
 const SERVER_CH = (new URLSearchParams(location.search).get('server') || '').match(/^\d{4}$/)?.[0] || null;
+// 🖥️ 메인 서버로 켜기: index.html?main=1 (기본 맵을 갖고 있다가 rooms/0000/base 에 올리고, 켜진 채널 서버 목록을 본다)
+const MAIN_SRV = new URLSearchParams(location.search).get('main') === '1';
 
 // 채널 기본 맵의 시드: 채널 번호마다 늘 같은 맵 (방에 세상이 없을 때만 쓴다)
-function channelSeed(code) {
-  let h = 2166136261;
-  for (const c of `baby-craft-${code}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-  return h % 1e9;
-}
+function channelSeed() { return BASE_SEED; } // 🗺️ 모든 채널이 같은 기본 맵
 
 // 이 탭에서 하던 여럿이 하기 { mode: 'host'|'guest', code }. 새로고침하면 시작 화면 없이 그 방으로 저절로 다시 간다.
 // sessionStorage 라 창을 닫았다 새로 열면 지워져서 시작 화면이 나온다
@@ -1877,10 +1880,11 @@ const TILE = {
   SAPLING: 21, // 심은 묘목 (조금 지나면 나무로 자란다. 자라다가 사람이 끼지 않게 막는 칸)
   JUNGLE: 22, CHASM: 23, SEA: 24, // 4탄 동글동글 덤불 벽 / 5탄 낭떠러지 / 6탄 깊은 바다. 캘 수 없다 (낭떠러지/바다 위에는 🌉 다리를 놓는다)
   CRACK: 25, BUSH: 26, // 3탄 금 간 바위 벽 / 4탄 얇은 덤불 벽: 부수면 길이 생긴다 (미로 벽의 절반쯤)
+  PORTAL: 29, // 🚪 맵 사이 문 (맵 테두리. 밟으면 이어진 맵으로)
   TOWER: 27, SNARE: 28, // 🏹 망루 (가까운 사나운 동물에게 저절로 화살) / 🪤 덫 (밟은 사나운 동물이 다치고 느려진다. 한 번 쓰면 없어진다)
 };
 const BLOCKING = new Set([TILE.TOWER, TILE.TREE, TILE.WATER, TILE.ROCK, TILE.HOUSE, TILE.BRICK, TILE.TORCH, TILE.LOCK_TREE, TILE.GOLD_TREE, TILE.THORN, TILE.CLIFF, TILE.CHEST, TILE.STATION, TILE.SAPLING, TILE.JUNGLE, TILE.CHASM, TILE.SEA, TILE.CRACK, TILE.BUSH]);
-const MONSTER_BLOCKING = new Set([...BLOCKING, TILE.GATE]); // 문은 몬스터만 막는다
+const MONSTER_BLOCKING = new Set([...BLOCKING, TILE.GATE, TILE.PORTAL]); // 문은 몬스터만 막는다
 const ARROW_BLOCKING = new Set([TILE.TOWER, TILE.TREE, TILE.ROCK, TILE.HOUSE, TILE.BRICK, TILE.GATE, TILE.TORCH, TILE.LOCK_TREE, TILE.GOLD_TREE, TILE.CLIFF, TILE.CHEST, TILE.STATION, TILE.JUNGLE, TILE.CRACK, TILE.BUSH]);
 const CHUNK = 16; // 그림 조각 크기 (칸)
 const HD_CHUNK = 4; // 새 그림체 조각 크기 (칸). 화면 배율만큼 크게 그려서 작게 나눈다
@@ -1891,7 +1895,7 @@ const NO_SHADOW_ON = new Set([...ROUND_CASTERS, ...WALL_CASTERS, TILE.HOUSE, TIL
 const MINI_COLORS = ['#7ccf6f', '#2e7d32', '#3b8de0', '#e9d68f', '#8d939b', '#f48fb1', '#c0392b', '#c0392b', '#c8a06a',
   '#b5523b', '#8d5a2b', '#a0703f', '#ffb300',
   '#5fbf4f', '#5fbf4f', '#2e7d32', '#ffd54f', '#33691e', '#5d4037', '#ffb300', '#e65100', '#66bb6a',
-  '#1b5e20', '#2b1a12', '#0d47a1', '#a1907f', '#558b2f', '#8d5a2b', '#9e9e9e']; // 네잎클로버는 작은 지도에서 세잎클로버와 같은 색 (찾는 재미)
+  '#1b5e20', '#2b1a12', '#0d47a1', '#a1907f', '#558b2f', '#8d5a2b', '#9e9e9e', '#f6d365']; // 네잎클로버는 작은 지도에서 세잎클로버와 같은 색 (찾는 재미)
 // 캐기: 칸 → 나오는 것, 맨손 횟수, 도구 횟수(tools 를 들었을 때), 캔 뒤 칸
 const DIG = {
   [TILE.FLOWER]: { gives: ['flower'], hand: 1 },
@@ -1967,8 +1971,24 @@ const WEAR_SLOTS = [
 // ⭐ 레벨 (2-1): 몹을 잡으면 경험치. 레벨이 오르면 하트 + 공격, 새 스킬
 const LEVEL_MAX = 30;
 const xpNeed = lv => 20 + lv * 15;                 // 다음 레벨까지 경험치
-const STAGE_LV = [1, 5, 10, 15, 20, 25];           // 탄마다 추천 레벨
-const stageMul = st => 1 + 0.35 * (st || 0);       // 높은 탄일수록 몹 체력 (1탄 1배 ~ 6탄 2.75배)
+// 🗺️ 맵 (World.stageAt 이 돌려주는 번호). 맵마다 따로 테두리가 있고, 테두리의 🚪 문(TILE.PORTAL)으로 이어진다.
+// 위 줄(STAGE_H 위)은 아래 MAP_RECTS 자리에, 미로 4개는 예전 3탄~6탄 자리 그대로
+const MAP = { VILLAGE: 0, MEADOW: 1, FOREST: 2, LAKE: 3, SWAMP: 4, MAZE: 5, JUNGLE: 6, CANYON: 7, SEA: 8 };
+const MAP_RECTS = [
+  { x: 84, y: 66, w: 48, h: 36 },  // 🏘️ 마을
+  { x: 0, y: 0, w: 80, h: 64 },    // 🌼 사냥터1 초원 (+ 🍀 클로버밭)
+  { x: 80, y: 0, w: 80, h: 64 },   // 🌲 사냥터2 숲
+  { x: 160, y: 0, w: 80, h: 64 },  // 🏞️ 사냥터3 호수
+  { x: 0, y: 64, w: 80, h: 68 },   // 🍄 사냥터4 늪 (🐉 용)
+];
+const MAP_INFO = [
+  ['🏘️', '마을', 'Village'], ['🌼', '초원', 'Meadow'], ['🌲', '무서운 숲', 'Dark Forest'], ['🏞️', '호수', 'Lakes'], ['🍄', '어두운 늪', 'Dark Swamp'],
+  ['🧭', '절벽 미로', 'Cliff Maze'], ['🌴', '정글 미로', 'Jungle Maze'], ['🏔️', '골짜기 미로', 'Canyon Maze'], ['🌊', '바다 미로', 'Sea Maze'],
+];
+// 모든 채널이 같은 기본 맵 (바뀐 칸만 채널마다 따로 저장)
+const BASE_SEED = 20261129;
+const STAGE_LV = [1, 1, 5, 10, 15, 10, 15, 20, 25];  // 맵마다 추천 레벨
+const stageMul = st => 1 + 0.07 * ((STAGE_LV[st] || 1) - 1); // 추천 레벨이 높은 맵일수록 몹 체력 (Lv1 1배 ~ Lv25 2.7배)
 const mobMaxHp = (def, x, y) => (def.boss || x == null ? def.hp : Math.max(1, Math.round(def.hp * stageMul(World.stageAtPx(x, y)))));
 // 🛡️🏹🔮 직업 (2-2): 처음에 고르고, 집 앞에서 바꾼다. 자기 직업 무기가 아니면 힘이 60%
 const CLASSES = {
@@ -2003,15 +2023,15 @@ const SKILLS = {
 const SKILL_KEYS = ['KeyZ', 'KeyX', 'KeyV', 'KeyR'];
 // 🏚️ 무너진 마을 (3-1): 집 둘레 터 5곳. 재료를 넣으면 (방 모두 같이) 다시 지어진다. at: 집(왼쪽 위) 기준 2x2 터의 왼쪽 위
 const TOWN = [
-  { id: 'hall',    emoji: '🏛️', ko: '촌장 집',   en: 'Chief hall', at: [0, -5],  needs: { wood: 20, stone: 15, brick: 6, clover: 3 },
+  { id: 'hall',    emoji: '🏛️', ko: '촌장 집',   en: 'Chief hall', at: [3, -9],  needs: { wood: 20, stone: 15, brick: 6, clover: 3 },
     roof: '#1e88e5', wall: '#ffe0b2', desc: ['마을의 중심. 촌장님이 돌아와요', 'Heart of the village. The chief returns'] },
-  { id: 'forge',   emoji: '⚒️', ko: '대장간',    en: 'Forge',      at: [-6, 0],  needs: { stone: 25, wood: 10, gem: 3 },
+  { id: 'forge',   emoji: '⚒️', ko: '대장간',    en: 'Forge',      at: [9, -3],  needs: { stone: 25, wood: 10, gem: 3 },
     roof: '#616161', wall: '#bcaaa4', desc: ['집 앞에서 무기 · 옷 만들기', 'Craft gear right by home'] },
-  { id: 'kitchen', emoji: '🍲', ko: '화덕',      en: 'Kitchen',    at: [7, 0],   needs: { stone: 15, wood: 10, meat: 5, honey: 3 },
+  { id: 'kitchen', emoji: '🍲', ko: '화덕',      en: 'Kitchen',    at: [-9, -3], needs: { stone: 15, wood: 10, meat: 5, honey: 3 },
     roof: '#e53935', wall: '#fff3e0', desc: ['음식 · 물약 만들기', 'Cook food and potions'] },
-  { id: 'farm',    emoji: '🥕', ko: '밭',        en: 'Farm',       at: [-6, 5],  needs: { wood: 10, sapling: 6, carrot: 8, apple: 5 },
+  { id: 'farm',    emoji: '🥕', ko: '밭',        en: 'Farm',       at: [-14, 8], needs: { wood: 10, sapling: 6, carrot: 8, apple: 5 },
     desc: ['당근 · 사과를 길러요', 'Grow carrots and apples'] },
-  { id: 'pen',     emoji: '🐾', ko: '동물 우리', en: 'Animal pen', at: [7, 5], size: 3, needs: { wood: 20, leather: 6, thorn: 6 },
+  { id: 'pen',     emoji: '🐾', ko: '동물 우리', en: 'Animal pen', at: [-7, 10], size: 3, needs: { wood: 20, leather: 6, thorn: 6 },
     desc: ['동물을 맡기면 재료를 모아 줘요', 'Animals here make materials for you'] },
 ];
 // 👴 마을 사람 (3-2): 건물을 다시 지으면 돌아온다 (촌장님은 처음부터 무너진 집 옆에)
@@ -4172,184 +4192,213 @@ const World = {
     this.h = CONFIG.MAP_H;
     const W = this.w = CONFIG.MAP_W; // 칸 번호 = y * W + x (모든 탄을 합친 넓이)
     const t = this.tiles = new Uint8Array(W * this.h);
-    this.buildStage1(t, W, SH, SW);
-    this.buildStage2(t, W, SH, SW);
+    // 위 줄: 맵 사이 빈 곳은 나무로 채운다 (아무도 못 가는 곳)
+    t.fill(TILE.TREE, 0, W * SH);
+    this.regions = new Uint8Array(W * this.h);
+    this.regionCenters = [];
+    this.computeMapIdx();
+    this.stageGates = [null, { x: 180, y: SH - 1 }]; // [1]: 🧭 절벽 미로 입구 (위 테두리. 🏘️ 마을 동문과 이어진 🚪)
+    this.buildVillage(t, W);
+    this.buildHunts(t, W);
     this.buildStage3(t, W, SH, SW);
     this.buildMazes456(t, W, SH, SW);
     this.crackWalls(t, W);
+    this.linkPortals(t, W);
     this.buildStations(t, W);
     this.base = t.slice();
     this.edited();
   },
 
-  // 1탄: 🌲 숲 / 🏞️ 호수 / 🍄 늪 / 🌼 초원, 가운데 집 (예전 맵. 난수를 쓰는 순서도 그대로여야 같은 맵이 나온다)
-  buildStage1(t, W, H, SW) {
-    const set = (x, y, v) => { if (x >= 0 && y >= 0 && x < SW && y < H) t[y * W + x] = v; };
+  // 🗺️ 칸마다 몇 번 맵인지 (255 = 아무 맵도 아닌 곳)
+  computeMapIdx() {
+    const W = this.w, SH = CONFIG.STAGE_H, SW = CONFIG.STAGE_W, MY = CONFIG.MAZE_Y;
+    const m = this.mapIdx = new Uint8Array(W * this.h).fill(255);
+    MAP_RECTS.forEach((R, id) => { for (let y = R.y; y < R.y + R.h; y++) m.fill(id, y * W + R.x, y * W + R.x + R.w); });
+    for (let y = SH; y < this.h; y++) for (let x = 0; x < W; x++) m[y * W + x] = y >= MY ? (x >= SW ? MAP.SEA : MAP.CANYON) : (x >= SW ? MAP.MAZE : MAP.JUNGLE);
+  },
 
+  // 🏘️ 마을 (48x36): 가운데 내 집 + 광장, 십자 길이 네 문으로. 동문 → 🧭 미로, 남문 → 🌼 사냥터, 북문/서문은 🚧 준비 중.
+  // 건물 터는 TOWN 의 at (집 기준 자리), 🏹 망루 3개가 문을 지킨다
+  buildVillage(t, W) {
+    const R = MAP_RECTS[MAP.VILLAGE], X = R.x, Y = R.y, X1 = X + R.w, Y1 = Y + R.h;
+    const set = (x, y, v) => { if (x > X && y > Y && x < X1 - 1 && y < Y1 - 1) t[y * W + x] = v; };
+    for (let y = Y; y < Y1; y++) for (let x = X; x < X1; x++) {
+      const i = y * W + x;
+      this.regions[i] = REGION.VILLAGE;
+      t[i] = x === X || y === Y || x === X1 - 1 || y === Y1 - 1 ? TILE.TREE : TILE.GRASS;
+    }
     const blob = (type, cx, cy, rx, ry) => {
-      for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++) {
-        for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) {
-          if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1 + rng() * 0.3) set(x, y, type);
-        }
+      for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++) for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) {
+        if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1 + rng() * 0.3) set(x, y, type);
       }
     };
+    // 구석 꾸미기: 왼쪽 위/오른쪽 위 작은 숲, 오른쪽 위 연못, 꽃
+    blob(TILE.TREE, X + 4, Y + 4, 2.6, 1.8); blob(TILE.TREE, X + 4, Y + 30, 2.2, 1.6); blob(TILE.TREE, X + 43, Y + 31, 2.4, 1.6);
+    blob(TILE.SAND, X + 40, Y + 6, 4.2, 3); blob(TILE.WATER, X + 40, Y + 6, 3, 1.9);
+    for (let y = Y + 1; y < Y1 - 1; y++) for (let x = X + 1; x < X1 - 1; x++) if (t[y * W + x] === TILE.GRASS && rng() < 0.05) t[y * W + x] = TILE.FLOWER;
+    // 집 (3x3) + 둘레 비우기
+    const cx = X + 24, hx = cx - 1, hy = Y + 13, ey = Y + 18;
+    for (let y = hy - 2; y <= hy + 4; y++) for (let x = hx - 3; x <= hx + 5; x++) set(x, y, TILE.GRASS);
+    for (let y = hy; y < hy + 3; y++) for (let x = hx; x < hx + 3; x++) set(x, y, TILE.HOUSE);
+    // 길: 북문 ~ 집 위, 집 문 ~ 남문 (세로), 서문 ~ 동문 (가로)
+    for (let y = Y + 1; y < hy; y++) set(cx, y, TILE.PATH);
+    for (let y = hy + 3; y < Y1 - 1; y++) set(cx, y, TILE.PATH);
+    for (let x = X + 1; x < X1 - 1; x++) set(x, ey, TILE.PATH);
+    for (let y = ey - 1; y <= ey + 1; y++) for (let x = cx - 1; x <= cx + 1; x++) set(x, y, TILE.PATH); // 광장
+    set(cx, hy + 2, TILE.DOOR);
+    this.house = { x: hx, y: hy };
+    this.door = { x: cx, y: hy + 2 };
+    this.spawn = { x: cx * T + T / 2, y: (hy + 4) * T + T / 2 };
+    this.regionCenters[REGION.VILLAGE] = { x: cx, y: hy - 3 };
+    // 🏹 망루: 동문, 남문 양옆
+    for (const [x, y] of [[X1 - 4, ey - 2], [cx - 3, Y1 - 4], [cx + 3, Y1 - 4]]) set(x, y, TILE.TOWER);
+    // 🚧 북문 / 서문: 닫힌 문 (나중에 열린다)
+    for (let d = -1; d <= 1; d++) { t[Y * W + cx + d] = TILE.GATE; t[(ey + d) * W + X] = TILE.GATE; }
+    this.closedGates = [{ x: cx, y: Y, side: 'N' }, { x: X, y: ey, side: 'W' }];
+    this.villageGates = { S: { x: cx, y: Y1 - 1, side: 'S' }, E: { x: X1 - 1, y: ey, side: 'E' } };
+  },
 
-    // 네 구역: 가운데 십자 경계를 구불구불하게 (왼쪽 위 숲, 오른쪽 위 호수, 왼쪽 아래 늪, 오른쪽 아래 초원)
-    const ph = Array.from({ length: 4 }, () => randFloat(0, Math.PI * 2));
-    const midX = y => SW / 2 + Math.sin(y * 0.09 + ph[0]) * 4 + Math.sin(y * 0.23 + ph[1]) * 2;
-    const midY = x => H / 2 + Math.sin(x * 0.08 + ph[2]) * 4 + Math.sin(x * 0.21 + ph[3]) * 2;
-    const reg = this.regions = new Uint8Array(W * this.h);
-    for (let y = 0; y < H; y++) for (let x = 0; x < SW; x++) reg[y * W + x] = (x >= midX(y) ? 1 : 0) + (y >= midY(x) ? 2 : 0);
-    this.regionCenters = [[SW / 4, H / 4], [SW * 3 / 4, H / 4], [SW / 4, H * 3 / 4], [SW * 3 / 4, H * 3 / 4]]
-      .map(([x, y]) => ({ x: Math.floor(x), y: Math.floor(y) }));
-    // 그 구역 안의 아무 칸 (가장자리 2칸은 빼고)
+  // 🌼🌲🏞️🍄 사냥터 4개 (남쪽으로 이어진다: 마을 → 초원 → 숲 → 호수 → 늪). 예전 1탄 네 구역을 맵 하나씩으로
+  buildHunts(t, W) {
+    this.buildWild(t, W, MAP.MEADOW, {
+      regionAt: (x, X0) => x < X0 + 40 ? REGION.MEADOW : REGION.CLOVER, regions: [REGION.MEADOW, REGION.CLOVER],
+      ponds: [[REGION.MEADOW, 2, 2, 4], [REGION.CLOVER, 2, 2.5, 4]], trees: [[REGION.MEADOW, 10], [REGION.CLOVER, 12]], rocks: [[REGION.MEADOW, 6], [REGION.CLOVER, 5]],
+      flowers: { [REGION.MEADOW]: 0.16, [REGION.CLOVER]: 0.05 }, clover: 30, gates: [['N', 40], ['S', 40]],
+    });
+    this.buildWild(t, W, MAP.FOREST, {
+      regions: [REGION.FOREST], ponds: [[REGION.FOREST, 2, 2, 3.5]], trees: [[REGION.FOREST, 95]], rocks: [[REGION.FOREST, 20]],
+      flowers: { [REGION.FOREST]: 0.03 }, gates: [['N', 120], ['S', 120]],
+    });
+    this.buildWild(t, W, MAP.LAKE, {
+      regions: [REGION.LAKE], lakes: 20, trees: [[REGION.LAKE, 20]], rocks: [[REGION.LAKE, 14]],
+      flowers: { [REGION.LAKE]: 0.05 }, gates: [['N', 200], ['S', 200]],
+    });
+    this.buildWild(t, W, MAP.SWAMP, {
+      regions: [REGION.SWAMP], ponds: [[REGION.SWAMP, 22, 1, 2.5]], trees: [[REGION.SWAMP, 45]], rocks: [[REGION.SWAMP, 40]],
+      flowers: { [REGION.SWAMP]: 0.015 }, gates: [['N', 24]],
+    });
+  },
+
+  // 사냥터 하나: 풀밭에 호수/연못, 나무, 바위, 꽃 (🌼 초원은 오른쪽 반이 🍀 클로버밭). 문에서 가운데까지 흙길
+  buildWild(t, W, id, o) {
+    const R = MAP_RECTS[id], X0 = R.x, Y0 = R.y, X1 = R.x + R.w, Y1 = R.y + R.h, reg = this.regions;
+    const inside = (x, y) => x > X0 && y > Y0 && x < X1 - 1 && y < Y1 - 1;
+    const set = (x, y, v) => { if (inside(x, y)) t[y * W + x] = v; };
+    for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
+      const i = y * W + x;
+      reg[i] = o.regionAt ? o.regionAt(x, X0) : o.regions[0];
+      t[i] = inside(x, y) ? TILE.GRASS : TILE.TREE;
+    }
+    // 구역 가운데
+    for (const r of o.regions) {
+      let sx = 0, sy = 0, n = 0;
+      for (let y = Y0 + 1; y < Y1 - 1; y++) for (let x = X0 + 1; x < X1 - 1; x++) if (reg[y * W + x] === r) { sx += x; sy += y; n++; }
+      this.regionCenters[r] = { x: Math.round(sx / n), y: Math.round(sy / n) };
+    }
+    const blob = (type, cx, cy, rx, ry) => {
+      for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++) for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) {
+        if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1 + rng() * 0.3) set(x, y, type);
+      }
+    };
     const pointIn = r => {
       for (let i = 0; i < 200; i++) {
-        const x = randInt(2, SW - 3), y = randInt(2, H - 3);
-        if (reg[y * W + x] === r) return { x, y };
+        const x = randInt(X0 + 3, X1 - 4), y = randInt(Y0 + 3, Y1 - 4);
+        if (r == null || reg[y * W + x] === r) return { x, y };
       }
       return this.regionCenters[r];
     };
-    const pond = (r, rx, ry) => {
-      const { x, y } = pointIn(r);
-      blob(TILE.SAND, x, y, rx + 1.2, ry + 1.2);
-      blob(TILE.WATER, x, y, rx, ry);
-    };
-
-    // 🏞️ 호수: 큰 호수 여러 개. 사이에 걸어갈 땅이 남게 서로 겹치지 않는다 (다리를 놓으면 건너갈 수 있다)
+    const exits = o.gates.map(([side, x]) => ({ x, y: side === 'N' ? Y0 + 1 : Y1 - 2 }));
+    const nearGate = (x, y, d) => exits.some(e => Math.abs(e.x - x) < d && Math.abs(e.y - y) < d);
+    // 🏞️ 큰 호수 (서로 겹치지 않게, 문 앞은 비운다)
     const lakes = [];
-    for (let i = 0; i < 300 && lakes.length < 16; i++) {
-      const { x, y } = pointIn(REGION.LAKE), rx = randFloat(3.5, 8), ry = randFloat(3, 6.5);
-      if (Math.hypot(x - SW / 2, y - H / 2) < 12) continue; // 집 앞은 비운다
+    for (let i = 0; i < 300 && lakes.length < (o.lakes || 0); i++) {
+      const { x, y } = pointIn(null), rx = randFloat(3.5, 8), ry = randFloat(3, 6.5);
+      if (nearGate(x, y, 10)) continue;
       if (lakes.some(l => Math.abs(l.x - x) < l.rx + rx + 3.5 && Math.abs(l.y - y) < l.ry + ry + 3.5)) continue;
       lakes.push({ x, y, rx, ry });
       blob(TILE.SAND, x, y, rx + 1.2, ry + 1.2);
       blob(TILE.WATER, x, y, rx, ry);
     }
-    // 다른 구역의 연못 (🍄 늪은 작은 웅덩이가 많다)
-    for (let i = 0; i < 2; i++) pond(REGION.MEADOW, randFloat(2, 4), randFloat(1.5, 3));
-    pond(REGION.FOREST, randFloat(2, 3.5), randFloat(1.5, 3));
-    for (let i = 0; i < 12; i++) pond(REGION.SWAMP, randFloat(1, 2.5), randFloat(1, 2));
-
-    // 나무 / 바위 / 꽃: 🌲 숲은 나무가 빽빽, 🍄 늪은 바위가 많고, 🌼 초원은 꽃밭
-    const trees = [55, 12, 26, 8], rocks = [12, 8, 22, 5], flowers = [0.03, 0.05, 0.015, 0.16];
-    trees.forEach((n, r) => { for (let i = 0; i < n; i++) { const p = pointIn(r); blob(TILE.TREE, p.x, p.y, randFloat(0.8, 3.2), randFloat(0.8, 3.2)); } });
-    rocks.forEach((n, r) => { for (let i = 0; i < n; i++) { const p = pointIn(r); blob(TILE.ROCK, p.x, p.y, randFloat(0.5, 1.6), randFloat(0.5, 1.6)); } });
-    for (let y = 0; y < H; y++) {
-      for (let x = 0; x < SW; x++) {
-        const i = y * W + x;
-        if (t[i] === TILE.GRASS && rng() < flowers[reg[i]]) t[i] = TILE.FLOWER;
+    for (const [r, n, a, b] of o.ponds || []) for (let i = 0; i < n; i++) {
+      const { x, y } = pointIn(r), rx = randFloat(a, b), ry = randFloat(a * 0.8, b * 0.8);
+      if (nearGate(x, y, 6)) continue;
+      blob(TILE.SAND, x, y, rx + 1.2, ry + 1.2);
+      blob(TILE.WATER, x, y, rx, ry);
+    }
+    for (const [r, n] of o.trees || []) for (let i = 0; i < n; i++) { const p = pointIn(r); blob(TILE.TREE, p.x, p.y, randFloat(0.8, 3.2), randFloat(0.8, 3.2)); }
+    for (const [r, n] of o.rocks || []) for (let i = 0; i < n; i++) { const p = pointIn(r); blob(TILE.ROCK, p.x, p.y, randFloat(0.5, 1.6), randFloat(0.5, 1.6)); }
+    // 🍀 클로버밭 (클로버 구역의 풀밭에만)
+    for (let i = 0; i < (o.clover || 0); i++) {
+      const p = pointIn(REGION.CLOVER), rx = randFloat(1.5, 4.5), ry = randFloat(1.2, 3.5);
+      for (let y = Math.floor(p.y - ry - 1); y <= p.y + ry + 1; y++) for (let x = Math.floor(p.x - rx - 1); x <= p.x + rx + 1; x++) {
+        if (!inside(x, y) || reg[y * W + x] !== REGION.CLOVER || t[y * W + x] !== TILE.GRASS) continue;
+        if (((x - p.x) / rx) ** 2 + ((y - p.y) / ry) ** 2 <= 1 + rng() * 0.3) t[y * W + x] = TILE.CLOVER;
       }
     }
-
-    // 집에서 구역마다 가운데까지 구불구불한 숲길 (나무/바위만 치운다. 동물을 찾아가기 쉽게)
-    for (const c of this.regionCenters) {
-      const wob = randFloat(0, Math.PI * 2);
-      for (let s = 0; s <= 1; s += 0.01) {
-        const x = Math.round(SW / 2 + (c.x - SW / 2) * s + Math.sin(s * 9 + wob) * 3);
-        const y = Math.round(H / 2 + (c.y - H / 2) * s + Math.cos(s * 7 + wob) * 3);
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-          const i = (y + dy) * W + x + dx;
-          if (t[i] === TILE.TREE || t[i] === TILE.ROCK) t[i] = TILE.GRASS;
-        }
-      }
+    for (let y = Y0 + 1; y < Y1 - 1; y++) for (let x = X0 + 1; x < X1 - 1; x++) {
+      const i = y * W + x;
+      if (t[i] === TILE.GRASS && rng() < (o.flowers[reg[i]] || 0)) t[i] = TILE.FLOWER;
     }
-
-    // 테두리 나무
-    for (let x = 0; x < SW; x++) { set(x, 0, TILE.TREE); set(x, H - 1, TILE.TREE); }
-    for (let y = 0; y < H; y++) { set(0, y, TILE.TREE); set(SW - 1, y, TILE.TREE); }
-
-    // 집 (가운데, 3x3) + 문 + 길
-    const hx = Math.floor(SW / 2) - 1, hy = Math.floor(H / 2) - 2;
-    for (let y = hy - 3; y <= hy + 6; y++) for (let x = hx - 4; x <= hx + 6; x++) set(x, y, TILE.GRASS);
-    for (let y = hy; y < hy + 3; y++) for (let x = hx; x < hx + 3; x++) set(x, y, TILE.HOUSE);
-    set(hx + 1, hy + 2, TILE.DOOR);
-    for (let y = hy + 3; y <= hy + 5; y++) set(hx + 1, y, TILE.PATH);
-    this.house = { x: hx, y: hy };
-    this.door = { x: hx + 1, y: hy + 2 };
-    this.spawn = { x: (hx + 1) * T + T / 2, y: (hy + 4) * T + T / 2 };
+    // 길: 문마다 맵 가운데까지 구불구불 (3칸 비우고 가운데 흙길, 물은 다리). 구역 가운데까지도
+    const cx = X0 + (R.w >> 1), cy = Y0 + (R.h >> 1);
+    const clear = (x, y, mid) => {
+      if (!inside(x, y)) return;
+      const i = y * W + x;
+      if (t[i] === TILE.WATER) t[i] = TILE.BRIDGE;
+      else if (mid) t[i] = TILE.PATH;
+      else if (t[i] === TILE.TREE || t[i] === TILE.ROCK) t[i] = TILE.GRASS;
+    };
+    const trail = (a, b) => {
+      const wob = randFloat(0, Math.PI * 2), len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      for (let k = 0; k <= 1; k += 0.4 / len) {
+        const side = Math.sin(k * Math.PI) * 3, x = Math.round(a.x + (b.x - a.x) * k + Math.sin(k * 7 + wob) * side), y = Math.round(a.y + (b.y - a.y) * k + Math.cos(k * 6 + wob) * side);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) clear(x + dx, y + dy, false);
+        clear(x, y, true);
+      }
+    };
+    for (const e of exits) trail(e, { x: cx, y: cy });
+    for (const r of o.regions) trail({ x: cx, y: cy }, this.regionCenters[r]);
+    // 🍀 네잎클로버
+    if (o.clover) {
+      this.cloverTiles = [];
+      for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) if (t[y * W + x] === TILE.CLOVER) this.cloverTiles.push(y * W + x);
+      for (let k = 0; k < CONFIG.LUCKY_COUNT && this.cloverTiles.length; k++) t[this.cloverTiles[Math.floor(rng() * this.cloverTiles.length)]] = TILE.LUCKY;
+    }
   },
 
-  // 2탄 🍀 클로버 들판: 1탄 오른쪽. 들판 곳곳 클로버밭 사이에 네잎클로버가 숨어 있다.
-  // 1탄 오른쪽 테두리 가운데쯤 ✨ 황금 나무 하나 (처음부터 캘 수 있다), 거기서 들판 가운데까지 길
-  buildStage2(t, W, H, SW) {
-    const X0 = SW, X1 = 2 * SW; // 2탄 칸: X0 ~ X1-1 (왼쪽 테두리는 1탄의 오른쪽 테두리 X0-1)
-    const set = (x, y, v) => { if (x >= X0 && y >= 0 && x < X1 && y < H) t[y * W + x] = v; };
-    const get = (x, y) => t[y * W + x];
-    for (let y = 0; y < H; y++) for (let x = X0; x < X1; x++) this.regions[y * W + x] = REGION.CLOVER;
-    this.regionCenters[REGION.CLOVER] = { x: X0 + SW / 2, y: Math.floor(H / 2) };
-    const blob = (type, cx, cy, rx, ry) => {
-      for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++) {
-        for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) {
-          if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1 + rng() * 0.3) set(x, y, type);
-        }
-      }
-    };
-    const point = () => ({ x: randInt(X0 + 3, X1 - 4), y: randInt(3, H - 4) });
-
-    // 연못 몇 개, 나무숲 조금, 바위 조금, 꽃, 그리고 클로버밭 가득
-    for (let i = 0; i < 5; i++) {
-      const p = point(), rx = randFloat(2.5, 5), ry = randFloat(2, 4);
-      blob(TILE.SAND, p.x, p.y, rx + 1.2, ry + 1.2);
-      blob(TILE.WATER, p.x, p.y, rx, ry);
-    }
-    for (let i = 0; i < 22; i++) { const p = point(); blob(TILE.TREE, p.x, p.y, randFloat(0.8, 2.6), randFloat(0.8, 2.6)); }
-    for (let i = 0; i < 8; i++) { const p = point(); blob(TILE.ROCK, p.x, p.y, randFloat(0.5, 1.4), randFloat(0.5, 1.4)); }
-    for (let i = 0; i < 70; i++) {
-      const p = point(), rx = randFloat(1.5, 4.5), ry = randFloat(1.2, 3.5);
-      for (let y = Math.floor(p.y - ry - 1); y <= p.y + ry + 1; y++) {
-        for (let x = Math.floor(p.x - rx - 1); x <= p.x + rx + 1; x++) {
-          if (x < X0 || x >= X1 || y < 0 || y >= H || get(x, y) !== TILE.GRASS) continue;
-          if (((x - p.x) / rx) ** 2 + ((y - p.y) / ry) ** 2 <= 1 + rng() * 0.3) set(x, y, TILE.CLOVER);
-        }
+  // 🚪 맵 사이 문: 테두리 3칸 (N/S 는 가로, E/W 는 세로). 밟으면 짝 문 바로 안쪽으로 간다
+  linkPortals(t, W) {
+    const SH = CONFIG.STAGE_H, V = this.villageGates;
+    const pairs = [
+      [V.S, { x: 40, y: 0, side: 'N' }], [{ x: 40, y: 63, side: 'S' }, { x: 120, y: 0, side: 'N' }],
+      [{ x: 120, y: 63, side: 'S' }, { x: 200, y: 0, side: 'N' }], [{ x: 200, y: 63, side: 'S' }, { x: 24, y: 64, side: 'N' }],
+      [V.E, { x: this.stageGates[1].x, y: SH - 1, side: 'N' }],
+    ];
+    const IN = { N: [0, 1], S: [0, -1], E: [-1, 0], W: [1, 0] };
+    const exit = g => ({ x: g.x + IN[g.side][0], y: g.y + IN[g.side][1] });
+    const cells = g => [-1, 0, 1].map(d => g.side === 'N' || g.side === 'S' ? [g.x + d, g.y] : [g.x, g.y + d]);
+    this.portals = [];
+    this.portalAt = new Map();
+    for (const [a, b] of pairs) {
+      for (const [g, o] of [[a, b], [b, a]]) {
+        const me = exit(g), to = exit(o), p = { ...g, map: this.mapIdx[me.y * W + me.x], to, toMap: this.mapIdx[to.y * W + to.x] };
+        this.portals.push(p);
+        for (const [x, y] of cells(g)) { t[y * W + x] = TILE.PORTAL; this.portalAt.set(y * W + x, p); }
+        // 문 안쪽 칸은 늘 비어 있게
+        for (const [x, y] of cells({ ...exit(g), side: g.side })) if (BLOCKING.has(t[y * W + x])) t[y * W + x] = TILE.GRASS;
       }
     }
-    for (let y = 0; y < H; y++) for (let x = X0; x < X1; x++) if (get(x, y) === TILE.GRASS && rng() < 0.05) set(x, y, TILE.FLOWER);
+  },
 
-    // 1탄 → 2탄 문: 1탄 오른쪽 테두리 가운데쯤, 1탄 쪽에 물이 없는 줄
-    let gy = Math.floor(H / 2), best = Infinity;
-    for (let y = Math.floor(H / 2) - 10; y <= Math.floor(H / 2) + 10; y++) {
-      let bad = Math.abs(y - H / 2) * 0.1;
-      for (let x = X0 - 14; x < X0 - 1; x++) for (let dy = -1; dy <= 1; dy++) if (t[(y + dy) * W + x] === TILE.WATER || t[(y + dy) * W + x] === TILE.HOUSE) bad += 10;
-      if (bad < best) { best = bad; gy = y; }
-    }
-    // 길: 1탄 안쪽에서 문까지, 문에서 2탄 들판 가운데까지 (나무/바위만 치운다, 물은 다리로)
-    const clear = (x, y) => {
-      if (x <= 0 || y <= 0 || y >= H - 1 || x === X0 - 1 || x >= X1 - 1) return;
-      const i = y * W + x;
-      if (t[i] === TILE.TREE || t[i] === TILE.ROCK) t[i] = TILE.GRASS;
-      else if (t[i] === TILE.WATER) t[i] = TILE.BRIDGE;
-    };
-    for (let x = X0 - 14; x < X0 - 1; x++) for (let dy = -1; dy <= 1; dy++) clear(x, gy + dy);
-    const c = this.regionCenters[REGION.CLOVER], wob = randFloat(0, Math.PI * 2);
-    for (let s = 0; s <= 1; s += 0.005) {
-      const x = Math.round(X0 + (c.x - X0) * s), y = Math.round(gy + (c.y - gy) * s + Math.sin(s * 8 + wob) * 4 * Math.min(1, s * 4));
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) clear(x + dx, y + dy);
-    }
-    // 보스를 안 잡아도 넘어갈 수 있게 처음부터 ✨ 황금 나무 (캐면 길이 열린다)
-    t[gy * W + X0 - 1] = TILE.GOLD_TREE;
-    this.stageGates = [{ x: X0 - 1, y: gy }];
-
-    // 테두리 나무 (위, 아래, 오른쪽)
-    for (let x = X0; x < X1; x++) { set(x, 0, TILE.TREE); set(x, H - 1, TILE.TREE); }
-    for (let y = 0; y < H; y++) set(X1 - 1, y, TILE.TREE);
-
-    // 네잎클로버: 클로버밭 칸 가운데 몇 개 (뽑거나 토끼가 먹으면 다른 클로버 칸에 다시 난다)
-    this.cloverTiles = [];
-    for (let y = 0; y < H; y++) for (let x = X0; x < X1; x++) if (get(x, y) === TILE.CLOVER) this.cloverTiles.push(y * W + x);
-    for (let k = 0; k < CONFIG.LUCKY_COUNT && this.cloverTiles.length; k++) {
-      t[this.cloverTiles[Math.floor(rng() * this.cloverTiles.length)]] = TILE.LUCKY;
-    }
-
-    // 2탄 → 3탄 문: 아래 테두리 가운데 ✨ 황금 나무 (처음부터 캘 수 있다), 들판 가운데에서 거기까지 길
-    // (위의 맵은 그대로 두려고 맨 끝에서 만든다: 난수 순서가 바뀌면 이미 바뀐 칸들과 맵이 어긋난다)
-    const bx = X0 + Math.floor(SW / 2), wob2 = randFloat(0, Math.PI * 2);
-    for (let s = 0; s <= 1; s += 0.005) {
-      const x = Math.round(c.x + (bx - c.x) * s + Math.sin(s * 7 + wob2) * 3 * Math.min(1, (1 - s) * 4)), y = Math.round(c.y + (H - 2 - c.y) * s);
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) clear(x + dx, y + dy);
-    }
-    t[(H - 1) * W + bx] = TILE.GOLD_TREE;
-    this.stageGates.push({ x: bx, y: H - 1 });
+  // 맵 테두리인지 (캐거나 놓을 수 없다)
+  isEdge(tx, ty) {
+    if (tx <= 0 || ty <= 0 || tx >= this.w - 1 || ty >= this.h - 1) return true;
+    if (ty >= CONFIG.STAGE_H) return tx % CONFIG.STAGE_W === CONFIG.STAGE_W - 1 || ty === CONFIG.MAZE_Y - 1;
+    if (ty === CONFIG.STAGE_H - 1) return true;
+    const m = this.mapIdx[ty * this.w + tx];
+    if (m === 255) return true;
+    const R = MAP_RECTS[m];
+    return tx === R.x || ty === R.y || tx === R.x + R.w - 1 || ty === R.y + R.h - 1;
   },
 
   // 3탄 🧭 절벽 미로: 2탄 아래 (2탄 아래 테두리의 황금 나무가 입구). 벽은 캘 수 없는 절벽, 길은 3칸 너비.
@@ -4465,7 +4514,7 @@ const World = {
     this.mazes = [];
     // 3탄: 보물 상자는 그대로, 다음 탄 문은 왼쪽 벽 맨 아래 줄 (상자를 찾으면 그 앞으로 데려다준다)
     const g3y = SH + 4 * 14 + 1;
-    this.mazes.push({ stage: 2, goal: this.mazeGoal, start: this.mazeStart, gate: 2, back: { x: SW + 3, y: g3y } });
+    this.mazes.push({ stage: MAP.MAZE, goal: this.mazeGoal, start: this.mazeStart, gate: 2, back: { x: SW + 3, y: g3y } });
 
     // ---- 4탄 🌴 정글: 0~118 x 90~148 (오른쪽 119 줄, 아래 149 줄이 테두리). 방 3x3, 3탄보다 길이 길다
     fill(0, SH, SW, MY, TILE.JUNGLE, REGION.JUNGLE);
@@ -4486,7 +4535,7 @@ const World = {
     t[g4.y * W + g4.x] = TILE.LOCK_TREE;
     gates.push(g4);
     const start4 = { x: SW - 2, y: g3y };
-    this.mazes.push({ stage: 3, goal: goal4, start: start4, gate: 3, forge: { x: m4.cellX(28), y: m4.cellY(14) } });
+    this.mazes.push({ stage: MAP.JUNGLE, goal: goal4, start: start4, gate: 3, forge: { x: m4.cellX(28), y: m4.cellY(14) } });
 
     // ---- 5탄 🏔️ 골짜기: 0~118 x 150~238. 방 2x2 (좁은 길), 방이 2.5배 이상 많고 자주 꺾인다
     fill(0, MY, SW, H, TILE.CHASM, REGION.CANYON);
@@ -4501,7 +4550,7 @@ const World = {
     t[gy5 * W + SW - 1] = TILE.LOCK_TREE;
     gates.push({ x: SW - 1, y: gy5 });
     const f5x = m5.cellX(c5) + (g4.x === m5.cellX(c5) ? 1 : 0);
-    this.mazes.push({ stage: 4, goal: goal5, start: { x: g4.x, y: MY }, gate: 4, forge: { x: f5x, y: MY + 1 } });
+    this.mazes.push({ stage: MAP.CANYON, goal: goal5, start: { x: g4.x, y: MY }, gate: 4, forge: { x: f5x, y: MY + 1 } });
 
     // ---- 6탄 🌊 바다: 120~239 x 150~239. 섬(2x2 모래) + 다리. 바다는 못 건너고, 끊어진 곳(얕은 물)에만 🌉 다리를 놓는다
     fill(SW, MY, 2 * SW, H, TILE.SEA, REGION.SEA);
@@ -4532,7 +4581,7 @@ const World = {
       cut(i, m6.links[i][0]);
       extra++;
     }
-    this.mazes.push({ stage: 5, goal: goal6, start: { x: SW + 1, y: gy5 }, gate: null, forge: { x: SW + 2, y: gy5 + 1 } });
+    this.mazes.push({ stage: MAP.SEA, goal: goal6, start: { x: SW + 1, y: gy5 }, gate: null, forge: { x: SW + 2, y: gy5 + 1 } });
   },
 
   // 3탄/4탄 미로: 방과 방 사이 벽 토막 중 절반을 부술 수 있는 벽으로 (3탄 금 간 바위, 4탄 얇은 덤불).
@@ -4540,7 +4589,7 @@ const World = {
   crackWalls(t, W) {
     const H = this.h, SW = CONFIG.STAGE_W, floor = v => v === TILE.GRASS || v === TILE.SAND || v === TILE.PATH;
     const kinds = [[TILE.CLIFF, TILE.CRACK, REGION.MAZE], [TILE.JUNGLE, TILE.BUSH, REGION.JUNGLE]];
-    const border = (x, y) => x % SW === SW - 1 || y === CONFIG.STAGE_H - 1 || y === CONFIG.MAZE_Y - 1 || x <= 0 || y <= 0 || x >= W - 1 || y >= H - 1;
+    const border = (x, y) => this.isEdge(x, y);
     const done = new Uint8Array(W * H);
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
       const i = y * W + x, kind = kinds.find(k => k[0] === t[i] && k[2] === this.regions[i]);
@@ -4596,10 +4645,7 @@ const World = {
   // 몇 탄인지 (0 = 1탄, 1 = 2탄 (1탄 오른쪽), 2 = 3탄 (2탄 아래))
   // 0 1탄 | 1 2탄 (위 줄), 3 4탄 | 2 3탄 (가운데 줄), 4 5탄 | 5 6탄 (아래 줄)
   stageAt(tx, ty) {
-    const right = tx >= CONFIG.STAGE_W;
-    if (ty >= CONFIG.MAZE_Y) return right ? 5 : 4;
-    if (ty >= CONFIG.STAGE_H) return right ? 2 : 3;
-    return right ? 1 : 0;
+    return this.mapIdx[clamp(ty, 0, this.h - 1) * this.w + clamp(tx, 0, this.w - 1)];
   },
   // 그 탄의 미로 (3탄 ~ 6탄)
   mazeIn(stage) { return (this.mazes || []).find(m => m.stage === stage) || null; },
@@ -4608,11 +4654,40 @@ const World = {
   stageRect(st) {
     const SW = CONFIG.STAGE_W, SH = CONFIG.STAGE_H;
     const MY = CONFIG.MAZE_Y;
-    if (st === 2) return { x: SW - 1, y: SH - 1, w: SW + 1, h: MY - SH + 1 };
-    if (st === 3) return { x: 0, y: SH - 1, w: SW + 1, h: MY - SH + 1 };
-    if (st === 4) return { x: 0, y: MY - 1, w: SW + 1, h: this.h - MY + 1 };
-    if (st === 5) return { x: SW - 1, y: MY - 1, w: SW + 1, h: this.h - MY + 1 };
-    return { x: st * SW - (st ? 1 : 0), y: 0, w: SW + (st ? 1 : 0), h: SH };
+    if (MAP_RECTS[st]) return MAP_RECTS[st];
+    if (st === MAP.MAZE) return { x: SW - 1, y: SH - 1, w: SW + 1, h: MY - SH + 1 };
+    if (st === MAP.JUNGLE) return { x: 0, y: SH - 1, w: SW + 1, h: MY - SH + 1 };
+    if (st === MAP.CANYON) return { x: 0, y: MY - 1, w: SW + 1, h: this.h - MY + 1 };
+    if (st === MAP.SEA) return { x: SW - 1, y: MY - 1, w: SW + 1, h: this.h - MY + 1 };
+    return { x: 0, y: 0, w: this.w, h: this.h };
+  },
+
+  // 🖥️ 기본 맵 지문 (모든 칸). 메인 서버의 기본 맵과 같은지 본다
+  baseHash() {
+    let h = 2166136261;
+    for (let i = 0; i < this.base.length; i++) h = Math.imul(h ^ this.base[i], 16777619) >>> 0;
+    return h || 1;
+  },
+  // 기본 맵 → { gen, w, h, hash, data } (같은 칸이 이어지면 [값, 수] 로 줄여서 base64)
+  packBase() {
+    const out = [], b = this.base;
+    for (let i = 0; i < b.length;) { let n = 1; while (n < 255 && b[i + n] === b[i]) n++; out.push(b[i], n); i += n; }
+    let str = '';
+    for (let i = 0; i < out.length; i += 8192) str += String.fromCharCode(...out.slice(i, i + 8192));
+    return { gen: WORLD_GEN, w: this.w, h: this.h, hash: this.baseHash(), data: btoa(str) };
+  },
+  // 메인 서버의 기본 맵으로 (맵 모양이 같을 때만. 바뀐 칸은 그다음에 얹는다). 됐으면 true
+  useBase(base) {
+    if (!base || base.gen !== WORLD_GEN || base.w !== this.w || base.h !== this.h || typeof base.data !== 'string') return false;
+    if (base.hash === this.baseHash()) return true;
+    const raw = atob(base.data), t = new Uint8Array(this.w * this.h);
+    let k = 0;
+    for (let i = 0; i + 1 < raw.length; i += 2) { const v = raw.charCodeAt(i), n = raw.charCodeAt(i + 1); t.fill(v, k, k + n); k += n; }
+    if (k !== t.length) return false;
+    this.tiles = t; this.base = t.slice();
+    this.findTorches(); this.edited();
+    console.warn('[Base] 메인 서버의 기본 맵이 이 코드와 달라서 메인 서버 것을 씀');
+    return true;
   },
 
   // 바뀐 칸만 (base 와 다른 칸): 저장/방에 올리기용 { 칸 번호: 값 }
@@ -4685,15 +4760,13 @@ const World = {
 
   // 캘 수 있는 칸 (맵 테두리 나무는 안 된다)
   diggable(tx, ty) {
-    if (tx <= 0 || ty <= 0 || tx >= this.w - 1 || ty >= this.h - 1) return false;
-    if (tx % CONFIG.STAGE_W === CONFIG.STAGE_W - 1 && this.tile(tx, ty) !== TILE.GOLD_TREE) return false; // 탄 사이 테두리
-    if ((ty === CONFIG.STAGE_H - 1 || ty === CONFIG.MAZE_Y - 1) && this.tile(tx, ty) !== TILE.GOLD_TREE) return false; // 위아래 탄 사이 테두리
+    if (this.isEdge(tx, ty) && this.tile(tx, ty) !== TILE.GOLD_TREE) return false; // 맵 테두리 (미로 사이 황금 나무만)
     return !!DIG[this.tile(tx, ty)];
   },
 
   floodFill(sx, sy) {
     const r = this.reachable = new Uint8Array(this.w * this.h);
-    const stack = [[sx, sy]];
+    const stack = [[sx, sy], ...(this.portals || []).map(p => [p.to.x, p.to.y])];
     while (stack.length) {
       const [x, y] = stack.pop();
       if (x < 0 || y < 0 || x >= this.w || y >= this.h) continue;
@@ -4960,6 +5033,7 @@ const World = {
         }
         break;
       }
+      case TILE.PORTAL:
       case TILE.PATH:
         fill('#c8a06a');
         specks(40, ['#b48a55', '#d6b07c', '#bf955f'], 80);
@@ -5271,6 +5345,7 @@ const World = {
         if (r(80) < 0.5) path(s2, oval(6 + r(81) * 20, 6 + r(82) * 20, 2.2, 1.5), shade(s0, 0.75), 0.48);
         break;
       }
+      case TILE.PORTAL:
       case TILE.PATH: {
         if (bare) break;
         ground('#d9b483');
@@ -5717,6 +5792,7 @@ const Items = {
         if (!World.reachable[y * World.w + x]) continue;
         if (![TILE.GRASS, TILE.FLOWER, TILE.SAND].includes(tt)) continue;
         if (Math.abs(x - (house.x + 1)) <= 3 && Math.abs(y - (house.y + 2)) <= 3) continue;
+        if (World.stageAt(x, y) === MAP.VILLAGE) continue; // 🏘️ 마을에는 아이템이 안 생긴다
         this.spots.push({ x, y, stage: this.stageOf(x, y) });
       }
     }
@@ -5875,7 +5951,7 @@ const Monsters = {
       for (let i = 0; i < World.tiles.length; i++) if (World.tiles[i] === TILE.WATER || World.tiles[i] === TILE.SEA) list.push({ x: i % World.w, y: Math.floor(i / World.w) });
     }
     return list.filter(s =>
-      (region === -1 || (region === -2 ? World.stageAt(s.x, s.y) === 0 : World.region(s.x, s.y) === region)) &&
+      (region === -1 || (region === -2 ? World.stageAt(s.x, s.y) === MAP.SWAMP : World.region(s.x, s.y) === region)) &&
       Math.hypot(s.x - World.door.x, s.y - World.door.y) >= minFromHome &&
       !this.safeZone(s.x * T + T / 2, s.y * T + T / 2) &&
       !Multi.nearPlayer(s.x * T, s.y * T, 7 * T));
@@ -5923,7 +5999,7 @@ const Monsters = {
 
   spawnBoss() {
     this.bossSpawned = true;
-    const spots = this.spots(CONFIG.SAFE_RADIUS + 5, -2); // 용은 1탄에만
+    const spots = this.spots(CONFIG.SAFE_RADIUS + 5, -2); // 🐉 용은 🍄 늪에만
     if (!spots.length) return;
     // 집에서 가장 먼 곳
     const far = spots.reduce((a, b) =>
@@ -5931,7 +6007,7 @@ const Monsters = {
     this.spawn('boss', far);
     const { main } = itemNames(BOSS);
     console.log('[Monsters] 보스 등장');
-    if (World.stageAtPx(Player.x, Player.y) !== 0 || Game.quiet()) return; // 1탄 용 알림은 1탄에 있는 사람만 (들어온 직후는 조용히)
+    if (World.stageAtPx(Player.x, Player.y) !== MAP.SWAMP || Game.quiet()) return; // 🐉 용 알림은 1탄에 있는 사람만 (들어온 직후는 조용히)
     Sfx.boss();
     toast(`${BOSS.emoji} ${main}!`);
     if (Store.settings.lang === 'en') Speech.speak(`A ${BOSS.en}!`, 'en');
@@ -5965,7 +6041,7 @@ const Monsters = {
 
   announceBoss(type) {
     const def = MONSTERS[type] || BOSS;
-    if (World.stageAtPx(Player.x, Player.y) !== (def === BOSS ? 0 : 1) || Game.quiet()) return; // 그 탄에 있는 사람만 (들어온 직후는 조용히)
+    if (World.stageAtPx(Player.x, Player.y) !== (def === BOSS ? MAP.SWAMP : MAP.MEADOW) || Game.quiet()) return; // 그 탄에 있는 사람만 (들어온 직후는 조용히)
     Sfx.boss();
     toast(`${def.emoji} ${itemNames(def).main}!`);
     if (Store.settings.lang === 'en') Speech.speak(`A ${def.en}!`, 'en');
@@ -6498,7 +6574,7 @@ const Cloud = {
     this.key = bagKey(name);
     try {
       const net = await import(NET_URL);
-      const bag = await Promise.race([net.loadBag(this.key), delay(6000).then(() => { throw new Error('timeout'); })]);
+      const bag = await Promise.race([net.loadBag(ONE_ROOM, this.key), delay(6000).then(() => { throw new Error('timeout'); })]);
       this.net = net;
       console.log(`[Cloud] "${this.key}" 가방 ${bag ? '있음' : '없음'}`);
       return { bag };
@@ -6513,7 +6589,7 @@ const Cloud = {
     const json = JSON.stringify(bag);
     if (json === this.sent) return;
     this.sent = json;
-    this.net.saveBag(this.key, bag).catch(err => {
+    this.net.saveBag(ONE_ROOM, this.key, bag).catch(err => {
       this.sent = '';
       console.warn('[Cloud] 가방 저장 실패', err);
     });
@@ -8261,14 +8337,19 @@ const Multi = {
     const Net = await import(NET_URL);
     this.isServer = true;
     const kept = await Net.loadWorld(code);
-    if (!kept.world && Object.keys(kept.tiles).length) {
-      // 세상은 안 적혀 있지만 방에 맵이 있다 (예전 방장 방식): 그 방장의 시드와 바뀐 칸으로
-      const h = await Net.peek(code);
-      if (h && Number.isInteger(h.seed)) kept.world = { seed: h.seed, w: World.w };
+    // 🗺️ 기본 맵이 새로 바뀐 채널 (예전 맵 세상): 바뀐 칸 / 마을 / 캐릭터를 모두 처음부터
+    if (!kept.world || kept.world.gen !== WORLD_GEN) {
+      if (kept.world || Object.keys(kept.tiles).length) { console.log('[Server] 새 기본 맵: 채널을 처음부터', code); await Net.resetWorld(code); }
+      kept.world = null; kept.tiles = {};
     }
-    const world = kept.world && Number.isInteger(kept.world.seed) ? kept.world : { seed: channelSeed(code), w: World.w };
-    this.useRoomWorld(world, kept.world ? kept.tiles : {});
-    this.net = await Net.serve(code, Game.seed, this.sid, this.roomKey(), GAME_V);
+    const world = kept.world || { gen: WORLD_GEN, seed: BASE_SEED, w: World.w };
+    // 🖥️ 메인 서버의 기본 맵 (없으면 이 코드로 만든 기본 맵)
+    this.base = await Promise.race([Net.loadBase(), delay(5000).then(() => null)]).catch(() => null);
+    if (!this.base) console.warn('[Server] 메인 서버 기본 맵을 못 받아서 코드로 만든 기본 맵으로');
+    this.useRoomWorld(world, kept.tiles);
+    this.net = await Net.serve(code, Game.seed, this.sid, this.roomKey(), GAME_V, World.baseHash());
+    const beat = () => Net.channelBeat(code, { v: GAME_V, n: this.activePeers().length, bh: World.baseHash() }).catch(() => {});
+    beat(); setInterval(beat, 30000);
     this.mode = 'host';
     await this.uploadWorld();
     this.listen();
@@ -8317,7 +8398,7 @@ const Multi = {
   saveRoomWorld() {
     if (!this.isServer || !this.net) return;
     const s = { luck: Monsters.luck, nextEagleAt: Monsters.nextEagleAt, kills: Monsters.kills, nextBossAt: Monsters.nextBossAt };
-    const world = { seed: Game.seed, w: World.w, s };
+    const world = { gen: WORLD_GEN, seed: Game.seed, w: World.w, s };
     const json = JSON.stringify(world);
     if (json === this.worldJson) return;
     this.worldJson = json;
@@ -8328,6 +8409,7 @@ const Multi = {
   useRoomWorld(world, tiles) {
     Game.seed = world.seed;
     World.generate(world.seed);
+    if (this.base) World.useBase(this.base);
     World.applyEdits(World.remapEdits(tiles, world.w || World.w));
     const s = world.s || {};
     Monsters.luck = s.luck || 0;
@@ -8351,6 +8433,10 @@ const Multi = {
     this.mode = 'guest';
     // 같은 시드로 같은 맵. 바뀐 칸, 아이템, 몬스터는 방에서 받는다
     World.generate(this.net.seed);
+    if (this.net.bh && this.net.bh !== World.baseHash()) {
+      const base = await Promise.race([Net.loadBase(), delay(6000).then(() => null)]).catch(() => null);
+      if (!World.useBase(base)) console.warn('[Multi] 서버 기본 맵과 이 기기 맵이 달라요');
+    }
     Player.reset();
     Items.computeSpots();
     Items.list = [];
@@ -8737,7 +8823,7 @@ const Multi = {
     }
     for (const id of [...this.monsterMap.keys()]) if (!seen.has(id)) this.monsterMap.delete(id);
     Monsters.list = [...this.monsterMap.values()].filter(m => m.def);
-    if (!hadBoss && Monsters.list.some(m => m.type === 'boss') && World.stageAtPx(Player.x, Player.y) === 0) {
+    if (!hadBoss && Monsters.list.some(m => m.type === 'boss') && World.stageAtPx(Player.x, Player.y) === MAP.SWAMP) {
       Sfx.boss();
       toast(`${BOSS.emoji} ${itemNames(BOSS).main}!`);
     }
@@ -8903,8 +8989,10 @@ const Render = {
 
     const viewW = this.cssW / this.scale, viewH = this.cssH / this.scale;
     const mapW = World.w * T, mapH = World.h * T;
-    this.camX = mapW <= viewW ? (mapW - viewW) / 2 : clamp(Player.x - viewW / 2, 0, mapW - viewW);
-    this.camY = mapH <= viewH ? (mapH - viewH) / 2 : clamp(Player.y - viewH / 2, 0, mapH - viewH);
+    // 🗺️ 지금 있는 맵 안만 (옆 맵이 테두리 너머로 보이지 않게)
+    const CR = World.stageRect(World.stageAtPx(Player.x, Player.y)), cx0 = CR.x * T, cy0 = CR.y * T, cw = CR.w * T, ch = CR.h * T;
+    this.camX = cw <= viewW ? cx0 + (cw - viewW) / 2 : clamp(Player.x - viewW / 2, cx0, cx0 + cw - viewW);
+    this.camY = ch <= viewH ? cy0 + (ch - viewH) / 2 : clamp(Player.y - viewH / 2, cy0, cy0 + ch - viewH);
     // 흔들림 (보스를 때리거나 내가 맞았을 때)
     const now = performance.now() / 1000;
     if (this.shakeUntil > now) {
@@ -8965,14 +9053,16 @@ const Render = {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.drawSwampDark();
     Particles.drawGlow(ctx, wx => (wx - this.camX) * this.scale, wy => (wy - this.camY) * this.scale, this.scale);
-    this.drawEdgeArrow(World.door.x * T + T / 2, World.door.y * T, '🏠', Craft.canMakeAny() ? '🔨' : '');
-    const peers = Multi.visiblePeers();
+    const stHere = World.stageAtPx(Player.x, Player.y);
+    if (stHere === MAP.VILLAGE) this.drawEdgeArrow(World.door.x * T + T / 2, World.door.y * T, '🏠', Craft.canMakeAny() ? '🔨' : '');
+    for (const p of World.portals || []) if (p.map === stHere && (p.side === 'N' || p.toMap === MAP.VILLAGE || stHere === MAP.VILLAGE)) this.drawEdgeArrow((p.x + 0.5) * T, (p.y + 0.5) * T, MAP_INFO[p.toMap][0], '🚪');
+    const peers = Multi.visiblePeers().filter(p => World.stageAtPx(p.x, p.y) === stHere);
     const boss = Monsters.bossIn(World.stageAtPx(Player.x, Player.y));
     if (boss) this.drawEdgeArrow(boss.x, boss.y, boss.def.emoji, '');
     const stNow = World.stageAtPx(Player.x, Player.y), bench = World.stationIn(stNow);
     if (bench) this.drawEdgeArrow(bench.x * T + T / 2, bench.y * T, STATION_EMOJI[bench.kind], Craft.canMakeAny() ? '🔨' : '');
     for (const g of World.stageGates || []) {
-      if (World.tile(g.x, g.y) === TILE.GOLD_TREE && World.stageAt(g.x, g.y) === stNow) this.drawEdgeArrow(g.x * T + T / 2, g.y * T, '✨', '🌳');
+      if (g && World.tile(g.x, g.y) === TILE.GOLD_TREE && World.stageAt(g.x, g.y) === stNow) this.drawEdgeArrow(g.x * T + T / 2, g.y * T, '✨', '🌳');
     }
     for (const p of peers) this.drawEdgeArrow(p.x, p.y, '🧑', '', p.name);
     this.drawMinimap(peers, boss);
@@ -9070,6 +9160,16 @@ const Render = {
     for (const st of World.stations || []) {
       if (World.tile(st.x, st.y) === TILE.STATION && Math.abs(st.x * T - this.camX - viewW / 2) < viewW && Math.abs(st.y * T - this.camY - viewH / 2) < viewH) {
         drawables.push({ y: st.y * T + T * 0.9, draw: () => this.hd(c => { const saved = this.ctx; this.ctx = c; try { this.drawStation(st, time); } finally { this.ctx = saved; } }) });
+      }
+    }
+    for (const p of World.portals || []) {
+      if (Math.abs(p.x * T - this.camX - viewW / 2) < viewW && Math.abs(p.y * T - this.camY - viewH / 2) < viewH) {
+        drawables.push({ y: (p.y + 1) * T - 1, draw: () => this.hd(c => this.drawPortal(c, p, time)) });
+      }
+    }
+    for (const g of World.closedGates || []) {
+      if (Math.abs(g.x * T - this.camX - viewW / 2) < viewW && Math.abs(g.y * T - this.camY - viewH / 2) < viewH) {
+        this.later(ctx => this.mapSign(ctx, (g.x + 0.5) * T + (g.side === 'W' ? T * 1.6 : 0), g.y * T + (g.side === 'N' ? T * 1.7 : 0), '🚧', tr('준비 중', 'Coming soon'), '#757575'));
       }
     }
     for (const tw of World.towers || []) {
@@ -9257,10 +9357,12 @@ const Render = {
       g.fillText(emoji, clamp((x + 0.5 - ox) * k, m, c.width - m), clamp((y + 0.5 - oy) * k, m, c.height - m));
     };
     for (const gt of World.stageGates || []) {
+      if (!gt) continue;
       const tt = World.tile(gt.x, gt.y);
       if (tt === TILE.LOCK_TREE || tt === TILE.GOLD_TREE) mark(gt.x, gt.y, tt === TILE.LOCK_TREE ? '🔒' : '✨');
     }
     for (const mz of World.mazes || []) if (World.tile(mz.goal.x, mz.goal.y) === TILE.CHEST) mark(mz.goal.x, mz.goal.y, '🎁');
+    for (const p of World.portals || []) if (p.map === st) mark(p.x, p.y, MAP_INFO[p.toMap][0]);
     const bench = World.stationIn(st);
     if (bench) mark(bench.x, bench.y, STATION_EMOJI[bench.kind]);
     for (const b of World.town || []) if (World.tile(b.x, b.y) === TILE.STATION) mark(b.x + townSize(b) / 2 - 0.5, b.y + townSize(b) / 2 - 0.5, Town.built(b.id) ? b.def.emoji : '🏚️');
@@ -9424,6 +9526,45 @@ const Render = {
       }
       ctx.restore();
     });
+  },
+
+  // 🚪 맵 사이 문: 나무 기둥 둘 + 위 가로대 + 가는 곳 표지판 (반짝이)
+  drawPortal(c, p, time) {
+    const ns = p.side === 'N' || p.side === 'S', cx = (p.x + 0.5) * T, cy = (p.y + 0.5) * T;
+    c.save();
+    // 반짝이는 바닥
+    const gl = c.createRadialGradient(cx, cy, 2, cx, cy, T * 1.6);
+    gl.addColorStop(0, `rgba(255,241,170,${0.55 + Math.sin(time * 3) * 0.15})`); gl.addColorStop(1, 'rgba(255,241,170,0)');
+    c.fillStyle = gl; c.beginPath(); c.ellipse(cx, cy, ns ? T * 1.7 : T * 0.9, ns ? T * 0.9 : T * 1.7, 0, 0, Math.PI * 2); c.fill();
+    const post = (x, y) => {
+      c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(x, y + 2, 5, 2, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#6d4321'; c.fillRect(x - 3.5, y - 34, 7, 36);
+      c.fillStyle = '#a1683a'; c.fillRect(x - 2.5, y - 34, 3, 36);
+    };
+    if (ns) {
+      const y = p.side === 'N' ? (p.y + 1) * T : p.y * T + T * 0.9, x0 = (p.x - 1) * T + 2, x1 = (p.x + 2) * T - 2;
+      post(x0, y); post(x1, y);
+      c.fillStyle = '#8d5a2b'; c.fillRect(x0 - 5, y - 40, x1 - x0 + 10, 8);
+      c.fillStyle = '#c69c6d'; c.fillRect(x0 - 5, y - 40, x1 - x0 + 10, 2.5);
+    } else {
+      const x = (p.x + 0.5) * T;
+      post(x, (p.y - 1) * T + 6); post(x, (p.y + 2) * T - 2);
+    }
+    c.restore();
+    const [e, ko, en] = MAP_INFO[p.toMap] || ['🗺️', '', ''];
+    const sx = ns ? cx : cx + (p.side === 'E' ? -T * 1.3 : T * 1.3), sy = ns ? (p.side === 'N' ? (p.y + 1) * T - 48 : p.y * T - 24) : cy - T * 1.9;
+    this.later(ctx => this.mapSign(ctx, sx, sy, e, tr(ko, en), '#5d4037'));
+  },
+  // 표지판 (나무 판 + 글자)
+  mapSign(ctx, x, y, emoji, text, ink) {
+    ctx.save();
+    ctx.font = `900 11px ${FONT_UI}`;
+    const label = `${emoji} ${text}`, w = ctx.measureText(label).width + 14;
+    ctx.fillStyle = '#ffe0b2'; ctx.strokeStyle = ink; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - 10, w, 20, 6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#3e2723'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, x, y + 0.5);
+    ctx.restore();
   },
 
   // 🏹 망루: 돌 받침 위 나무 다리 + 발판 + 빨간 지붕, 활이 가장 가까운 몹을 겨눈다
@@ -10496,7 +10637,7 @@ const Game = {
 
     // 저장해 둔 세상이 있으면 이어서 (맵 + 바뀐 칸 + 가방), 없으면 새 세상
     const save = Store.get(KEYS.world, null);
-    this.seed = save && Number.isInteger(save.seed) ? save.seed : Math.floor(Math.random() * 1e9);
+    this.seed = BASE_SEED; // 🗺️ 혼자 할 때도 같은 기본 맵
     World.generate(this.seed);
     if (save) this.loadSave(save);
     Player.reset();
@@ -10515,6 +10656,7 @@ const Game = {
     btn.disabled = false;
     btn.addEventListener('click', () => (ONE_ROOM ? this.startShared() : this.start()));
     if (SERVER_CH) { this.keepAliveInBackground(); this.startServer(SERVER_CH); return; }
+    if (MAIN_SRV) { this.keepAliveInBackground(); this.startMain(); return; }
     requestAnimationFrame(t => this.loop(t));
     this.keepAliveInBackground();
     this.initFullscreen();
@@ -10677,10 +10819,12 @@ const Game = {
     else console.log('[Save] 맵이 새로 바뀌어서 예전에 바꾼 칸은 버림');
     Monsters.luck = save.luck || 0;
     Monsters.nextEagleAt = save.nextEagleAt || CONFIG.LUCK_FOR_BOSS;
-    this.applyBag(save.bag);
-    Monsters.kills = save.monsterKills || 0;
-    Monsters.nextBossAt = save.nextBossAt || CONFIG.BOSS_AFTER_KILLS;
-    Town.load(save.town);
+    // 🗺️ 새 기본 맵이거나 다른 채널 가방이면 처음부터 (채널마다 캐릭터가 따로)
+    const fresh = save.gen !== WORLD_GEN;
+    this.applyBag(!fresh && save.bag && save.bag.ch === ONE_ROOM ? save.bag : {});
+    Monsters.kills = fresh ? 0 : save.monsterKills || 0;
+    Monsters.nextBossAt = (!fresh && save.nextBossAt) || CONFIG.BOSS_AFTER_KILLS;
+    Town.load(fresh ? null : save.town);
     console.log(`[Save] 불러옴: 바뀐 칸 ${Object.keys(save.edits || {}).length}개`);
   },
 
@@ -10736,14 +10880,14 @@ const Game = {
   bagData() {
     const items = this.bagItems(), json = JSON.stringify(items);
     if (json !== this.bagJson) { this.bagJson = json; this.bagT = Date.now(); }
-    return { ...items, owner: bagKey(this.playerName), t: this.bagT };
+    return { ...items, owner: bagKey(this.playerName), ch: ONE_ROOM, t: this.bagT };
   },
 
   // 시작할 때: 서버에 같은 이름의 가방이 있으면 이어서 한다 (이 기기 가방이 그 이름 것이고 더 나중 것이면 이 기기 것).
   // 서버에 없으면 이 기기 가방이 그 이름 것(또는 이름 없는 예전 저장)일 때만 가져가고, 다른 이름 것이면 빈 가방으로
   async syncBag() {
     const local = (Store.get(KEYS.world, null) || {}).bag || {};
-    const key = bagKey(this.playerName), mine = !local.owner || local.owner === key;
+    const key = bagKey(this.playerName), mine = local.owner === key && local.ch === ONE_ROOM; // 🗺️ 이 채널의 이 이름 가방만
     const cloud = await Cloud.load(this.playerName);
     if (!cloud) return; // 연결 안 됨: 이 기기 가방 그대로
     const remote = cloud.bag;
@@ -10860,6 +11004,36 @@ const Game = {
       await Multi.startServer(code);
     } catch (err) {
       console.error('[Server] 시작 실패 → 10초 뒤 다시', err);
+      setTimeout(() => location.reload(), 10000);
+    }
+  },
+
+  // 🖥️ 메인 서버: 기본 맵을 갖고 있다가 rooms/0000/base 에 올린다 (바뀌었을 때만). 켜진 채널 서버 목록을 기록에 남긴다.
+  // 게임 파일이 새 버전이 되면 (기본 맵이 바뀌었을 수 있다) 저절로 새로 켠다
+  async startMain() {
+    this.state = 'server';
+    document.title = 'Baby Craft 메인 서버';
+    $('#title').classList.add('hidden');
+    try {
+      const Net = await import(NET_URL);
+      World.generate(BASE_SEED);
+      const mine = World.packBase(), have = await Net.loadBase();
+      if (!have || have.gen !== mine.gen || have.hash !== mine.hash) { await Net.saveBase({ ...mine, v: GAME_V }); console.log(`[Main] 기본 맵 올림 (gen ${mine.gen}, ${Math.round(mine.data.length / 1024)}KB)`); }
+      else console.log('[Main] 기본 맵 그대로', mine.hash);
+      let last = '';
+      Net.onChannels(list => {
+        const s = Object.entries(list).map(([c, i]) => `${c}(v${i.v} · ${i.n}명${i.bh && i.bh !== mine.hash ? ' · ⚠️맵 다름' : ''})`).join(', ') || '없음';
+        if (s !== last) { last = s; console.log('[Main] 켜진 채널:', s); }
+      });
+      setInterval(async () => {
+        try {
+          const html = await (await fetch(`index.html?t=${Date.now()}`, { cache: 'no-store' })).text();
+          const v = Number((html.match(/game\.js\?v=(\d+)/) || [])[1]);
+          if (v > GAME_V) { console.log(`[Main] 새 버전 ${v}: 새로 켬`); location.reload(); }
+        } catch { /* 다음에 다시 */ }
+      }, 30000);
+    } catch (err) {
+      console.error('[Main] 시작 실패 → 10초 뒤 다시', err);
       setTimeout(() => location.reload(), 10000);
     }
   },
@@ -11107,6 +11281,7 @@ const Game = {
     if (this.state !== 'play') return; // 화살로 처치해서 상태가 바뀌었을 수 있다
     Items.pickup();
     this.checkRegion(dt);
+    this.checkPortal(dt);
     this.checkMaze();
     this.checkStation();
     Town.check();
@@ -11204,7 +11379,7 @@ const Game = {
   onGateGold(x, y) {
     if (this.quiet()) return;
     Sfx.success();
-    const gi = (World.stageGates || []).findIndex(g => g.x === x && g.y === y);
+    const gi = (World.stageGates || []).findIndex(g => g && g.x === x && g.y === y);
     toast(`✨🌳 → ${['🍀', '🧭', '🌴', '🏔️', '🌊'][gi] || '🍀'}`);
     if (Store.settings.lang === 'en') Speech.speak('A golden tree appeared! Chop it to go to the next stage!', 'en');
     else Speech.speak('황금 나무가 생겼어요! 잘라서 다음 탄으로 가요!', 'ko');
@@ -11215,7 +11390,7 @@ const Game = {
     if (this.quiet()) return;
     for (let i = 0; i < 6; i++) Floaters.add(x * T + T / 2 + randFloat(-16, 16), y * T + randFloat(-10, 10), '✨', 16);
     // 몇 번째 문인지 → 열린 탄 (문 0 = 2탄, 1 = 3탄, 2 = 4탄 ...)
-    const gi = Math.max(0, (World.stageGates || []).findIndex(g => g.x === x && g.y === y)), n = gi + 2;
+    const gi = Math.max(0, (World.stageGates || []).findIndex(g => g && g.x === x && g.y === y)), n = gi + 2;
     const names = [['🍀', '클로버 들판', 'Clover Field'], ['🧭', '절벽 미로', 'Cliff Maze'], ['🌴', '정글 미로', 'Jungle Maze'], ['🏔️', '골짜기 미로', 'Canyon Maze'], ['🌊', '바다 미로', 'Sea Maze']][gi] || ['🍀', '', ''];
     toast(`${names[0]} ${n}탄!`);
     if (Store.settings.lang === 'en') Speech.speak(`Stage ${n}, the ${names[2]}, is open!`, 'en');
@@ -11242,7 +11417,7 @@ const Game = {
     const tt = World.tile(tx, ty), def = ITEMS[this.heldBlock], next = def && TILE[def.tile];
     // 다리는 물/낭떠러지/바다 위에만 (탄 사이 테두리는 안 된다), 나머지는 풀밭/모래에만
     if (next === TILE.BRIDGE ? !BRIDGE_ON.has(tt) : !PLACE_ON.has(tt)) return false;
-    if (next === TILE.BRIDGE && tt !== TILE.WATER && (tx % CONFIG.STAGE_W === CONFIG.STAGE_W - 1 || ty === CONFIG.MAZE_Y - 1 || ty === CONFIG.STAGE_H - 1)) return false;
+    if (World.isEdge(tx, ty)) return false; // 맵 테두리
     if (tx === World.door.x && ty > World.door.y && ty <= World.door.y + 4) return false;
     const x0 = tx * T, y0 = ty * T;
     const overlaps = (x, y, r) => x + r > x0 && x - r < x0 + T && y + r > y0 && y - r < y0 + T;
@@ -11306,6 +11481,25 @@ const Game = {
     toast(`💔 ${def.emoji} ${itemNames(def).main}`);
   },
 
+  // 🚪 맵 사이 문을 밟으면 이어진 맵의 문 안쪽으로
+  checkPortal(dt) {
+    Player.portalT = Math.max(0, (Player.portalT || 0) - dt);
+    if (Player.portalT > 0 || !World.portalAt) return;
+    const p = World.portalAt.get(Math.floor(Player.y / T) * World.w + Math.floor(Player.x / T));
+    if (!p) return;
+    this.goThrough(p);
+  },
+  goThrough(p) {
+    Player.x = p.to.x * T + T / 2;
+    Player.y = p.to.y * T + T / 2;
+    Player.portalT = 1;
+    Sfx.gain();
+    Particles.poof(Player.x, Player.y - 8, 18);
+    const [e, ko, en] = MAP_INFO[p.toMap] || ['🗺️', '', ''], lv = STAGE_LV[p.toMap] || 1;
+    toast(`${e} ${tr(ko, en)} <small style="opacity:.8">${tr('추천', 'Rec.')} Lv ${lv}+${this.level + 2 < lv ? ' ⚠️' : ''}</small>`);
+    this.regionShown = World.regionAtPx(Player.x, Player.y);
+  },
+
   // 구역에 들어서면 이름을 잠깐 보여준다 (경계에서 왔다 갔다 해도 계속 뜨지 않게 0.8초 머물러야)
   checkRegion(dt) {
     // 집 앞(안전지대)은 네 구역이 만나는 곳이라 빼고, 나갈 때마다 다시 알려준다
@@ -11347,9 +11541,9 @@ const Game = {
     for (let i = 0; i < (last ? 3 : 1); i++) this.addItem('gem');
     Loot.chest(goal.x * T + T / 2, goal.y * T + T, last ? 3 : 1);
     Quests.onAct('chest');
-    this.gainXp(60 * (mz.stage + 1));
+    this.gainXp(60 * (mz.stage - 2));
     // 다음 탄이 골짜기/바다면 🌉 다리 5개 (낭떠러지와 바다에 놓아서 건넌다)
-    if (mz.stage === 3 || mz.stage === 4) for (let i = 0; i < 5; i++) this.addItem('bridge');
+    if (mz.stage === MAP.JUNGLE || mz.stage === MAP.CANYON) for (let i = 0; i < 5; i++) this.addItem('bridge');
     // 다음 탄 가는 🔒 나무 → ✨ 황금 나무 (모두의 기기에 알림)
     const g = !last && World.stageGates[mz.gate];
     if (g && World.tile(g.x, g.y) === TILE.LOCK_TREE) Multi.editTile(g.y * World.w + g.x, TILE.LOCK_TREE, TILE.GOLD_TREE);
@@ -11503,7 +11697,7 @@ const Game = {
       return;
     }
     // 어른: 4탄(정글) 부터의 몹은 하트 2
-    this.hearts -= !this.kid && !m.isPlayer && m.def && !m.def.calm && World.stageAtPx(m.x, m.y) >= 3 ? 2 : 1;
+    this.hearts -= !this.kid && !m.isPlayer && m.def && !m.def.calm && World.stageAtPx(m.x, m.y) >= MAP.JUNGLE ? 2 : 1;
     this.hearts = Math.max(0, this.hearts);
     Player.invulnT = CONFIG.INVULN_SEC;
     Player.hitT = CONFIG.HIT_FLASH_SEC;
@@ -12560,6 +12754,8 @@ const Buddy = {
     this.restT -= dt;
     this.projectT -= dt;
     if (f) this.watch(f);
+    // 🚪 아이가 다른 맵으로 갔다: 바로 옆으로 따라간다
+    if (f && World.stageAtPx(f.x, f.y) !== World.stageAtPx(Player.x, Player.y)) { Player.x = f.x; Player.y = f.y + T * 0.6; }
     // 먹을 것은 아이에게 양보한다: 떨어진 하트/먹이는 줍지 않고, 내 가방 것도 하트가 2개 이하일 때만 먹는다.
     // 아이가 다쳤으면 (하트 3개 이하) 내 물약/먹이를 갖다 준다
     this.eatT -= dt;
@@ -12706,7 +12902,7 @@ const Buddy = {
   // ---------- 짓기: 집 / 하트숲 / 미로 ----------
   // 아이에게서 3~5칸 떨어진, 거의 다 비어 있는 풀밭을 골라 시작한다 (아이가 서 있는 칸은 넣지 않는다)
   startProject(a) {
-    if (World.stageAtPx(a.x, a.y) >= 2) { this.projectT = 10; return; } // 미로 탄: 길을 막지 않게 짓지 않는다
+    if (World.stageAtPx(a.x, a.y) >= MAP.MAZE) { this.projectT = 10; return; } // 미로 탄: 길을 막지 않게 짓지 않는다
     const kinds = Object.keys(BUDDY_PROJECTS), kind = kinds[this.projectN % kinds.length];
     const plan = BUDDY_PROJECTS[kind].plan, w = plan[0].length, h = plan.length;
     const ax = Math.floor(a.x / T), ay = Math.floor(a.y / T);

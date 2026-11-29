@@ -46,8 +46,21 @@ $web = Start-Process python -ArgumentList '-m', 'http.server', $Port, '--bind', 
   -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $Logs 'web.log')
 Start-Sleep -Seconds 1
 
-# 2) 채널마다 화면 없는 크롬 (채널마다 프로필 폴더를 따로 써서 저장소가 섞이지 않게)
+# 2) 🖥️ 메인 서버 (기본 맵을 갖고 있다가 Firebase 에 올리고, 켜진 채널 목록을 본다) + 채널마다 화면 없는 크롬
+#    (프로필 폴더를 따로 써서 저장소가 섞이지 않게)
 $procs = @()
+$oldMain = Get-CimInstance Win32_Process -Filter "name='chrome.exe'" -ErrorAction SilentlyContinue |
+  Where-Object { $_.CommandLine -and $_.CommandLine.Contains('.profile-main') -and $_.CommandLine.Contains('main=1') }
+foreach ($p in $oldMain) { Write-Host "예전 메인 서버를 끕니다 (pid $($p.ProcessId))"; Stop-OldTree $p.ProcessId }
+$mprof = Join-Path $Here '.profile-main'
+$margs = @(
+  '--headless=new', "--user-data-dir=`"$mprof`"", '--no-first-run', '--no-default-browser-check',
+  '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+  '--disk-cache-size=1', '--enable-logging=stderr', '--v=0', "http://127.0.0.1:$Port/index.html?main=1&t=$(Get-Date -Format yyyyMMddHHmmss)"
+)
+$procs += Start-Process $Chrome -ArgumentList $margs -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $Logs 'main.log')
+Write-Host "메인 서버 켬  (기록: server\logs\main.log)"
+Start-Sleep -Seconds 3 # 기본 맵을 먼저 올리게
 foreach ($ch in $Channels) {
   if ($ch -notmatch '^\d{4}$') { Write-Warning "채널 번호는 숫자 4자리: $ch"; continue }
   $prof = Join-Path $Here ".profile-$ch"
