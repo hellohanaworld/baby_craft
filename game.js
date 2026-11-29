@@ -494,7 +494,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=31';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 151;
+const GAME_V = 152;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -12754,8 +12754,11 @@ const Buddy = {
     this.restT -= dt;
     this.projectT -= dt;
     if (f) this.watch(f);
-    // 🚪 아이가 다른 맵으로 갔다: 바로 옆으로 따라간다
-    if (f && World.stageAtPx(f.x, f.y) !== World.stageAtPx(Player.x, Player.y)) { Player.x = f.x; Player.y = f.y + T * 0.6; }
+    // 🚪 아이가 다른 맵으로 갔다: 사람처럼 그쪽 문까지 걸어가서 넘어간다 (순간이동하지 않는다. CLAUDE.md 규칙 1)
+    if (f && this.otherMap(f)) {
+      const p = this.portalToward(World.stageAtPx(f.x, f.y));
+      if (p) { this.goTo((p.x + 0.5) * T, (p.y + 0.5) * T, 2); this.talk('door', [['기다려! 나도 갈게!', 'Wait! Coming!']], 20); return; }
+    }
     // 먹을 것은 아이에게 양보한다: 떨어진 하트/먹이는 줍지 않고, 내 가방 것도 하트가 2개 이하일 때만 먹는다.
     // 아이가 다쳤으면 (하트 3개 이하) 내 물약/먹이를 갖다 준다
     this.eatT -= dt;
@@ -13034,7 +13037,20 @@ const Buddy = {
 
   walkable(x, y) {
     const tt = World.tile(x, y);
-    return !BLOCKING.has(tt) && tt !== TILE.DOOR && World.canStand(x * T + T / 2, y * T + T / 2);
+    return !BLOCKING.has(tt) && tt !== TILE.DOOR && tt !== TILE.PORTAL && World.canStand(x * T + T / 2, y * T + T / 2); // 🚪 문은 갈 곳일 때만 밟는다
+  },
+  // 아이가 걸어서는 못 가는 다른 맵에 있다 (미로 4개는 서로 길로 이어져 있어서 한 맵으로 본다)
+  otherMap(f) {
+    const a = World.stageAtPx(Player.x, Player.y), b = World.stageAtPx(f.x, f.y);
+    return a !== b && !(a >= MAP.MAZE && b >= MAP.MAZE);
+  },
+  // 지금 맵에서 to 맵으로 가려면 밟을 🚪 문 (맵을 문으로 이은 그래프에서 너비 우선)
+  portalToward(to) {
+    const here = World.stageAtPx(Player.x, Player.y), from = here >= MAP.MAZE ? MAP.MAZE : here, want = to >= MAP.MAZE ? MAP.MAZE : to, prev = new Map([[from, null]]), q = [from];
+    for (let i = 0; i < q.length; i++) for (const p of World.portals || []) if (p.map === q[i] && !prev.has(p.toMap)) { prev.set(p.toMap, p); q.push(p.toMap); }
+    let p = prev.get(want);
+    while (p && p.map !== from) p = prev.get(p.map);
+    return p || null;
   },
 
   // ---------- 움직이기: 칸 단위 길 찾기 (나무/물을 돌아간다) ----------
