@@ -489,7 +489,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=30';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 149;
+const GAME_V = 150;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -2028,6 +2028,21 @@ const NPCS = {
     hi: ['동물 친구들은 내가 돌봐 줄게', "I'll look after your animal friends"] },
 };
 const townSize = b => (b.def || b).size || 2; // 터 크기 (칸)
+// 🎨 마을 사람 그림 (Canva). 아직 없거나 못 받으면 이모지
+const NPC_ART = ['chief', 'smith', 'cook', 'farmer', 'granny'];
+const NpcArt = {
+  img: {},
+  get(id) {
+    if (!(id in this.img)) {
+      this.img[id] = null;
+      if (!NPC_ART.includes(id)) return null;
+      const i = new Image();
+      i.onload = () => { this.img[id] = i; };
+      i.src = `sprites/npc/${id}.png?v=${GAME_V}`;
+    }
+    return this.img[id];
+  },
+};
 const NPC_OF = Object.fromEntries(Object.entries(NPCS).map(([k, v]) => [v.home, k]));
 const QUEST_MAX = 3;
 // 🍲 화덕 요리 (3-3): 하나만, 30분
@@ -7482,7 +7497,7 @@ const Quests = {
   },
   panelHtml(npc) {
     const n = NPCS[npc], q = this.active(npc), o = !q && this.offer(npc);
-    let h = `<div class="vg-npc"><span class="vg-face">${n.emoji}</span><div><b>${tr(n.ko, n.en)}</b><p>${tr(...n.hi)}</p></div></div>`;
+    let h = `<div class="vg-npc"><span class="vg-face">${NPC_ART.includes(npc) ? `<img src="sprites/npc/${npc}.png?v=${GAME_V}" alt="${n.emoji}">` : n.emoji}</span><div><b>${tr(n.ko, n.en)}</b><p>${tr(...n.hi)}</p></div></div>`;
     if (q) {
       const t = this.text(q), p = this.progress(q);
       h += `<div class="vg-quest${this.done(q) ? ' ok' : ''}"><i>📜 ${tr(t.ko, t.en)}</i><span>${p}/${q.n}</span>` +
@@ -9362,20 +9377,21 @@ const Render = {
       const nx = x0 + w + T * 0.45, ny = by + 2, hop = Math.abs(Math.sin(time * 2.2 + b.x)) * 2;
       c.save();
       c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.ellipse(nx, ny - 2, 9, 3.5, 0, 0, Math.PI * 2); c.fill();
-      c.font = `24px ${FONT_EMOJI}`; c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillStyle = '#000';
-      c.fillText(NPCS[npc].emoji, nx, ny - hop);
+      const art = NpcArt.get(npc);
+      if (art) { const hh = 34, ww = hh * art.width / art.height; c.drawImage(art, nx - ww / 2, ny - hop - hh, ww, hh); }
+      else { c.font = `24px ${FONT_EMOJI}`; c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillStyle = '#000'; c.fillText(NPCS[npc].emoji, nx, ny - hop); }
       c.restore();
       const mk = Quests.marker(npc) || Village.badge(b.id);
       if (mk) this.later(ctx => {
         ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.font = `${mk === '❗' || mk === '✅' ? 18 : 13}px ${FONT_EMOJI}`;
-        ctx.fillText(mk, nx, ny - 34 - Math.abs(Math.sin(time * 4)) * 4);
+        ctx.fillText(mk, nx, ny - 46 - Math.abs(Math.sin(time * 4)) * 4);
         ctx.restore();
       });
     }
     // 앞에 섰다: ✋ 누르면 열린다 (키보드면 Space)
     if (Town.near === b) this.later(ctx => {
-      const hx = npc ? x0 + w + T * 0.45 : cx, hy = npc ? by - 52 : by - T * 0.6, k = document.body.classList.contains('touch');
+      const hx = npc ? x0 + w + T * 0.45 : cx, hy = npc ? by - 62 : by - T * 0.6, k = document.body.classList.contains('touch');
       const label = k ? tr('✋ 누르기', '✋ Tap') : tr('✋ Space', '✋ Space');
       ctx.save();
       ctx.font = `900 11px ${FONT_UI}`;
