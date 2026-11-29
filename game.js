@@ -161,7 +161,7 @@ const BAG_V = 2;
 
 // 무기 (power 가 클수록 강하다)
 const WEAPONS = {
-  hand:  { emoji: '✋', ko: '손',   en: 'hand',  power: 1 },
+  hand:  { emoji: '✋', ko: '손',   en: 'hand',  power: 1, ui: 'hand' },
   axe:   { emoji: '🪓', ko: '도끼', en: 'axe',   power: 2, icon: 'AXE',   kind: 'weapon', slot: 'weapon', stats: { atk: 5 } },
   bow:   { emoji: '🏹', ko: '활',   en: 'bow',   power: 3, icon: 'BOW',   kind: 'weapon', slot: 'weapon', stats: { crit: 5 } },
   sword: { emoji: '🗡️', ko: '칼',   en: 'sword', power: 4, icon: 'SWORD', kind: 'weapon', slot: 'weapon', stats: { atk: 10 } },
@@ -493,7 +493,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=31';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 153;
+const GAME_V = 154;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -1089,7 +1089,7 @@ const Sfx = {
     const get = k => (k === 'voice' ? this.voice : this.vol);
     const put = (k, v) => (k === 'voice' ? this.setVoice(v) : this.setVolume(v));
     const show = () => {
-      btn.innerHTML = `${icon()}<span>${tr('소리', 'Sound')} ${Math.round(this.vol * 10)} · 🗣️${Math.round(this.voice * 10)}</span>`;
+      btn.innerHTML = `${icon()}<span>${tr('소리', 'Sound')}</span>`;
       pop.querySelectorAll('.vol-row').forEach(r => {
         const v = get(r.dataset.k);
         r.querySelector('.vol-fill').style.width = `${v * 100}%`;
@@ -2865,7 +2865,10 @@ function outlinePixels(g, n) {
 // 땅에 놓이고 주고받을 수 있는 것 (❤️ 와 ✋ 손 빼고 모든 아이템과 무기)
 const giftDef = type => (ITEMS[type] && ITEMS[type].kind !== 'heart' ? ITEMS[type] : null) || (type !== 'hand' && WEAPONS[type]) || (type === 'heart' ? ITEMS.heart : null);
 
+// 🎨 Canva 그림 단추 (sprites/ui): 기기마다 다르게 보이는 이모지 대신
+const uiIcon = id => `<img class="ui-ico" src="sprites/ui/${id}.png?v=${GAME_V}" alt="">`;
 function iconHtml(def) {
+  if (def.ui) return uiIcon(def.ui);
   if (def.tile || def.icon) return `<img class="tile-icon${def.tile || HD_ICONS[def.icon] ? ' hd' : ''}" src="${itemIcon(def).url}" alt="">`;
   return def.fix ? `<span class="emo-${def.fix}">${def.emoji}</span>` : def.emoji;
 }
@@ -10527,16 +10530,12 @@ const Game = {
   },
   // 위쪽: ⭐ 레벨 + 경험치 막대 + 💧 마나 막대
   renderXp() {
-    let el = $('#lvbar');
-    if (!el) {
-      el = document.createElement('div');
-      el.id = 'lvbar';
-      el.className = 'lvbar';
-      el.innerHTML = '<b class="lv-num"></b><div class="bars"><div class="xp"><i></i></div><div class="mp"><i></i></div></div><span class="meal"></span>';
-      $('#hud').appendChild(el);
-    }
-    const c = CLASSES[this.cls];
-    el.querySelector('.lv-num').textContent = `${c ? c.emoji : '⭐'} Lv ${this.level}`;
+    // ⭐ 상태 카드 (index.html #status): 큰 레벨 배지. 레벨이 오르면 배지가 콩
+    const el = $('#lvbar'), card = $('#status'), c = CLASSES[this.cls];
+    card.querySelector('.lv-num').textContent = this.level;
+    card.querySelector('.lv-cls').textContent = c ? c.emoji : '⭐';
+    if (this.lvShown && this.level > this.lvShown) { card.classList.remove('lvup'); void card.offsetWidth; card.classList.add('lvup'); }
+    this.lvShown = this.level;
     el.querySelector('.xp i').style.width = `${this.level >= LEVEL_MAX ? 100 : Math.round(this.xp / xpNeed(this.level) * 100)}%`;
     this.renderMp(true);
   },
@@ -12021,9 +12020,16 @@ const Game = {
   },
 
   renderHearts() {
+    // ❤️ 하트: 크게, 빈 하트는 흐리게. 다치면 카드가 흔들리고, 1/3 이하면 빨갛게 두근두근
     let html = '';
-    for (let i = 0; i < Game.maxHearts; i++) html += i < this.hearts ? '❤️' : '🤍';
-    $('#hearts').textContent = html;
+    for (let i = 0; i < Game.maxHearts; i++) html += `<span class="ht${i < this.hearts ? '' : ' empty'}">${i < this.hearts ? '❤️' : '🤍'}</span>`;
+    $('#hearts').innerHTML = html + `<b class="ht-num">${this.hearts}/${Game.maxHearts}</b>`;
+    const card = $('#status');
+    if (card) {
+      if (this.heartsShown != null && this.hearts < this.heartsShown) { card.classList.remove('hurt'); void card.offsetWidth; card.classList.add('hurt'); }
+      card.classList.toggle('low', this.hearts > 0 && this.hearts <= Math.max(1, Math.floor(Game.maxHearts / 3)));
+    }
+    this.heartsShown = this.hearts;
   },
 
   // 고른 무기. 블록을 골랐거나 아직 안 골랐으면 가진 무기 중 제일 센 것
@@ -12476,7 +12482,7 @@ const Game = {
     if (this.quests && this.quests.some(q => q.k === 'bring' || q.k === 'build')) Quests.render();
     $('#btn-action').innerHTML = iconHtml(WEAPONS[this.held] || ITEMS[this.held]);
     const w = this.pouchShow('weapon'), wb = $('#btn-weapon');
-    if (wb) { wb.innerHTML = w ? iconHtml(WEAPONS[w]) : '⚔️'; wb.classList.toggle('on', pouchOf(this.held) === 'weapon'); }
+    if (wb) { wb.innerHTML = w ? iconHtml(WEAPONS[w]) : uiIcon('weapon'); wb.classList.toggle('on', pouchOf(this.held) === 'weapon'); }
     this.renderPouch(bumpType);
     if (this.bagOpen) this.renderBag();
   },

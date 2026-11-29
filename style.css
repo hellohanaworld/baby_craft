@@ -107,6 +107,7 @@ body:not(.touch) .bag-btn::after {
 .inv-slot .e { font-size: 30px; line-height: 1; }
 /* 블록 아이템 그림 (맵 칸 그림 그대로, 글자 크기에 맞춤) */
 .tile-icon { width: 1em; height: 1em; image-rendering: pixelated; vertical-align: -0.12em; border-radius: 0; } /* 아이템 그림 24x24 (24 의 배수 크기에서 픽셀이 고르다) */
+.ui-ico { width: 1.15em; height: 1.15em; object-fit: contain; vertical-align: middle; pointer-events: none; -webkit-user-drag: none; user-select: none; } /* 🎨 Canva 그림 단추 (sprites/ui) */
 .tile-icon.hd { image-rendering: auto; } /* 블록 아이템: 새 그림체 (크게 그려 줄인 그림) */
 .inv-slot .names { display: flex; flex-direction: column; line-height: 1.05; }
 .inv-slot .n { font-size: 20px; font-weight: 800; color: var(--ink); }
@@ -1174,3 +1175,53 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
 #raid .raid-hp { position: relative; height: 15px; border-radius: 8px; background: rgba(255, 255, 255, .2); overflow: hidden; }
 #raid .raid-hp i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #66bb6a, #2e7d32); transition: width .3s; }
 #raid .raid-hp span { position: relative; display: block; font: 900 11px/15px var(--font-ui); }
+
+/* ---------- v154: ⭐ 상태 카드 (레벨 + 하트 강조) · 🔊 소리 하나로 ---------- */
+.status-card {
+  display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px;
+  border-radius: 22px; border: 3px solid #5d4037; background: rgba(255, 248, 225, .94);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, .25); pointer-events: none;
+}
+.lv-badge {
+  position: relative; flex: none; width: 54px; height: 54px; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 35% 30%, #fff59d, #ffca28 55%, #f57f17);
+  border: 3px solid #5d4037; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .18);
+}
+.lv-badge i { font: 900 11px/1 var(--font-ui); font-style: normal; color: #5d4037; margin-top: 2px; }
+.lv-badge b { font: 900 24px/1 var(--font-ui); color: #3e2723; text-shadow: 0 1px 0 #fff8e1; }
+.lv-badge .lv-cls { position: absolute; right: -8px; bottom: -6px; font-size: 18px; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .35)); }
+.st-main { display: flex; flex-direction: column; gap: 4px; }
+.hearts { display: flex; align-items: center; gap: 1px; font-size: 28px; letter-spacing: 0; line-height: 1; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .25)); }
+.hearts .ht.empty { opacity: .45; }
+.hearts .ht-num { margin-left: 6px; font: 900 15px/1 var(--font-ui); color: #c62828; }
+.status-card .lvbar { margin-top: 0; }
+.status-card .lvbar .bars { width: 160px; gap: 3px; }
+.status-card .lvbar .xp { height: 11px; border-color: #5d4037; }
+.status-card .lvbar .mp { height: 7px; border-color: #5d4037; }
+.status-card .lvbar .meal { color: #5d4037; text-shadow: none; }
+.status-card.low { border-color: #e53935; animation: st-low 1s ease-in-out infinite; }
+.status-card.low .hearts .ht:not(.empty) { animation: ht-beat 1s ease-in-out infinite; }
+.status-card.hurt { animation: st-hurt .35s; }
+.status-card.lvup .lv-badge { animation: lv-pop .9s; }
+@keyframes st-low { 50% { background: rgba(255, 205, 210, .96); box-shadow: 0 0 14px 3px rgba(229, 57, 53, .6); } }
+@keyframes ht-beat { 15% { transform: scale(1.22); } 30% { transform: scale(1); } }
+@keyframes st-hurt { 20% { transform: translateX(-6px); background: #ffcdd2; } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
+@keyframes lv-pop { 0% { transform: scale(1); } 30% { transform: scale(1.45) rotate(-8deg); box-shadow: 0 0 22px 6px #ffeb3b; } 60% { transform: scale(.92); } 100% { transform: scale(1); } }
+@media (max-width: 900px), (max-height: 500px) {
+  .status-card { padding: 3px 8px 3px 3px; gap: 6px; border-radius: 18px; }
+  .lv-badge { width: 42px; height: 42px; }
+  .lv-badge b { font-size: 19px; }
+  .lv-badge i { font-size: 9px; }
+  .hearts { font-size: 21px; }
+  .hearts .ht-num { font-size: 12px; }
+  .status-card .lvbar .bars { width: 118px; }
+}
+/* 🔊 소리 창: 효과음 / 목소리 크기 + 음성 읽기 켜기 */
+.vol-title { font: 900 18px/1 var(--font-ui); color: #5d4037; }
+.volume-pop .vol-toggle {
+  width: auto; height: 44px; padding: 0 14px; border-radius: 22px; align-self: flex-start;
+  display: flex; align-items: center; gap: 6px; font-size: 22px; background: #eceff1; opacity: .85;
+}
+.volume-pop .vol-toggle.on { background: #e3f2fd; border-color: #1e88e5; opacity: 1; }
+.volume-pop .vol-toggle span { font: 900 16px/1 var(--font-ui); color: var(--ink); }

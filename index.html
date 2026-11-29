@@ -10,7 +10,7 @@
   <title>Baby Craft</title>
   <!-- 시작 화면 로고용 픽셀 글꼴 (로고 글자만 받는다) -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap&text=BABYCRAFT">
-  <link rel="stylesheet" href="style.css?v=60">
+  <link rel="stylesheet" href="style.css?v=61">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -18,22 +18,29 @@
   <!-- 상단 HUD: 체력 + 인벤토리 -->
   <div id="hud">
     <div class="hud-row">
-      <div id="hearts" class="hearts"></div>
-      <button id="btn-bag" class="bag-btn" aria-label="items">🎒</button>
+      <!-- ⭐ 상태 카드: 레벨 배지 + 하트 + 경험치/마나 -->
+      <div id="status" class="status-card">
+        <div class="lv-badge"><span class="lv-cls"></span><i>Lv</i><b class="lv-num">1</b></div>
+        <div class="st-main">
+          <div id="hearts" class="hearts"></div>
+          <div id="lvbar" class="lvbar"><div class="bars"><div class="xp"><i></i></div><div class="mp"><i></i></div></div><span class="meal"></span></div>
+        </div>
+      </div>
+      <button id="btn-bag" class="bag-btn" aria-label="items"><img class="ui-ico" src="sprites/ui/bag.png?v=1" alt=""></button>
     </div>
   </div>
 
   <!-- 왼쪽 위: 🏠 처음 화면으로 + 방 번호 -->
   <div class="top-left">
-    <button id="btn-home" class="home-btn" aria-label="home">🏠</button>
+    <button id="btn-home" class="home-btn" aria-label="home"><img class="ui-ico" src="sprites/ui/home.png?v=1" alt=""></button>
     <div id="room-badge" class="room-badge hidden"></div>
-    <button id="btn-buddy" class="home-btn buddy-btn" aria-label="play buddy">🤝<span>놀아주기</span></button>
-    <button id="btn-voice" class="home-btn voice-btn on" aria-label="read chat aloud">🗣️<span>음성 ON</span></button>
+    <button id="btn-buddy" class="home-btn buddy-btn" aria-label="play buddy"><img class="ui-ico" src="sprites/ui/buddy.png?v=1" alt=""><span>놀아주기</span></button>
     <button id="btn-words" class="home-btn voice-btn on" aria-label="word cards on/off">📖<span>단어 ON</span></button>
     <button id="btn-volume" class="home-btn voice-btn vol-btn" aria-label="volume">🔉<span>소리</span></button>
   </div>
   <!-- 🔉 소리 크기: - 막대 + -->
   <div id="volume-pop" class="volume-pop hidden">
+    <div class="vol-title">🔊 <b>소리</b></div>
     <div class="vol-row" data-k="sfx">
       <i class="vol-label">🔔</i>
       <button class="vol-down" aria-label="quieter">➖</button>
@@ -48,6 +55,8 @@
       <button class="vol-up" aria-label="louder voice">➕</button>
       <b class="vol-num"></b>
     </div>
+    <!-- 🗣️ 말풍선 소리로 읽기 ON/OFF -->
+    <button id="btn-voice" class="vol-toggle on" aria-label="read chat aloud">🗣️<span>음성 ON</span></button>
   </div>
 
   <!-- 🏠 를 눌렀을 때 한 번 묻기 -->
@@ -85,14 +94,14 @@
     <div id="joystick-zone">
       <div id="joy-base"><div id="joy-knob"></div></div>
     </div>
-    <button id="btn-weapon" class="big-btn" aria-label="change weapon">⚔️</button>
-    <button id="btn-action" class="big-btn" aria-label="action">✋</button>
+    <button id="btn-weapon" class="big-btn" aria-label="change weapon"><img class="ui-ico" src="sprites/ui/weapon.png?v=1" alt=""></button>
+    <button id="btn-action" class="big-btn" aria-label="action"><img class="ui-ico" src="sprites/ui/hand.png?v=1" alt=""></button>
     <div id="pouch" class="pouch"></div>
-    <button id="btn-jump" class="big-btn side-btn" aria-label="jump">🦘</button>
+    <button id="btn-jump" class="big-btn side-btn" aria-label="jump"><img class="ui-ico" src="sprites/ui/jump.png?v=1" alt=""></button>
     <!-- 💬 대화: 같은 서버 사람들이 한 말 (최근 3줄). 누르면 넓은 대화 창 -->
     <div id="chat-bar" class="chat-bar">
       <div id="chat-box" class="chat-box" role="button" aria-label="chat"></div>
-      <button id="btn-talk" class="big-btn side-btn" aria-label="talk">💬</button>
+      <button id="btn-talk" class="big-btn side-btn" aria-label="talk"><img class="ui-ico" src="sprites/ui/talk.png?v=1" alt=""></button>
     </div>
   </div>
   <div id="bag-panel" class="bag-panel hidden"></div>
@@ -175,6 +184,6 @@
       });
     }
   </script>
-  <script src="game.js?v=153"></script>
+  <script src="game.js?v=154"></script>
 </body>
 </html>
