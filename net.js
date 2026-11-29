@@ -33,13 +33,25 @@ const firebaseConfig = {
   appId: '1:612100382650:web:1353137dcc6e4a6a608783',
 };
 
-let db = null;
+let db = null, app = null;
 
+// 한 번 실패해도 다시 시도할 수 있게 (앱은 한 번만 만든다: 두 번 만들면 그 뒤로 계속 실패했다)
 async function connect() {
   if (db) return;
-  const app = initializeApp(firebaseConfig);
+  app = app || initializeApp(firebaseConfig);
   await signInAnonymously(getAuth(app));
   db = getDatabase(app);
+}
+
+// 📴 기기에서 연결/게임 오류: 서버 기록에서 볼 수 있게 rooms/{채널}/err/{접속 id} 에 남긴다
+export async function reportErr(code, sid, info) {
+  await connect();
+  await set(path(code, `err/${sid}`), { ...info, t: serverTimestamp() });
+}
+export async function onErr(code, cb) {
+  await connect();
+  onChildAdded(path(code, 'err'), s => cb(s.key, s.val()));
+  onChildChanged(path(code, 'err'), s => cb(s.key, s.val()));
 }
 
 const path = (code, key) => ref(db, `rooms/${code}/${key}`);

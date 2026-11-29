@@ -317,6 +317,8 @@ const WORLD_GEN = 3; // 3: 🏘️ 마을 + 사냥터 4개 + 미로 4개 (맵 �
 // ============================================================
 const $ = sel => document.querySelector(sel);
 const delay = ms => new Promise(res => setTimeout(res, ms));
+// 오류를 짧은 글로 (화면/서버 기록용)
+const errText = err => String((err && (err.code ? `${err.code} ` : '') + (err.message || err)) || err).slice(0, 200);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 // 맵 생성 때만 시드 난수로 바꿔서, 같은 시드면 두 기기에서 같은 맵이 나온다
 let rng = Math.random;
@@ -494,9 +496,9 @@ function itemNames(def) {
 // Store — localStorage 래퍼 (기기 안에만 저장)
 // ============================================================
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
-const NET_URL = './net.js?v=31';
+const NET_URL = './net.js?v=32';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 156;
+const GAME_V = 157;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -8398,6 +8400,7 @@ const Multi = {
     this.useRoomWorld(world, kept.tiles);
     this.net = await Net.serve(code, Game.seed, this.sid, this.roomKey(), GAME_V, World.baseHash());
     const beat = () => Net.channelBeat(code, { v: GAME_V, n: this.activePeers().length, bh: World.baseHash() }).catch(() => {});
+    Net.onErr(code, (sid, e) => { if (e && Date.now() - (e.t || 0) < 10 * 60 * 1000) console.log(`[Server] 기기 오류 ${e.n} (v${e.v}, ${e.w}): ${e.e} | ${e.ua}`); }).catch(() => {});
     beat(); setInterval(beat, 30000);
     this.mode = 'host';
     await this.uploadWorld();
@@ -8550,6 +8553,13 @@ const Multi = {
       }
       await delay(3000);
     }
+  },
+
+  // 📴 이 기기의 연결 오류를 서버 기록에 (Firebase 가 아예 안 되면 못 보낸다: 그때는 화면의 빨간 📴 로)
+  report(where, err) {
+    import(NET_URL).then(Net => Net.reportErr(ONE_ROOM, this.sid, {
+      n: Game.playerName || '?', v: GAME_V, w: where, e: errText(err), ua: navigator.userAgent.slice(0, 160),
+    })).catch(() => {});
   },
 
   // 서버(또는 방장)가 꺼졌다: 다시 켜지면 onRoomBack 으로 이어서 논다
@@ -11127,12 +11137,28 @@ const Game = {
   async startShared() {
     if (!this.prepare()) return;
     this.mpMsg('⏳');
-    try {
-      await Multi.startShared();
-    } catch (err) {
-      console.warn('[Multi] 한 방 연결 실패 → 혼자 하기', err);
+    let last = null;
+    for (let i = 0; i < 4; i++) {
+      try {
+        await Multi.startShared();
+        last = null;
+        break;
+      } catch (err) {
+        last = err;
+        console.warn(`[Multi] 한 방 연결 실패 (${i + 1}/4)`, err);
+        Multi.report('join', err);
+        this.mpMsg(`📴 ${tr('다시 연결하는 중', 'Reconnecting')} (${i + 1}/3)… ${errText(err)}`);
+        await delay(3000);
+      }
+    }
+    if (last) {
+      // 그래도 안 되면 혼자 논다. 왼쪽 위에 빨간 📴 와 오류를 남겨서 알 수 있게
       Session.clear();
-      toast('📴');
+      Multi.badgeCode = tr('혼자', 'Solo');
+      Multi.roomGone = true;
+      $('#room-badge').classList.remove('hidden');
+      Multi.renderBadge();
+      toast(`📴 ${tr('서버 연결 실패', 'Could not connect')}: ${errText(last)}`);
     }
     await this.begin();
   },
