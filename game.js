@@ -496,9 +496,9 @@ function itemNames(def) {
 // Store — localStorage 래퍼 (기기 안에만 저장)
 // ============================================================
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
-const NET_URL = './net.js?v=32';
+const NET_URL = './net.js?v=33';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 158;
+const GAME_V = 159;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -8345,8 +8345,9 @@ const Multi = {
     const b = $('#room-badge');
     if (!b || !this.badgeCode) return;
     const n = this.visiblePeers().length + 1;
-    b.textContent = this.roomGone ? `📴 ${this.badgeCode}` : `👥 ${this.badgeCode} · ${n}`;
-    b.classList.toggle('off', !!this.roomGone);
+    const off = this.roomGone || this.fbOn === false;
+    b.textContent = off ? `📴 ${this.badgeCode}` : `👥 ${this.badgeCode} · ${n}`;
+    b.classList.toggle('off', !!off);
   },
 
   // key: 이 창 표시 (새로고침해도 같아서 내 방을 다시 열 수 있다. 다른 창/기기는 다르다)
@@ -8505,6 +8506,19 @@ const Multi = {
       if (this.tooOld(h)) return;
       this.onRoomBack(h);
     });
+    this.heardT = performance.now();
+    this.net.onConnected(on => {
+      if (on === this.fbOn) return;
+      const was = this.fbOn;
+      this.fbOn = on;
+      if (!on) { this.offT = Date.now(); console.warn('[Multi] Firebase 연결 끊김'); this.renderBadge(); return; }
+      this.renderBadge();
+      if (was === false) {
+        const sec = Math.round((Date.now() - this.offT) / 1000);
+        console.log(`[Multi] Firebase 다시 연결 (${sec}초)`);
+        this.report('reconnect', `연결이 ${sec}초 끊겼다가 다시 붙음`);
+      }
+    });
     Store.set(KEYS.room, { ...(Store.get(KEYS.room, {}) || {}), join: code });
     Session.set({ mode: 'guest', code });
     this.showBadge(code);
@@ -8559,7 +8573,7 @@ const Multi = {
   // 📴 이 기기의 연결 오류를 서버 기록에 (Firebase 가 아예 안 되면 못 보낸다: 그때는 화면의 빨간 📴 로)
   report(where, err) {
     import(NET_URL).then(Net => Net.reportErr(ONE_ROOM, this.sid, {
-      n: Game.playerName || '?', v: GAME_V, w: where, e: errText(err), ua: navigator.userAgent.slice(0, 160),
+      n: Game.playerName || '?', v: GAME_V, w: where, e: errText(err), ua: navigator.userAgent.slice(0, 100),
     })).catch(() => {});
   },
 
@@ -8653,9 +8667,28 @@ const Multi = {
     return hit;
   },
 
+  // 🩹 손님: 서버 소식(몬스터/세상)이 20초 넘게 안 오는데 방은 열려 있으면 → 기록 남기고 새로고침해서 같은 방으로 다시 (10분에 3번까지)
+  heal(now) {
+    if (!this.isGuest || this.updating || this.healing || now - (this.heardT || now) < 20000) return;
+    this.healing = true;
+    import(NET_URL).then(Net => Net.peek(this.net.code)).then(h => {
+      if (!h) { this.healing = false; this.heardT = performance.now(); if (!this.roomGone) this.onRoomGone(); return; } // 서버가 꺼짐: 다시 켜지길 기다린다
+      let log = [];
+      try { log = JSON.parse(sessionStorage.getItem('bc.heal') || '[]').filter(t => Date.now() - t < 600000); } catch { /* 저장 불가 */ }
+      const sec = Math.round((now - this.heardT) / 1000);
+      this.report('stall', `서버 소식 ${sec}초 없음 (연결 ${this.fbOn ? '붙음' : '끊김'}, 화면 ${document.hidden ? '숨김' : '보임'}) → ${log.length < 3 ? '새로고침' : '포기'}`);
+      if (log.length >= 3) { this.heardT = performance.now(); this.healing = false; toast(tr('📴 서버와 연결이 안 돼요. 새로고침 해 주세요', '📴 Lost the server. Please refresh')); return; }
+      log.push(Date.now());
+      try { sessionStorage.setItem('bc.heal', JSON.stringify(log)); } catch { /* 저장 불가 */ }
+      toast(tr('📶 다시 연결하는 중…', '📶 Reconnecting…'));
+      setTimeout(() => { Game.writeSave(); Session.reload(); }, 1500);
+    }).catch(err => { this.healing = false; this.heardT = performance.now(); this.report('stall', err); });
+  },
+
   tick(dt) {
     if (!this.online) return;
     const now = performance.now();
+    if (!this.roomGone) this.heal(now); else this.heardT = now;
     for (const p of this.peers.values()) {
       followRemote(p, dt);
       p.emoteT = Math.max(0, (p.emoteT || 0) - dt);
@@ -8690,6 +8723,7 @@ const Multi = {
 
   // 소식이 끊긴 사람 (h 가 더 바뀌지 않음): 방에 남은 캐릭터는 방장이 지우고, 그때까지는 다시 나타나지 않게 무시한다
   timeout(p) {
+    if (this.isServer) console.log(`[Server] 소식 끊김 ${p.name || '?'} (${Math.round(CONFIG.NET_TIMEOUT_MS / 1000)}초)`);
     this.stale.set(p.sid, p.beat);
     this.leave(p.sid);
     if (this.isHost) this.net.removePlayer(p.sid).catch(() => {});
@@ -8742,6 +8776,11 @@ const Multi = {
 
   // 방 안 모든 사람 정보 (내 것은 빼고)
   onPlayers(all) {
+    if (all[this.sid]) this.sawMe = true; // 처음 붙을 때는 아직 내 것이 없다
+    else if (this.sawMe && this.isGuest && !this.roomGone && Date.now() - (this.lostMeT || 0) > 60000) {
+      this.lostMeT = Date.now();
+      this.report('removed', '서버에서 내 캐릭터가 지워짐 (다시 보냄)');
+    }
     for (const [sid, d] of Object.entries(all)) {
       if (sid === this.sid || !d || !d.p || this.stale.get(sid) === d.h) continue;
       this.stale.delete(sid);
@@ -8882,6 +8921,7 @@ const Multi = {
   onWorld(w) {
     // 방 주인이 아닌 기기 (방장인 줄 아는 예전 버전 창)가 보낸 몬스터는 버린다. 섞이면 몬스터가 깜빡깜빡
     if (!w || w.k !== this.hostKey) return;
+    this.heardT = performance.now(); // 서버 소식이 오고 있다 (안 오면 heal 이 다시 붙는다)
     const seen = new Set();
     const hadBoss = Monsters.list.some(m => m.type === 'boss');
     Raid.onRemote(w.rd);

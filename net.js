@@ -157,9 +157,17 @@ export async function join(code, sid) {
 function room(code, seed, sid) {
   const me = path(code, `p/${sid}`);
   onDisconnect(me).remove();
+  let wasOff = false;
   return {
     code,
     seed,
+    // 📶 Firebase 연결이 끊겼다/다시 붙었다 (와이파이 등). 다시 붙으면 '창 닫히면 지우기'를 다시 건다 (한 번 끊기면 풀린다)
+    onConnected: cb => onValue(ref(db, '.info/connected'), s => {
+      const on = !!s.val();
+      if (on && wasOff) onDisconnect(me).remove();
+      if (!on) wasOff = true;
+      cb(on);
+    }),
     sendMe: d => set(me, d),
     // 소식이 끊긴 사람 지우기 (방장이 한다. 창이 갑자기 닫혀 남은 캐릭터)
     removePlayer: sid => remove(path(code, `p/${sid}`)),
