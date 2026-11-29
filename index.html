@@ -10,7 +10,7 @@
   <title>Baby Craft</title>
   <!-- 시작 화면 로고용 픽셀 글꼴 (로고 글자만 받는다) -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap&text=BABYCRAFT">
-  <link rel="stylesheet" href="style.css?v=62">
+  <link rel="stylesheet" href="style.css?v=64">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -23,7 +23,7 @@
         <div class="lv-badge"><span class="lv-cls"></span><i>Lv</i><b class="lv-num">1</b></div>
         <div class="st-main">
           <div id="hearts" class="hearts"></div>
-          <div id="lvbar" class="lvbar"><div class="bars"><div class="xp"><i></i></div><div class="mp"><i></i></div></div><span class="meal"></span></div>
+          <div id="lvbar" class="lvbar"><div class="bars"><div class="st-row"><span class="st-lab">EXP</span><div class="xp"><i></i><b></b></div></div><div class="st-row"><span class="st-lab">MP</span><div class="mp"><i></i><b></b></div></div></div><span class="meal"></span></div>
         </div>
       </div>
       <button id="btn-bag" class="bag-btn" aria-label="items"><img class="ui-ico" src="sprites/ui/bag.png?v=1" alt=""></button>
@@ -184,6 +184,6 @@
       });
     }
   </script>
-  <script src="game.js?v=155"></script>
+  <script src="game.js?v=156"></script>
 </body>
 </html>

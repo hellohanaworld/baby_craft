@@ -496,7 +496,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=31';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 155;
+const GAME_V = 156;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -1949,10 +1949,10 @@ function itemDesc(id) {
   if (d.kind === 'food') {
     const fans = [...new Set(Object.values(MONSTERS).filter(m => m.likes === id).map(m => m.emoji))].join('');
     const who = id === 'cake' ? tr(' · 모든 동물이 좋아해요', ' · Every animal loves it') : fans ? tr(` · 좋아하는 동물 ${fans}`, ` · Loved by ${fans}`) : '';
-    return tr(`먹으면 ❤️ +${d.heal}`, `Eat: ❤️ +${d.heal}`) + who;
+    return tr(`먹으면 HP +${d.heal}`, `Eat: HP +${d.heal}`) + who;
   }
   if (d.kind === 'potion') {
-    if (d.heal) return tr(`마시면 ❤️ +${d.heal}`, `Drink: ❤️ +${d.heal}`);
+    if (d.heal) return tr(`마시면 HP +${d.heal}`, `Drink: HP +${d.heal}`);
     if (d.speed) return tr(`마시면 ${d.speed}초 동안 빨리 달려요 🏃`, `Drink: run fast for ${d.speed}s 🏃`);
     return tr(`마시면 ${d.light}초 동안 어두운 곳이 밝아요 💡`, `Drink: bright for ${d.light}s 💡`);
   }
@@ -8333,9 +8333,17 @@ const Multi = {
 
   // 방 번호: 왼쪽 위에 작게
   showBadge(code) {
+    this.badgeCode = code;
+    $('#room-badge').classList.remove('hidden');
+    this.renderBadge();
+  },
+  // 👥 방 번호 · 나까지 몇 명 (서버와 끊겼으면 📴): 같은 서버인데 서로 안 보이면 바로 알 수 있게
+  renderBadge() {
     const b = $('#room-badge');
-    b.textContent = `👥 ${code}`;
-    b.classList.remove('hidden');
+    if (!b || !this.badgeCode) return;
+    const n = this.visiblePeers().length + 1;
+    b.textContent = this.roomGone ? `📴 ${this.badgeCode}` : `👥 ${this.badgeCode} · ${n}`;
+    b.classList.toggle('off', !!this.roomGone);
   },
 
   // key: 이 창 표시 (새로고침해도 같아서 내 방을 다시 열 수 있다. 다른 창/기기는 다르다)
@@ -8549,25 +8557,35 @@ const Multi = {
     if (!this.roomGone) toast('📴');
     this.roomGone = true;
     for (const sid of [...this.peers.keys()]) this.leave(sid);
+    this.renderBadge();
   },
 
   // 서버가 더 새 버전이다 (게임을 고쳤는데 이 기기는 예전 창 그대로): 새로고침해서 새 버전으로. 그래도 옛 버전이면 (캐시) 한 번만
+  // 예전 파일이 다시 오면 (GitHub 이 새 버전을 1~2분 늦게 준다) 주소를 바꿔서 캐시를 피해 30초마다, 6번까지 다시
   tooOld(h) {
     if (!(h.v > GAME_V)) return false;
-    try {
-      if (sessionStorage.getItem('bc.reloadV') === String(h.v)) return false;
-      sessionStorage.setItem('bc.reloadV', String(h.v));
-    } catch { return false; }
-    console.log(`[Multi] 서버가 새 버전 (${h.v}): 새로고침`);
-    Game.writeSave();
-    Session.reload();
-    return true;
+    if (this.updating) return false; // 이미 새로고침하려고 기다리는 중
+    this.updating = true;
+    let n = 0;
+    try { const r = JSON.parse(sessionStorage.getItem('bc.reloadV') || '{}'); n = r.v === h.v ? r.n : 0; } catch { /* 저장 불가 */ }
+    if (n >= 6) { toast(tr('🔄 새 버전이 있어요! 새로고침 해 주세요', '🔄 New version! Please refresh')); return false; }
+    const go = () => {
+      try { sessionStorage.setItem('bc.reloadV', JSON.stringify({ v: h.v, n: n + 1 })); sessionStorage.setItem('bc.resume', '1'); } catch { /* 저장 불가 */ }
+      console.log(`[Multi] 서버가 새 버전 (${h.v}): 새로고침 ${n + 1}번째`);
+      Game.writeSave();
+      const u = new URL(location.href);
+      u.searchParams.set('_r', `${h.v}-${n + 1}`);
+      location.replace(u.toString());
+    };
+    if (n === 0) go(); else { toast(tr('🔄 새 버전 받는 중…', '🔄 Getting the new version…')); setTimeout(go, 30000); }
+    return n === 0;
   },
 
   // 서버가 다시 켜졌다 (같은 채널): 같은 맵이면 그대로 이어서, 다른 맵이면 새로 불러온다 (바뀐 칸은 방에 남아 있다)
   onRoomBack(h) {
     if (!this.roomGone) return; // 처음 들어갈 때, 또는 서버가 방 정보를 되찾은 것
     this.roomGone = false;
+    this.renderBadge();
     if (h.seed !== this.net.seed) {
       Game.writeSave();
       Session.reload();
@@ -8654,7 +8672,9 @@ const Multi = {
     const p = this.peers.get(sid);
     if (!p) return;
     if (p.seen) toast(`👋 ${p.name}`);
+    if (this.isServer && p.seen) console.log(`[Server] 나감 ${p.name || '?'} (${sid})`);
     this.peers.delete(sid);
+    this.renderBadge();
   },
 
   // 소식이 끊긴 사람 (h 가 더 바뀌지 않음): 방에 남은 캐릭터는 방장이 지우고, 그때까지는 다시 나타나지 않게 무시한다
@@ -8672,6 +8692,7 @@ const Multi = {
     this.beat = (this.beat + 1) % 1000;
     return {
       h: this.beat,
+      v: GAME_V, // 이 기기 게임 버전 (서버가 예전 버전 기기에 새로고침하라고 알린다)
       n: Game.playerName,
       lk: Game.lookIndex,
       g: Game.gender,
@@ -8740,8 +8761,12 @@ const Multi = {
       p.saySeq = d.say ? d.say[0] : 0; // 들어오기 전에 한 말은 읽지 않는다
       this.peers.set(sid, p);
       toast(`👋 ${d.n || ''}`);
+      if (this.isServer) console.log(`[Server] 들어옴 ${d.n || '?'} (v${d.v || '?'}, ${sid})`);
     }
+    // 🔄 예전 버전 기기 (맵이 달라서 서로 안 보일 수 있다): 서버가 새로고침하라고 알린다
+    if (this.isServer && !(d.v >= GAME_V) && !p.toldUpdate) { p.toldUpdate = true; this.send('update', sid, GAME_V); console.log(`[Server] 예전 버전 v${d.v || '?'} → 새로고침 알림 ${d.n || '?'}`); }
     p.seen = true;
+    if (!p.badged) { p.badged = true; this.renderBadge(); } // 👥 사람 수
     // 살아 있는지는 h(보낼 때마다 바뀌는 수)로 본다. 다른 사람 소식에 같이 실려 온 옛 값은 치지 않는다
     if (p.beat !== d.h) { p.beat = d.h; p.lastSeen = performance.now(); }
     p.name = String(d.n || '').slice(0, CONFIG.NAME_MAX);
@@ -8787,6 +8812,7 @@ const Multi = {
   },
 
   handle(kind, args, from) {
+    if (kind === 'update') { if (Number(args[0]) > GAME_V) this.tooOld({ v: Number(args[0]) }); return; }
     if (kind === 'pick' && this.isHost) {
       // 주웠다고 함 → 아직 있으면 주고, 없으면(다른 사람이 먼저 주움) 무시
       const it = Items.list.find(i => i.id === args[0]);
@@ -9106,6 +9132,19 @@ const Render = {
       if (g && World.tile(g.x, g.y) === TILE.GOLD_TREE && World.stageAt(g.x, g.y) === stNow) this.drawEdgeArrow(g.x * T + T / 2, g.y * T, '✨', '🌳');
     }
     for (const p of peers) this.drawEdgeArrow(p.x, p.y, '🧑', '', p.name);
+    // 👥 다른 맵에 있는 사람: 그쪽으로 가는 🚪 문을 가리킨다 (이름 + 그 맵). 미로끼리는 길로 이어져 있어서 그 사람 쪽으로
+    const away = new Map();
+    for (const p of Multi.visiblePeers()) {
+      const st = World.stageAtPx(p.x, p.y);
+      if (st === stHere || st === 255 || !MAP_INFO[st]) continue;
+      const gate = stHere >= MAP.MAZE && st >= MAP.MAZE ? null : Buddy.portalToward(st, stHere);
+      const key = gate ? `${gate.x},${gate.y}` : p.sid;
+      const at = gate ? { x: (gate.x + 0.5) * T, y: (gate.y + 0.5) * T } : { x: p.x, y: p.y };
+      const e = away.get(key) || { ...at, names: [] };
+      e.names.push(`${p.name} ${MAP_INFO[st][0]}`);
+      away.set(key, e);
+    }
+    for (const e of away.values()) this.drawEdgeArrow(e.x, e.y, '🧑', '🚪', e.names.slice(0, 3).join(', ') + (e.names.length > 3 ? ' …' : ''));
     this.drawMinimap(peers, boss);
   },
 
@@ -10530,7 +10569,7 @@ const Game = {
     Render.shake(0.25, 2);
     for (let i = 0; i < 12; i++) Floaters.add(Player.x + randFloat(-28, 28), Player.y - randFloat(0, 46), i % 2 ? '⭐' : '✨', 18);
     Floaters.add(Player.x, Player.y - 56, `LEVEL UP! ${this.level}`, 20, { num: true, color: '#ffd54f', life: 1.8, vx: 0 });
-    Floaters.add(Player.x, Player.y - 36, `❤️ HP ${this.maxHearts} (+${CONFIG.HP_PER_LV})`, 15, { num: true, color: '#ff8a80', life: 1.8, vx: 0 });
+    Floaters.add(Player.x, Player.y - 36, `HP ${this.maxHearts} (+${CONFIG.HP_PER_LV})`, 15, { num: true, color: '#ff8a80', life: 1.8, vx: 0 });
     const sk = (SKILLS[this.cls] || []).find(k => k.lv === this.level);
     toast(`⭐ ${tr('레벨 업!', 'Level up!')} Lv ${this.level}${sk ? ` · ${tr('새 스킬', 'New skill')} ${sk.icon} ${tr(sk.ko, sk.en)}` : ''}`);
     if (Store.settings.lang === 'en') Speech.speak(`Level up! Level ${this.level}!`, 'en'); else Speech.speak(`레벨 업! ${this.level} 레벨!`, 'ko');
@@ -10544,7 +10583,9 @@ const Game = {
     card.querySelector('.lv-cls').textContent = c ? c.emoji : '⭐';
     if (this.lvShown && this.level > this.lvShown) { card.classList.remove('lvup'); void card.offsetWidth; card.classList.add('lvup'); }
     this.lvShown = this.level;
-    el.querySelector('.xp i').style.width = `${this.level >= LEVEL_MAX ? 100 : Math.round(this.xp / xpNeed(this.level) * 100)}%`;
+    const xpPct = this.level >= LEVEL_MAX ? 100 : Math.floor(this.xp / xpNeed(this.level) * 100);
+    el.querySelector('.xp i').style.width = `${xpPct}%`;
+    el.querySelector('.xp b').textContent = this.level >= LEVEL_MAX ? 'MAX' : `${xpPct}%`;
     this.renderMp(true);
   },
   renderMp(force) {
@@ -10559,8 +10600,9 @@ const Game = {
     const v = Math.round(this.mp);
     if (!force && v === this.mpShown) return;
     this.mpShown = v;
-    const i = document.querySelector('#lvbar .mp i');
-    if (i) i.style.width = `${v}%`;
+    const i = document.querySelector('#lvbar .mp i'), b = document.querySelector('#lvbar .mp b');
+    if (i) i.style.width = `${v / MP_MAX * 100}%`;
+    if (b) b.textContent = `${v} / ${MP_MAX}`;
   },
 
   // 🛡️🏹🔮 직업 고르기 (처음 / 집 앞에서 바꾸기). 처음이면 그 직업 무기 하나 (보통 등급)
@@ -11936,7 +11978,7 @@ const Game = {
     const def = ITEMS[food];
     const heal = def.heal || 20;
     this.hearts = Math.min(Game.maxHearts, this.hearts + heal);
-    toast(`${iconHtml(def)} ${itemNames(def).main} ❤️+${heal}`);
+    toast(`${iconHtml(def)} ${itemNames(def).main} HP +${heal}`);
     Sfx.pickup();
     this.renderInventory();
     this.renderHearts();
@@ -12031,7 +12073,7 @@ const Game = {
   renderHearts() {
     // ❤️ HP 막대: 숫자와 함께. 다치면 카드가 흔들리고, 1/3 이하면 빨갛게 두근두근
     const f = Math.max(0, Math.min(1, this.hearts / Game.maxHearts));
-    $('#hearts').innerHTML = `<span class="hp-ico">❤️</span><div class="hp-bar"><i style="width:${f * 100}%"></i><b>${Math.ceil(this.hearts)} / ${Game.maxHearts}</b></div>`;
+    $('#hearts').innerHTML = `<span class="st-lab hp">HP</span><div class="hp-bar"><i style="width:${f * 100}%"></i><b>${Math.ceil(this.hearts)} / ${Game.maxHearts}</b></div>`;
     const card = $('#status');
     if (card) {
       if (this.heartsShown != null && this.hearts < this.heartsShown) { card.classList.remove('hurt'); void card.offsetWidth; card.classList.add('hurt'); }
@@ -12073,7 +12115,7 @@ const Game = {
     const def = ITEMS[id];
     if (def.heal && this.hearts >= Game.maxHearts) {
       Sfx.soft();
-      toast(tr('❤️ 체력이 가득해요! 다치면 마셔요', '❤️ HP is full! Drink it when you get hurt'));
+      toast(tr('HP 가 가득해요! 다치면 마셔요', 'HP is full! Drink it when you get hurt'));
       return;
     }
     this.inventory[id]--;
@@ -12084,7 +12126,7 @@ const Game = {
     Sfx.success();
     const fx = def.heal ? '❤️' : def.speed ? '💨' : '💡';
     for (let i = 0; i < 5; i++) Floaters.add(Player.x + randFloat(-14, 14), Player.y - randFloat(14, 36), i % 2 ? '✨' : fx, 14);
-    const what = def.heal ? `❤️+${def.heal}` : def.speed ? tr(`🏃 ${def.speed}초 빨리!`, `🏃 Fast for ${def.speed}s!`) : tr(`💡 ${def.light}초 환하게!`, `💡 Bright for ${def.light}s!`);
+    const what = def.heal ? `HP +${def.heal}` : def.speed ? tr(`🏃 ${def.speed}초 빨리!`, `🏃 Fast for ${def.speed}s!`) : tr(`💡 ${def.light}초 환하게!`, `💡 Bright for ${def.light}s!`);
     toast(`${iconHtml(def)} ${itemNames(def).main} ${what}`);
     this.renderInventory();
     this.renderHearts();
@@ -12414,12 +12456,12 @@ const Game = {
     else if (act === 'hold') { Sfx.click(); this.setWeapon(id); return; }
     else if (act === 'drink') this.drink(id);
     else if (act === 'eat') {
-      if (this.hearts >= Game.maxHearts) { Sfx.soft(); toast(tr('❤️ 체력이 가득해요!', '❤️ HP is full!')); return; }
+      if (this.hearts >= Game.maxHearts) { Sfx.soft(); toast(tr('HP 가 가득해요!', 'HP is full!')); return; }
       const def = ITEMS[id];
       this.inventory[id]--;
       if (!this.inventory[id]) delete this.inventory[id];
       this.hearts = Math.min(Game.maxHearts, this.hearts + def.heal);
-      toast(`${iconHtml(def)} ${itemNames(def).main} ❤️+${def.heal}`);
+      toast(`${iconHtml(def)} ${itemNames(def).main} HP +${def.heal}`);
       Sfx.pickup();
       this.renderHearts();
     }
@@ -12469,14 +12511,14 @@ const Game = {
     this.seen.add(type);
     if (def.kind === 'heart') {
       this.hearts = Math.min(Game.maxHearts, this.hearts + CONFIG.HEART_HEAL);
-      this.showGain(def, `+${CONFIG.HEART_HEAL}`, "#e53935");
+      this.showGain(def, `HP +${CONFIG.HEART_HEAL}`, "#e53935");
       this.renderHearts();
       return;
     }
     // 다쳤을 때 음식을 주우면 바로 먹는다
     if (def.kind === 'food' && this.hearts < Game.maxHearts) {
       this.hearts = Math.min(Game.maxHearts, this.hearts + (def.heal || 20));
-      this.showGain(def, `😋 ❤️+${def.heal || 20}`, '#e53935');
+      this.showGain(def, `😋 HP +${def.heal || 20}`, '#e53935');
       this.renderHearts();
       return;
     }

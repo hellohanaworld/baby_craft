@@ -1239,3 +1239,21 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
   .hp-bar b { font-size: 12px; line-height: 14px; }
   .status-card .lvbar .bars { width: 141px; }
 }
+
+/* v156: HP / EXP / MP 이름표 + 숫자 */
+.st-lab { flex: none; width: 34px; text-align: center; font: 900 13px/1 var(--font-ui); color: #5d4037; letter-spacing: -.3px; }
+.st-lab.hp { font-size: 16px; color: #c62828; margin-right: 2px; }
+.status-card.low .st-lab.hp { animation: ht-beat 1s ease-in-out infinite; }
+.st-row { display: flex; align-items: center; gap: 2px; }
+.status-card .lvbar .bars { width: auto; gap: 4px; }
+.status-card .lvbar .xp, .status-card .lvbar .mp { position: relative; width: 170px; height: 15px; border: 2px solid #5d4037; border-radius: 8px; }
+.status-card .lvbar .xp i, .status-card .lvbar .mp i { position: absolute; left: 0; top: 0; bottom: 0; }
+.status-card .lvbar .xp b, .status-card .lvbar .mp b { position: relative; display: block; text-align: center; font: 900 11px/11px var(--font-ui); color: #fff; text-shadow: 0 1px 0 #3e2723, 0 0 3px #3e2723; }
+@media (max-width: 900px), (max-height: 500px) {
+  .st-lab { width: 28px; font-size: 11px; }
+  .st-lab.hp { font-size: 13px; }
+  .status-card .lvbar .xp, .status-card .lvbar .mp { width: 120px; height: 13px; }
+  .status-card .lvbar .xp b, .status-card .lvbar .mp b { font-size: 9px; line-height: 9px; }
+}
+
+.room-badge.off { background: #ffcdd2; border-color: #e53935; } /* 📴 서버와 끊김 */
