@@ -484,7 +484,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=30';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 147;
+const GAME_V = 148;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -2003,7 +2003,7 @@ const TOWN = [
     roof: '#e53935', wall: '#fff3e0', desc: ['음식 · 물약 만들기', 'Cook food and potions'] },
   { id: 'farm',    emoji: '🥕', ko: '밭',        en: 'Farm',       at: [-6, 5],  needs: { wood: 10, sapling: 6, carrot: 8, apple: 5 },
     desc: ['당근 · 사과를 길러요', 'Grow carrots and apples'] },
-  { id: 'pen',     emoji: '🐾', ko: '동물 우리', en: 'Animal pen', at: [7, 5],   needs: { wood: 20, leather: 6, thorn: 6 },
+  { id: 'pen',     emoji: '🐾', ko: '동물 우리', en: 'Animal pen', at: [7, 5], size: 3, needs: { wood: 20, leather: 6, thorn: 6 },
     desc: ['동물을 맡기면 재료를 모아 줘요', 'Animals here make materials for you'] },
 ];
 // 👴 마을 사람 (3-2): 건물을 다시 지으면 돌아온다 (촌장님은 처음부터 무너진 집 옆에)
@@ -2019,6 +2019,7 @@ const NPCS = {
   granny: { emoji: '👵', ko: '펫 할머니', en: 'Granny',  home: 'pen',
     hi: ['동물 친구들은 내가 돌봐 줄게', "I'll look after your animal friends"] },
 };
+const townSize = b => (b.def || b).size || 2; // 터 크기 (칸)
 const NPC_OF = Object.fromEntries(Object.entries(NPCS).map(([k, v]) => [v.home, k]));
 const QUEST_MAX = 3;
 // 🍲 화덕 요리 (3-3): 하나만, 30분
@@ -4544,8 +4545,9 @@ const World = {
     this.town = [];
     for (const b of TOWN) {
       const x = this.house.x + b.at[0], y = this.house.y + b.at[1];
-      for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) t[(y + dy) * W + x + dx] = TILE.GRASS;
-      for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) t[(y + dy) * W + x + dx] = TILE.STATION;
+      const n = townSize(b);
+      for (let dy = -1; dy <= n; dy++) for (let dx = -1; dx <= n; dx++) t[(y + dy) * W + x + dx] = TILE.GRASS;
+      for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) t[(y + dy) * W + x + dx] = TILE.STATION;
       this.town.push({ id: b.id, def: b, x, y });
     }
     for (const [at, kind] of [[tent, 'tent'], [this.mazeForge, 'forge'], ...(this.mazes || []).filter(m => m.forge).map(m => [m.forge, 'forge'])]) {
@@ -4620,7 +4622,7 @@ const World = {
     }
     // ⚒️ 대장간 불도 어두운 미로를 밝힌다
     for (const st of this.stations || []) if (st.kind === 'forge' && this.tile(st.x, st.y) === TILE.STATION) this.torches.push({ x: st.x * T + T / 2, y: st.y * T + T / 2 });
-    for (const b of this.town || []) if (Town.built(b.id)) this.torches.push({ x: (b.x + 1) * T, y: (b.y + 1) * T });
+    for (const b of this.town || []) if (Town.built(b.id)) this.torches.push({ x: (b.x + townSize(b) / 2) * T, y: (b.y + townSize(b) / 2) * T });
   },
   // 그 탄의 제작대 (그 칸이 그대로일 때만)
   stationIn(stage) { return (this.stations || []).find(st => this.stageAt(st.x, st.y) === stage && this.tile(st.x, st.y) === TILE.STATION); },
@@ -6660,7 +6662,7 @@ const Town = {
     Sfx.success();
     burst();
     Render.shake(0.3, 2);
-    if (b) for (let i = 0; i < 14; i++) Floaters.add((b.x + 1) * T + randFloat(-30, 30), (b.y + 1) * T - randFloat(0, 40), i % 2 ? '✨' : '🎉', 18);
+    if (b) for (let i = 0; i < 14; i++) Floaters.add((b.x + townSize(b) / 2) * T + randFloat(-30, 30), (b.y + townSize(b) / 2) * T - randFloat(0, 40), i % 2 ? '✨' : '🎉', 18);
     toast(`${d.emoji} ${tr(d.ko, d.en)} ${tr('다시 지었어요!', 'rebuilt!')} (${this.count()}/${TOWN.length})`);
     if (Store.settings.lang === 'en') Speech.speak(`The ${d.en} is rebuilt!`, 'en');
     else Speech.speak(`${josa(d.ko, '이', '가')} 다시 생겼어요!`, 'ko');
@@ -6672,7 +6674,7 @@ const Town = {
     let best = null, bd = Infinity;
     for (const b of World.town || []) {
       if (World.tile(b.x, b.y) !== TILE.STATION) continue;
-      const d = Math.max(Math.abs(Player.x - (b.x + 1) * T), Math.abs(Player.y - (b.y + 1) * T));
+      const h = townSize(b) / 2, d = Math.max(Math.abs(Player.x - (b.x + h) * T), Math.abs(Player.y - (b.y + h) * T)) - (h - 1) * T;
       if (d < bd) { bd = d; best = b; }
     }
     return best ? { b: best, d: bd } : null;
@@ -6931,6 +6933,146 @@ const Village = {
     if (id === 'farm' && this.ripe()) return '🥕';
     if (id === 'pen' && Game.pen.some(p => this.penReady(p) > 0)) return '🧺';
     return '';
+  },
+};
+
+// ============================================================
+// 🐾 Pen — 우리 안에서 노는 동물 (그림만, 기기마다 따로 움직인다). 나 + 같이 노는 사람들이 맡긴 동물
+// 돌아다니기 · 쉬기 · 낮잠 · 밥 먹기 · 술래잡기 · 같이 놀기 (콩콩 뛰며 💕) · 사람이 오면 쳐다보고 반가워한다
+// ============================================================
+const Pen = {
+  animals: [],
+  key: '',
+  box() {
+    const b = (World.town || []).find(t => t.id === 'pen');
+    if (!b) return null;
+    const n = townSize(b), x0 = b.x * T, w = n * T, top = b.y * T + T * 0.45 + 14, by = (b.y + n) * T - 10;
+    return { x0: x0 + 14, x1: x0 + w - 14, y0: top, y1: by, hay: { x: x0 + 22, y: top - 6 }, water: { x: x0 + w - 23, y: top - 4 }, bowl: { x: x0 + w * 0.5, y: top - 6 } };
+  },
+  // 우리에 있어야 할 동물 (나 + 다른 사람). 바뀌었을 때만 다시 만든다 (있던 동물은 그 자리 그대로)
+  sync() {
+    const want = [];
+    if (Town.built('pen')) {
+      Game.pen.forEach((p, i) => want.push({ k: `me${i}:${p.t}`, t: p.t }));
+      for (const p of Multi.visiblePeers()) (p.pen || []).forEach((t, i) => want.push({ k: `${p.sid || p.name}${i}:${t}`, t }));
+    }
+    const key = want.map(w => w.k).join(',');
+    if (key === this.key) return;
+    this.key = key;
+    const bx = this.box(), old = new Map(this.animals.map(a => [a.k, a]));
+    this.animals = want.slice(0, 12).map(w => old.get(w.k) || this.make(w, bx));
+  },
+  make(w, bx) {
+    const def = MONSTERS[w.t];
+    return {
+      k: w.k, type: w.t, def: { ...def, size: Math.round(def.size * 0.82) }, pen: true,
+      x: randFloat(bx.x0, bx.x1), y: randFloat(bx.y0, bx.y1), tx: null, ty: null,
+      state: 'idle', t: randFloat(0.5, 2), mate: null, faceRight: Math.random() < 0.5, phase: Math.random() * 6,
+      hopT: 0, hitT: 0, emote: '', emoteT: 0, happyT: 0,
+    };
+  },
+  emote(a, e, t = 1.2) { a.emote = e; a.emoteT = t; },
+  // 다음에 할 것 고르기
+  choose(a, bx) {
+    const others = this.animals.filter(o => o !== a && !o.mate);
+    const r = Math.random();
+    a.mate = null;
+    if (others.length && r < 0.22) {
+      // 🏃 술래잡기: 내가 술래, 상대는 도망
+      const o = others[Math.floor(Math.random() * others.length)];
+      a.state = 'chase'; a.mate = o; a.t = randFloat(2.5, 4);
+      o.state = 'flee'; o.mate = a; o.t = a.t;
+      this.emote(a, '😆'); this.emote(o, '😝');
+    } else if (others.length && r < 0.42) {
+      // 💕 같이 놀기: 다가가서 마주 보고 콩콩
+      const o = others[Math.floor(Math.random() * others.length)];
+      a.state = 'meet'; a.mate = o; a.t = 4;
+      o.state = 'wait'; o.mate = a; o.t = 4;
+    } else if (r < 0.52) { a.state = 'eat'; const f = Math.random() < 0.5 ? bx.hay : Math.random() < 0.5 ? bx.water : bx.bowl; a.tx = clamp(f.x, bx.x0, bx.x1); a.ty = bx.y0; a.t = randFloat(3, 5); }
+    else if (r < 0.6) { a.state = 'nap'; a.t = randFloat(3, 6); this.emote(a, '💤', 2); }
+    else if (r < 0.85) { a.state = 'walk'; a.tx = randFloat(bx.x0, bx.x1); a.ty = randFloat(bx.y0, bx.y1); a.t = randFloat(2, 4); }
+    else { a.state = 'idle'; a.t = randFloat(1, 2.5); if (Math.random() < 0.4) this.emote(a, ['🎵', '✨', '🌼'][Math.floor(Math.random() * 3)]); }
+  },
+  moveTo(a, x, y, speed, dt) {
+    const dx = x - a.x, dy = y - a.y, d = Math.hypot(dx, dy);
+    if (d < 1) return true;
+    const st = Math.min(d, speed * dt);
+    a.x += dx / d * st; a.y += dy / d * st;
+    if (Math.abs(dx) > 0.5) a.faceRight = dx > 0;
+    return d < 3;
+  },
+  update(dt) {
+    if (!Town.built('pen')) { if (this.animals.length) { this.animals = []; this.key = ''; } return; }
+    if ((this.syncT = (this.syncT || 0) - dt) <= 0) { this.syncT = 0.5; this.sync(); }
+    if (!this.animals.length) return;
+    const bx = this.box(), sp = (a, k) => Math.min(2.4, a.def.speed || 1.6) * T * k;
+    // 내가 우리 옆에 오면 가까운 동물이 쳐다보고 반가워한다
+    const near = Math.hypot(Player.x - (bx.x0 + bx.x1) / 2, Player.y - (bx.y0 + bx.y1) / 2) < T * 3;
+    for (const a of this.animals) {
+      a.t -= dt;
+      a.hopT = Math.max(0, a.hopT - dt);
+      a.emoteT = Math.max(0, a.emoteT - dt);
+      if (a.mate && !this.animals.includes(a.mate)) { a.mate = null; a.t = 0; }
+      if (near && !a.greeted && Math.random() < dt * 0.8) { a.greeted = true; a.faceRight = Player.x > a.x; a.hopT = 0.4; this.emote(a, '💕'); }
+      if (!near) a.greeted = false;
+      switch (a.state) {
+        case 'walk': if (this.moveTo(a, a.tx, a.ty, sp(a, 0.35), dt)) a.t = Math.min(a.t, 0.3); break;
+        case 'eat': if (this.moveTo(a, a.tx, a.ty, sp(a, 0.35), dt) && Math.random() < dt * 0.8) { this.emote(a, '😋', 0.8); a.hopT = 0.25; } break;
+        case 'chase': {
+          const o = a.mate;
+          if (o && this.moveTo(a, o.x, o.y, sp(a, 0.75), dt)) {
+            // 잡았다! 역할을 바꾼다
+            this.emote(a, '🙌', 0.8); this.emote(o, '😵', 0.8); o.hopT = 0.4; a.hopT = 0.4;
+            a.state = 'flee'; o.state = 'chase'; a.t = o.t = randFloat(1.5, 3);
+          }
+          break;
+        }
+        case 'flee': {
+          const o = a.mate;
+          if (o) {
+            const dx = a.x - o.x, dy = a.y - o.y, d = Math.hypot(dx, dy) || 1;
+            let nx = a.x + dx / d * sp(a, 0.7) * dt, ny = a.y + dy / d * sp(a, 0.7) * dt;
+            // 벽에 몰리면 옆으로 빠져나간다
+            if (nx < bx.x0 || nx > bx.x1) { nx = clamp(nx, bx.x0, bx.x1); ny += (dy >= 0 ? 1 : -1) * sp(a, 0.7) * dt; }
+            if (ny < bx.y0 || ny > bx.y1) { ny = clamp(ny, bx.y0, bx.y1); nx += (dx >= 0 ? 1 : -1) * sp(a, 0.7) * dt; }
+            a.faceRight = nx > a.x; a.x = nx; a.y = ny;
+            if (Math.random() < dt * 1.5) a.hopT = 0.3;
+          }
+          break;
+        }
+        case 'meet': {
+          const o = a.mate;
+          if (!o) break;
+          const side = a.x < o.x ? -1 : 1;
+          if (this.moveTo(a, o.x + side * (a.def.size * 0.5 + o.def.size * 0.5), o.y, sp(a, 0.45), dt)) {
+            // 마주 보고 콩콩 + 💕
+            a.faceRight = o.x > a.x; o.faceRight = a.x > o.x;
+            if (!a.met) { a.met = true; this.emote(a, '💕', 1.4); this.emote(o, Math.random() < 0.5 ? '💕' : '😊', 1.4); }
+            if (a.hopT <= 0 && Math.random() < dt * 3) a.hopT = 0.4;
+            if (o.hopT <= 0 && Math.random() < dt * 3) o.hopT = 0.4;
+          }
+          break;
+        }
+        default: break; // idle / nap / wait
+      }
+      if (a.t <= 0) {
+        if (a.mate) { const o = a.mate; o.mate = null; o.t = 0; }
+        a.met = false;
+        this.choose(a, bx);
+      }
+      a.x = clamp(a.x, bx.x0, bx.x1); a.y = clamp(a.y, bx.y0, bx.y1);
+    }
+    // 서로 겹치지 않게 살짝 밀어낸다 (놀고 있는 짝은 조금 가까워도 된다)
+    for (let i = 0; i < this.animals.length; i++) for (let j = i + 1; j < this.animals.length; j++) {
+      const a = this.animals[i], o = this.animals[j], dx = o.x - a.x, dy = (o.y - a.y) * 1.6, d = Math.hypot(dx, dy) || 1;
+      const min = (a.def.size + o.def.size) * (a.mate === o ? 0.38 : 0.42);
+      if (d < min) {
+        const push = (min - d) * 0.5;
+        a.x -= dx / d * push; o.x += dx / d * push; a.y -= dy / d * push * 0.6; o.y += dy / d * push * 0.6;
+        // 부딪치면 가끔 놀란다
+        if (a.mate !== o && Math.random() < 0.02) { this.emote(o, '❗', 0.6); o.hopT = 0.3; }
+      }
+    }
   },
 };
 
@@ -8070,7 +8212,7 @@ const Multi = {
       lk: Game.lookIndex,
       g: Game.gender,
       wr: wornList(Game.equip),
-      lv: Game.level, cl: Game.cls, mh: Game.maxHearts,
+      lv: Game.level, cl: Game.cls, mh: Game.maxHearts, pn: Game.pen.map(p => p.t),
       st: Game.state,
       p: [r(Player.x), r(Player.y), DIRS.indexOf(Player.dir), Player.moving ? 1 : 0,
         Player.swingT > 0 ? 1 : 0, Player.invulnT > 0 ? 1 : 0, Player.hitT > 0 ? 1 : 0, Player.jumpT > 0 ? 1 : 0],
@@ -8143,6 +8285,7 @@ const Multi = {
     p.wear = Array.isArray(d.wr) ? d.wr.filter(id => ITEMS[id] && ['wear', 'gear'].includes(ITEMS[id].kind)).slice(0, 5) : [];
     p.lv = Math.min(LEVEL_MAX, Math.max(0, d.lv | 0));
     p.cls = CLASSES[d.cl] ? d.cl : null;
+    p.pen = Array.isArray(d.pn) ? d.pn.filter(t => MONSTERS[t]).slice(0, PEN_MAX) : [];
     p.mh = Math.min(12, Math.max(CONFIG.MAX_HEARTS, d.mh | 0));
     p.st = d.st;
     p.tx = pos[0];
@@ -8590,8 +8733,14 @@ const Render = {
       }
     }
     for (const b of World.town || []) {
-      if (World.tile(b.x, b.y) === TILE.STATION && Math.abs((b.x + 1) * T - this.camX - viewW / 2) < viewW && Math.abs((b.y + 1) * T - this.camY - viewH / 2) < viewH) {
-        drawables.push({ y: (b.y + 2) * T - 2, draw: () => this.hd(c => this.drawTown(c, b, time)) });
+      const n = townSize(b);
+      if (World.tile(b.x, b.y) === TILE.STATION && Math.abs((b.x + n / 2) * T - this.camX - viewW / 2) < viewW && Math.abs((b.y + n / 2) * T - this.camY - viewH / 2) < viewH) {
+        if (b.id === 'pen' && Town.built('pen')) {
+          // 🐾 우리 안에서 노는 동물: 바닥·뒤 울타리 → 동물 → 앞 울타리
+          drawables.push({ y: b.y * T, draw: () => this.hd(c => this.drawTown(c, b, time)) });
+          for (const a of Pen.animals) drawables.push({ y: a.y, draw: () => this.drawMonster(a, time) });
+          drawables.push({ y: (b.y + n) * T - 2, draw: () => this.hd(c => this.drawPenFront(c, b)) });
+        } else drawables.push({ y: (b.y + n) * T - 2, draw: () => this.hd(c => this.drawTown(c, b, time)) });
       }
     }
     this.hd(c => Skills.drawUnder(c, time));
@@ -8768,7 +8917,7 @@ const Render = {
     for (const mz of World.mazes || []) if (World.tile(mz.goal.x, mz.goal.y) === TILE.CHEST) mark(mz.goal.x, mz.goal.y, '🎁');
     const bench = World.stationIn(st);
     if (bench) mark(bench.x, bench.y, STATION_EMOJI[bench.kind]);
-    for (const b of World.town || []) if (World.tile(b.x, b.y) === TILE.STATION) mark(b.x + 0.5, b.y + 0.5, Town.built(b.id) ? b.def.emoji : '🏚️');
+    for (const b of World.town || []) if (World.tile(b.x, b.y) === TILE.STATION) mark(b.x + townSize(b) / 2 - 0.5, b.y + townSize(b) / 2 - 0.5, Town.built(b.id) ? b.def.emoji : '🏚️');
     g.globalAlpha = 1;
     // 지금 낮인지 밤인지 (왼쪽 위)
     {
@@ -8786,7 +8935,7 @@ const Render = {
   // 2탄 ⛺ 클로버 텐트 / 3탄 ⚒️ 대장간: 한 칸 자리에 칸보다 크게 그린다 (위에 🔨 표시가 둥실)
   // 🏚️ 마을 터 (2x2 칸): 무너진 벽 + 돌무더기 + 진행 막대 / 다 지으면 건물
   drawTown(c, b, time) {
-    const d = b.def, x0 = b.x * T, y0 = b.y * T, w = 2 * T, cx = x0 + T, by = y0 + 2 * T, built = Town.built(b.id);
+    const d = b.def, n = townSize(b), x0 = b.x * T, y0 = b.y * T, w = n * T, cx = x0 + w / 2, by = y0 + n * T, built = Town.built(b.id);
     c.save();
     c.fillStyle = 'rgba(0,0,0,.22)';
     c.beginPath(); c.ellipse(cx, by - 4, T * 1.05, 7, 0, 0, Math.PI * 2); c.fill();
@@ -8828,13 +8977,26 @@ const Render = {
       for (let k = 0; k <= 6; k++) rect(x0 + 1 + k * ((w - 4) / 6), by - T * 1.6, 2.5, T * 1.55, '#a1683a');
       rect(x0, by - T * 1.45, w, 2.5, '#8d5a2b'); rect(x0, by - 6, w, 2.5, '#8d5a2b');
     } else if (b.id === 'pen') {
-      // 나무 울타리 우리 + 짚더미 + 물통
-      rect(x0 + 2, by - T * 1.5, w - 4, T * 1.4, '#c5e1a5');
-      c.fillStyle = '#fdd835'; c.beginPath(); c.ellipse(x0 + w * 0.32, by - T * 0.9, 11, 8, 0, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#f9a825'; for (let k = 0; k < 6; k++) c.fillRect(x0 + w * 0.32 - 9 + k * 3, by - T * 0.9 - 6 + (k % 2) * 4, 1.5, 8);
-      rect(x0 + w * 0.62, by - T * 0.75, 16, 9, '#8d6e63'); rect(x0 + w * 0.62 + 2, by - T * 0.75 + 1, 12, 3, '#4fc3f7');
-      for (let k = 0; k <= 6; k++) rect(x0 + 1 + k * ((w - 4) / 6), by - T * 1.6, 3, T * 1.55, '#8d5a2b');
-      rect(x0, by - T * 1.4, w, 3, '#a1683a'); rect(x0, by - T * 0.8, w, 3, '#a1683a'); rect(x0, by - 7, w, 3, '#a1683a');
+      // 우리 바닥 (풀밭 + 흙 자국) + 뒤 · 옆 울타리 + 짚더미 + 물통 + 밥그릇. 앞 울타리는 drawPenFront (동물 앞에)
+      const top = y0 + T * 0.45;
+      rect(x0 + 3, top, w - 6, by - top - 4, '#b5d98a');
+      c.fillStyle = 'rgba(141,110,99,.35)';
+      for (const [px, py, r] of [[0.3, 0.55, 12], [0.7, 0.7, 10], [0.5, 0.35, 8]]) { c.beginPath(); c.ellipse(x0 + w * px, top + (by - top) * py, r * 1.4, r * 0.7, 0, 0, Math.PI * 2); c.fill(); }
+      c.fillStyle = 'rgba(255,255,255,.25)';
+      for (let k = 0; k < 14; k++) c.fillRect(x0 + 8 + ((k * 37) % (w - 16)), top + 6 + ((k * 23) % (by - top - 14)), 2, 4);
+      // 짚더미 (왼쪽 위)
+      c.fillStyle = '#fdd835'; c.beginPath(); c.ellipse(x0 + 22, top + 12, 15, 10, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#f9a825'; for (let k = 0; k < 8; k++) c.fillRect(x0 + 10 + k * 3, top + 5 + (k % 2) * 5, 1.5, 9);
+      // 물통 (오른쪽 위) + 밥그릇
+      rect(x0 + w - 36, top + 6, 26, 12, '#8d6e63'); rect(x0 + w - 34, top + 8, 22, 4, '#4fc3f7');
+      c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(x0 + w - 30 + Math.sin(time * 2) * 3, top + 9, 5, 1.5);
+      c.fillStyle = '#e57373'; c.beginPath(); c.ellipse(x0 + w * 0.5, top + 14, 8, 4, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#ff8a65'; c.beginPath(); c.ellipse(x0 + w * 0.5, top + 12.5, 5, 2, 0, 0, Math.PI * 2); c.fill();
+      // 뒤 울타리 + 옆 기둥
+      for (let k = 0; k <= 8; k++) rect(x0 + 1 + k * ((w - 4) / 8), top - 14, 3.5, 18, '#8d5a2b');
+      rect(x0, top - 10, w, 3, '#a1683a'); rect(x0, top - 3, w, 3, '#a1683a');
+      for (let k = 0; k <= 4; k++) { rect(x0 + 1, top + k * ((by - top - 6) / 4), 3.5, 8, '#8d5a2b'); rect(x0 + w - 4.5, top + k * ((by - top - 6) / 4), 3.5, 8, '#8d5a2b'); }
+      rect(x0 + 1.5, top - 3, 2.5, by - top, '#a1683a'); rect(x0 + w - 4, top - 3, 2.5, by - top, '#a1683a');
     } else {
       // 집: 벽 + 지붕 + 문 + 창문 (대장간은 굴뚝 불, 화덕은 연기)
       const top = by - T * 1.25, roofTop = by - T * 2.05;
@@ -8882,7 +9044,7 @@ const Render = {
     }
     // 이름 / 진행 막대 (글자는 맨 위에)
     this.later(ctx => {
-      const sx = cx, sy = built ? by - T * (b.id === 'farm' || b.id === 'pen' ? 1.75 : 2.3) : by - T * 1.45;
+      const sx = cx, sy = built ? (b.id === 'pen' ? y0 + T * 0.45 - 24 : by - T * (b.id === 'farm' ? 1.75 : 2.3)) : by - T * 1.45;
       ctx.save();
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if (built) {
@@ -8902,6 +9064,19 @@ const Render = {
       }
       ctx.restore();
     });
+  },
+
+  // 🐾 우리 앞 울타리 (안에서 노는 동물 앞에 그린다). 가운데는 들어가는 문
+  drawPenFront(c, b) {
+    const n = townSize(b), x0 = b.x * T, w = n * T, by = (b.y + n) * T;
+    c.save();
+    const rect = (x, y, ww, hh, col) => { c.fillStyle = col; c.fillRect(x, y, ww, hh); };
+    for (let k = 0; k <= 8; k++) { if (k === 4) continue; rect(x0 + 1 + k * ((w - 4) / 8), by - 20, 3.5, 19, '#8d5a2b'); }
+    rect(x0, by - 15, w * 0.42, 3, '#a1683a'); rect(x0 + w * 0.58, by - 15, w * 0.42, 3, '#a1683a');
+    rect(x0, by - 7, w * 0.42, 3, '#a1683a'); rect(x0 + w * 0.58, by - 7, w * 0.42, 3, '#a1683a');
+    // 문 (살짝 열림)
+    c.fillStyle = '#c69c6d'; c.beginPath(); c.moveTo(x0 + w * 0.42, by - 17); c.lineTo(x0 + w * 0.5, by - 19); c.lineTo(x0 + w * 0.5, by - 3); c.lineTo(x0 + w * 0.42, by - 3); c.fill();
+    c.restore();
   },
 
   drawStation(st, time) {
@@ -9004,6 +9179,7 @@ const Render = {
     m.hpLagT = time;
     const lag = m.hpLag;
     this.later(ctx => {
+      if (m.pen) { this.drawMonsterLabel(m, left, w, top + 10, ch, true); return; }
       // 화면 해상도로 또렷하게
       ctx.fillStyle = 'rgba(40,24,18,.85)';
       ctx.beginPath(); ctx.roundRect(left - 1.5, top - 1.5, w + 3, ch + 3, 3); ctx.fill();
@@ -9020,7 +9196,7 @@ const Render = {
   },
 
   // 몬스터 머리 위 그림 / 💕 / 이름표 (화면 해상도 글자)
-  drawMonsterLabel(m, left, w, top, ch) {
+  drawMonsterLabel(m, left, w, top, ch, emoteOnly = false) {
     const ctx = this.ctx, s = m.def.size;
     // 머리 위 그림 (💕 🎵 😍): 떠오르며 사라진다
     if (m.emoteT > 0 && m.emote) {
@@ -9029,10 +9205,11 @@ const Render = {
       ctx.globalAlpha = k;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `16px ${FONT_EMOJI}`;
+      ctx.font = `${emoteOnly ? 13 : 16}px ${FONT_EMOJI}`;
       ctx.fillText(m.emote, m.x, top - 12 - (1.2 - Math.min(1.2, m.emoteT)) * 10);
       ctx.restore();
     }
+    if (emoteOnly) return;
     // 먹이를 받아 따라오는 동물: 체력 막대 옆에 💕 (내 동물은 크게)
     if (m.owner) {
       ctx.textAlign = 'center';
@@ -10500,6 +10677,7 @@ const Game = {
   update(dt) {
     const playing = this.state === 'play';
     if (playing) Skills.update(dt);
+    Pen.update(dt);
     if (playing && Buddy.on) Buddy.update(dt);
     if (playing) this.tickQuiz(dt);
     if (playing) Player.update(dt);
