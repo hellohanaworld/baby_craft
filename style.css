@@ -1121,3 +1121,33 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
 .tw-all { margin-top: 4px; border: 3px solid #2e7d32; border-radius: 14px; background: #c8e6c9; padding: 9px; font: 900 16px/1 var(--font-ui); cursor: pointer; }
 .tw-all:disabled { opacity: .45; cursor: default; }
 .tw-box small { text-align: center; color: #8d6e63; font-size: 11px; }
+
+/* 🏘️ 마을 사람 / 의뢰 / 건물 쓸모 */
+.lvbar .meal { font: 900 12px/1 var(--font-ui); color: #fff; text-shadow: 0 1px 0 #3e2723, 0 0 3px #3e2723; white-space: nowrap; }
+#quests { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; margin-top: 5px; pointer-events: none; }
+#quests .qrow { background: rgba(40, 24, 18, .62); color: #fff; border-radius: 9px; padding: 3px 8px; font: 800 12px/1.2 var(--font-ui); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+#quests .qrow b { color: #ffe082; } #quests .qrow.ok { background: rgba(46, 125, 50, .8); }
+.vg-npc { display: flex; gap: 8px; align-items: center; background: #fff; border: 2px solid #d7ccc8; border-radius: 14px; padding: 6px 8px; }
+.vg-face { font-size: 34px; line-height: 1; } .vg-npc b { font-size: 15px; } .vg-npc p { margin: 2px 0 0; font-size: 13px; color: #6d4c41; }
+.vg-quest { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; background: #fffde7; border: 2px dashed #f9a825; border-radius: 12px; padding: 6px 8px; font-weight: 800; font-size: 14px; }
+.vg-quest i { font-style: normal; flex: 1; min-width: 150px; } .vg-quest span { color: #6a1b9a; font-size: 12px; }
+.vg-quest.ok { border-color: #2e7d32; background: #e8f5e9; } .vg-quest.new { border-style: solid; }
+.vg-quest button, .vg-row button, .vg-plot button { border: 2px solid #5d4037; border-radius: 10px; background: #ffe082; padding: 5px 8px; font: 900 13px/1 var(--font-ui); cursor: pointer; }
+.vg-quest button:disabled, .vg-row button:disabled, .vg-plot button:disabled { opacity: .45; cursor: default; }
+.vg-sec { display: flex; flex-direction: column; gap: 4px; border-top: 2px solid #efebe9; padding-top: 6px; }
+.vg-sec > b { font-size: 14px; } .vg-sec small { color: #8d6e63; font-size: 11px; }
+.vg-row { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 13px; }
+.vg-row .tile-icon { width: 26px; height: 26px; flex: none; } .vg-ic { font-size: 24px; }
+.vg-row i { font-style: normal; flex: 1; display: flex; flex-direction: column; } .vg-row i small { font-weight: 700; }
+.vg-row em { font-style: normal; color: #ef6c00; }
+.vg-need { display: flex; gap: 4px; } .vg-need span { display: flex; align-items: center; font-size: 11px; } .vg-need .tile-icon { width: 16px; height: 16px; }
+.vg-need .no { color: #c62828; } .vg-need .ok { color: #2e7d32; }
+.vg-plots { display: flex; flex-wrap: wrap; gap: 6px; }
+.vg-plot { width: 76px; display: flex; flex-direction: column; align-items: center; gap: 3px; background: #efebe9; border-radius: 12px; padding: 6px 4px; }
+.vg-plot > span { font-size: 26px; line-height: 1; } .vg-plot.ripe { background: #fff3e0; box-shadow: 0 0 0 2px #fb8c00; }
+.vg-plot button { padding: 4px 5px; font-size: 11px; }
+.vg-grow { width: 60px; height: 6px; border-radius: 3px; background: rgba(0,0,0,.15); overflow: hidden; } .vg-grow b { display: block; height: 100%; background: #66bb6a; }
+.vg-now { background: #e8f5e9; border-radius: 10px; padding: 4px 8px; font-weight: 800; font-size: 13px; }
+.vg-town { display: flex; flex-wrap: wrap; gap: 6px; } .vg-town span { display: flex; flex-direction: column; align-items: center; width: 62px; font-size: 24px; }
+.vg-town i { font-style: normal; font-size: 11px; font-weight: 800; } .vg-town small { font-size: 10px; } .vg-town .no { opacity: .6; }
+.vg-craft { background: #ffe0b2; border-color: #ef6c00; }
