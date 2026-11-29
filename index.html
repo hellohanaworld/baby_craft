@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=swap&text=%F0%9F%AA%B5%F0%9F%AA%A8%F0%9F%AA%93%F0%9F%9F%AB%F0%9F%A4%8D%F0%9F%A6%9B%F0%9F%A6%98%F0%9F%A7%B1%F0%9F%A7%B5%F0%9F%9B%A1%F0%9F%A6%94%F0%9F%A5%A9">
   <!-- 시작 화면 로고용 픽셀 글꼴 (로고 글자만 받는다) -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap&text=BABYCRAFT">
-  <link rel="stylesheet" href="style.css?v=57">
+  <link rel="stylesheet" href="style.css?v=58">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -36,10 +36,20 @@
   </div>
   <!-- 🔉 소리 크기: - 막대 + -->
   <div id="volume-pop" class="volume-pop hidden">
-    <button class="vol-down" aria-label="quieter">🔈</button>
-    <div class="vol-bar"><div class="vol-fill"></div></div>
-    <button class="vol-up" aria-label="louder">🔊</button>
-    <b class="vol-num"></b>
+    <div class="vol-row" data-k="sfx">
+      <i class="vol-label">🔔</i>
+      <button class="vol-down" aria-label="quieter">➖</button>
+      <div class="vol-bar"><div class="vol-fill"></div></div>
+      <button class="vol-up" aria-label="louder">➕</button>
+      <b class="vol-num"></b>
+    </div>
+    <div class="vol-row" data-k="voice">
+      <i class="vol-label">🗣️</i>
+      <button class="vol-down" aria-label="quieter voice">➖</button>
+      <div class="vol-bar"><div class="vol-fill voice"></div></div>
+      <button class="vol-up" aria-label="louder voice">➕</button>
+      <b class="vol-num"></b>
+    </div>
   </div>
 
   <!-- 🏠 를 눌렀을 때 한 번 묻기 -->
@@ -167,6 +177,6 @@
       });
     }
   </script>
-  <script src="game.js?v=146"></script>
+  <script src="game.js?v=147"></script>
 </body>
 </html>

@@ -952,12 +952,15 @@ body:not(.touch) #btn-weapon::after { content: '1'; }
 .volume-pop {
   position: fixed; z-index: 30;
   left: max(10px, env(safe-area-inset-left)); top: calc(max(10px, env(safe-area-inset-top)) + 56px);
-  display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  display: flex; flex-direction: column; gap: 8px; padding: 8px 12px;
   border-radius: 18px; border: 3px solid #5d4037; background: rgba(255, 255, 255, .96); box-shadow: 0 4px 0 rgba(0, 0, 0, .25);
 }
 .volume-pop button { width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 3px solid #5d4037; background: #fff; font-size: 22px; cursor: pointer; touch-action: manipulation; }
 .vol-bar { position: relative; width: 180px; height: 22px; border-radius: 11px; background: #e0e0e0; border: 3px solid #5d4037; overflow: hidden; cursor: pointer; touch-action: none; }
 .vol-fill { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #81c784, #ffb300); }
+.vol-row { display: flex; align-items: center; gap: 10px; }
+.vol-label { font-style: normal; font-size: 24px; width: 30px; text-align: center; }
+.vol-fill.voice { background: linear-gradient(90deg, #90caf9, #7e57c2); }
 .vol-num { min-width: 24px; font: 900 20px/1 var(--font-ui); color: #5d4037; text-align: center; }
 
 /* 작은 화면: 위 단추는 그림만, 하트는 작은 지도 왼쪽으로 */

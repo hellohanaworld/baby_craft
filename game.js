@@ -484,7 +484,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=30';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 146;
+const GAME_V = 147;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -1054,7 +1054,8 @@ const Judge = (() => {
 // ============================================================
 const Sfx = {
   ctx: null,
-  vol: (() => { const v = Store.get('bc.volume', 0.8); return typeof v === 'number' && v >= 0 && v <= 1 ? v : 0.8; })(), // 소리 크기 0~1 (이 기기에 저장)
+  vol: (() => { const v = Store.get('bc.volume', 0.8); return typeof v === 'number' && v >= 0 && v <= 1 ? v : 0.8; })(), // 효과음 크기 0~1 (이 기기에 저장)
+  voice: (() => { const v = Store.get('bc.voiceVol', 0.5); return typeof v === 'number' && v >= 0 && v <= 1 ? v : 0.5; })(), // 🗣️ 목소리 크기 0~1 (따로)
 
   // 모든 효과음이 지나가는 소리 크기 마디
   out() {
@@ -1067,27 +1068,46 @@ const Sfx = {
     this.vol = Math.max(0, Math.min(1, Math.round(v * 10) / 10));
     Store.set('bc.volume', this.vol);
     if (this.master) this.master.gain.value = this.vol * this.vol * 1.25;
-    if (this.vol === 0) window.speechSynthesis?.cancel();
+  },
+  setVoice(v) {
+    this.voice = Math.max(0, Math.min(1, Math.round(v * 10) / 10));
+    Store.set('bc.voiceVol', this.voice);
+    if (this.voice === 0) window.speechSynthesis?.cancel();
   },
 
-  // 🔉 소리 크기 단추: 누르면 아래에 - 막대 + 가 나온다
+  // 🔉 소리 크기 단추: 누르면 아래에 🔔 효과음 / 🗣️ 목소리 두 줄 (- 막대 +)
   initVolume() {
     const btn = $('#btn-volume'), pop = $('#volume-pop');
-    const icon = () => (this.vol === 0 ? '🔇' : this.vol < 0.4 ? '🔈' : this.vol < 0.75 ? '🔉' : '🔊');
+    const icon = () => (this.vol === 0 && this.voice === 0 ? '🔇' : this.vol < 0.4 ? '🔈' : this.vol < 0.75 ? '🔉' : '🔊');
+    const get = k => (k === 'voice' ? this.voice : this.vol);
+    const put = (k, v) => (k === 'voice' ? this.setVoice(v) : this.setVolume(v));
     const show = () => {
-      btn.innerHTML = `${icon()}<span>${tr('소리', 'Sound')} ${Math.round(this.vol * 10)}</span>`;
-      pop.querySelector('.vol-fill').style.width = `${this.vol * 100}%`;
-      pop.querySelector('.vol-num').textContent = Math.round(this.vol * 10);
+      btn.innerHTML = `${icon()}<span>${tr('소리', 'Sound')} ${Math.round(this.vol * 10)} · 🗣️${Math.round(this.voice * 10)}</span>`;
+      pop.querySelectorAll('.vol-row').forEach(r => {
+        const v = get(r.dataset.k);
+        r.querySelector('.vol-fill').style.width = `${v * 100}%`;
+        r.querySelector('.vol-num').textContent = Math.round(v * 10);
+      });
     };
-    const set = v => { this.setVolume(v); show(); this.unlock(); this.pickup(); };
+    // 바꾸면 들려준다: 효과음은 딩, 목소리는 짧게 말하기
+    let sayT = 0;
+    const test = k => {
+      this.unlock();
+      if (k !== 'voice') { this.pickup(); return; }
+      clearTimeout(sayT);
+      sayT = setTimeout(() => (Store.settings.lang === 'en' ? Speech.speak('Hello!', 'en') : Speech.speak('안녕!', 'ko')), 250);
+    };
+    const set = (k, v) => { put(k, v); show(); test(k); };
     btn.addEventListener('click', e => { e.stopPropagation(); this.click(); pop.classList.toggle('hidden'); });
-    pop.querySelector('.vol-down').addEventListener('click', e => { e.stopPropagation(); set(this.vol - 0.1); });
-    pop.querySelector('.vol-up').addEventListener('click', e => { e.stopPropagation(); set(this.vol + 0.1); });
-    const bar = pop.querySelector('.vol-bar');
-    const drag = e => { const b = bar.getBoundingClientRect(); this.setVolume((e.clientX - b.left) / b.width); show(); };
-    bar.addEventListener('pointerdown', e => { e.stopPropagation(); bar.setPointerCapture(e.pointerId); drag(e); });
-    bar.addEventListener('pointermove', e => { if (bar.hasPointerCapture(e.pointerId)) drag(e); });
-    bar.addEventListener('pointerup', () => { this.unlock(); this.pickup(); });
+    pop.querySelectorAll('.vol-row').forEach(r => {
+      const k = r.dataset.k, bar = r.querySelector('.vol-bar');
+      r.querySelector('.vol-down').addEventListener('click', e => { e.stopPropagation(); set(k, get(k) - 0.1); });
+      r.querySelector('.vol-up').addEventListener('click', e => { e.stopPropagation(); set(k, get(k) + 0.1); });
+      const drag = e => { const b = bar.getBoundingClientRect(); put(k, (e.clientX - b.left) / b.width); show(); };
+      bar.addEventListener('pointerdown', e => { e.stopPropagation(); bar.setPointerCapture(e.pointerId); drag(e); });
+      bar.addEventListener('pointermove', e => { if (bar.hasPointerCapture(e.pointerId)) drag(e); });
+      bar.addEventListener('pointerup', () => test(k));
+    });
     pop.addEventListener('pointerdown', e => e.stopPropagation());
     document.addEventListener('pointerdown', () => pop.classList.add('hidden'));
     show();
@@ -1228,10 +1248,10 @@ const Speech = {
     return new Promise(resolve => {
       if (!('speechSynthesis' in window)) return resolve();
       if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
-      if (Sfx.vol === 0) return resolve();
+      if (Sfx.voice === 0) return resolve();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = LANG_CODE[lang] || 'ko-KR';
-      u.volume = Math.min(1, 0.25 + Sfx.vol * 0.75);
+      u.volume = Sfx.voice; // 🗣️ 목소리 크기 (효과음과 따로)
       const voice = this.pickVoice(u.lang);
       if (voice) u.voice = voice;
       const natural = this.isNatural(voice);
