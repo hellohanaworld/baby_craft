@@ -26,11 +26,14 @@ const CONFIG = {
   ITEM_RESPAWN_MS: 6000,
   HEART_COUNT: 30,        // 맵에 떠 있는 ❤️ 하트 수 (탄마다 나눈다: Items.spawnOne)
   HEART_RESPAWN_MS: 10000,
-  HEART_HEAL: 2,          // ❤️ 하나로 채우는 체력
+  HEART_HEAL: 40,         // ❤️ 하나로 채우는 HP
   PICKUP_RADIUS: 0.7,     // 타일 단위
 
   // 전투
-  MAX_HEARTS: 5,
+  // ❤️ HP (v155~): 하트 칸 대신 숫자 체력. Game.hearts / maxHearts 가 HP 다 (이름만 예전 그대로)
+  MAX_HEARTS: 100,        // Lv 1 HP
+  HP_PER_LV: 10,          // 레벨마다 늘어나는 최대 HP
+  HP_HIT: 20,             // 몹 한 번에 줄어드는 HP (높은 맵은 stageMul 배)
   HEAR_TILES: 8,           // 💬 다른 사람 말을 소리로 듣는 거리 (칸). 글은 같은 서버 모두 보인다
   INVULN_SEC: 1.2,        // 다친 뒤 무적 시간
   HIT_FLASH_SEC: 0.35,    // 맞았을 때 빨갛게 번쩍이며 흔들리는 시간
@@ -125,14 +128,14 @@ const ITEMS = {
   clover:  { emoji: '🍀', ko: '네잎클로버', en: 'four-leaf clover', kind: 'material', weight: 0, icon: 'LUCKY' }, // 2탄 들판에서 뽑는다
   gem:     { emoji: '💎', ko: '보석',   en: 'jewel',   kind: 'material', weight: 0, icon: 'GEM' }, // 3탄 미로 끝 보물 상자
   // 🍎 음식 (likes: MONSTERS 의 좋아하는 음식)
-  apple:   { emoji: '🍎', ko: '사과',   en: 'apple',   kind: 'food', weight: 2, heal: 1, icon: 'APPLE' },
-  carrot:  { emoji: '🥕', ko: '당근',   en: 'carrot',  kind: 'food', weight: 2, heal: 1, icon: 'CARROT' },
-  meat:    { emoji: '🍖', ko: '고기',   en: 'meat',    kind: 'food', weight: 0, heal: 2, icon: 'MEAT' },
-  fish:    { emoji: '🐟', ko: '생선',   en: 'fish',    kind: 'food', weight: 0, heal: 2, icon: 'FISH' },
-  honey:   { emoji: '🍯', ko: '꿀',     en: 'honey',   kind: 'food', weight: 0, heal: 1, icon: 'HONEY' }, // 2탄 벌. 물약 재료
-  cake:    { emoji: '🎂', ko: '케이크', en: 'cake',    kind: 'food', weight: 0, heal: 5, icon: 'CAKE' }, // 모든 동물이 좋아한다
+  apple:   { emoji: '🍎', ko: '사과',   en: 'apple',   kind: 'food', weight: 2, heal: 20, icon: 'APPLE' },
+  carrot:  { emoji: '🥕', ko: '당근',   en: 'carrot',  kind: 'food', weight: 2, heal: 20, icon: 'CARROT' },
+  meat:    { emoji: '🍖', ko: '고기',   en: 'meat',    kind: 'food', weight: 0, heal: 40, icon: 'MEAT' },
+  fish:    { emoji: '🐟', ko: '생선',   en: 'fish',    kind: 'food', weight: 0, heal: 40, icon: 'FISH' },
+  honey:   { emoji: '🍯', ko: '꿀',     en: 'honey',   kind: 'food', weight: 0, heal: 20, icon: 'HONEY' }, // 2탄 벌. 물약 재료
+  cake:    { emoji: '🎂', ko: '케이크', en: 'cake',    kind: 'food', weight: 0, heal: 100, icon: 'CAKE' }, // 모든 동물이 좋아한다
   // ⚗️ 물약
-  redpot:  { emoji: '⚗️', ko: '빨간 물약', en: 'red potion',    kind: 'potion', weight: 0, heal: 3, icon: 'POTION_R' },
+  redpot:  { emoji: '⚗️', ko: '빨간 물약', en: 'red potion',    kind: 'potion', weight: 0, heal: 60, icon: 'POTION_R' },
   bluepot: { emoji: '⚗️', ko: '파란 물약', en: 'blue potion',   kind: 'potion', weight: 0, speed: 30, icon: 'POTION_B' }, // 30초 빨리 달리기
   yellowpot: { emoji: '⚗️', ko: '노란 물약', en: 'yellow potion', kind: 'potion', weight: 0, light: 60, icon: 'POTION_Y' }, // 60초 어두운 곳이 밝다
   // 👕 옷 / 🛡️ 방패 / 💍 장신구. stats: 입으면 붙는 능력치 (STATS 참고)
@@ -493,7 +496,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=31';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 154;
+const GAME_V = 155;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -1967,7 +1970,7 @@ const WEAR_SLOTS = [
   { slot: 'arm', ko: '방패', en: 'Shield' },
   { slot: 'acc', ko: '장신구', en: 'Charm' },
 ];
-// ⭐ 레벨 (2-1): 몹을 잡으면 경험치. 레벨이 오르면 하트 + 공격, 새 스킬
+// ⭐ 레벨 (2-1): 몹을 잡으면 경험치. 레벨이 오르면 최대 HP + 공격, 새 스킬
 const LEVEL_MAX = 30;
 const xpNeed = lv => 20 + lv * 15;                 // 다음 레벨까지 경험치
 // 🗺️ 맵 (World.stageAt 이 돌려주는 번호). 맵마다 따로 테두리가 있고, 테두리의 🚪 문(TILE.PORTAL)으로 이어진다.
@@ -1992,7 +1995,7 @@ const mobMaxHp = (def, x, y) => (def.boss || x == null ? def.hp : Math.max(1, Ma
 // 🛡️🏹🔮 직업 (2-2): 처음에 고르고, 집 앞에서 바꾼다. 자기 직업 무기가 아니면 힘이 60%
 const CLASSES = {
   knight: { emoji: '🛡️', ko: '기사',   en: 'Knight', weapons: ['sword', 'axe'], start: 'sword', stats: { block: 15 }, hearts: 1,
-    desc: ['앞을 넓게 베요 · 하트 +1 · 막기 +15%', 'Wide swings · +1 heart · Block +15%'] },
+    desc: ['앞을 넓게 베요 · HP +20 · 막기 +15%', 'Wide swings · HP +20 · Block +15%'] },
   hunter: { emoji: '🏹', ko: '사냥꾼', en: 'Hunter', weapons: ['bow'], start: 'bow', stats: { crit: 10, spd: 10 }, hearts: 0,
     desc: ['멀리서 화살 · 치명타 +10% · 빠르기 +10%', 'Arrows from afar · Crit +10% · Speed +10%'] },
   mage:   { emoji: '🔮', ko: '마법사', en: 'Mage', weapons: ['staff'], start: 'staff', stats: { atk: 15 }, hearts: 0,
@@ -2068,7 +2071,7 @@ const QUEST_MAX = 3;
 const MEAL_MS = 30 * 60 * 1000;
 const MEALS = [
   { id: 'stew',  icon: '🍲', ko: '고기 스튜',   en: 'Meat stew',    needs: { meat: 2, carrot: 2 }, desc: ['공격 +20%', 'Attack +20%'] },
-  { id: 'pie',   icon: '🥧', ko: '사과 파이',   en: 'Apple pie',    needs: { apple: 3, honey: 1 }, desc: ['하트 +1', '+1 heart'] },
+  { id: 'pie',   icon: '🥧', ko: '사과 파이',   en: 'Apple pie',    needs: { apple: 3, honey: 1 }, desc: ['HP +20', 'HP +20'] },
   { id: 'grill', icon: '🍢', ko: '생선 구이',   en: 'Grilled fish', needs: { fish: 2, wood: 1 },   desc: ['마나 2배 빨리', 'Mana 2x faster'] },
   { id: 'salad', icon: '🥗', ko: '당근 샐러드', en: 'Carrot salad', needs: { carrot: 3, flower: 1 }, desc: ['빠르기 +15%', 'Speed +15%'] },
 ];
@@ -2091,7 +2094,7 @@ const STATS = [
   { key: 'block', icon: '🛡️', ko: '막기', en: 'Block' },
   { key: 'spd',   icon: '👟', ko: '빠르기', en: 'Speed' },
   { key: 'crit',  icon: '💥', ko: '치명타', en: 'Crit' },
-  { key: 'vamp',  icon: '💖', ko: '회복', en: 'Life' }, // 잡으면 하트 하나 찰 확률
+  { key: 'vamp',  icon: '💖', ko: '회복', en: 'Life' }, // 잡으면 HP 20 찰 확률
 ];
 const BLOCK_MAX = 60; // 막기는 이만큼까지만 (🧱 철벽 중에는 85)
 // 입은 것들의 능력치 합
@@ -7065,7 +7068,7 @@ const Village = {
     Quests.onAct('cook');
     Game.mealShown = null;
     Game.renderMp(true);
-    if (id === 'pie') { Game.hearts = Math.min(Game.maxHearts, Game.hearts + 1); }
+    if (id === 'pie') { Game.hearts = Math.min(Game.maxHearts, Game.hearts + 20); }
     Game.renderHearts();
     Sfx.success(); burst();
     toast(`${m.icon} ${tr(m.ko, m.en)}! ${tr(...m.desc)} · 30${tr('분', ' min')}`);
@@ -8748,7 +8751,7 @@ const Multi = {
     p.lv = Math.min(LEVEL_MAX, Math.max(0, d.lv | 0));
     p.cls = CLASSES[d.cl] ? d.cl : null;
     p.pen = Array.isArray(d.pn) ? d.pn.filter(t => MONSTERS[t]).slice(0, PEN_MAX) : [];
-    p.mh = Math.min(12, Math.max(CONFIG.MAX_HEARTS, d.mh | 0));
+    p.mh = Math.min(5000, Math.max(1, d.mh | 0)) || CONFIG.MAX_HEARTS;
     p.st = d.st;
     p.tx = pos[0];
     p.ty = pos[1];
@@ -10105,11 +10108,14 @@ const Render = {
       const ly = top - (hat ? 12 : 7);
       ctx.strokeText(label, x, ly);
       ctx.fillText(label, x, ly);
-      // 여럿이 할 때: 이름 위에 남은 하트
+      // 이름 위에 남은 HP 막대. 적으면 노랗게, 더 적으면 빨갛게
       if (hearts != null) {
-        ctx.fillStyle = '#000';
-        ctx.font = `7px ${FONT_EMOJI}`;
-        for (let i = 0, mh = mine ? Game.maxHearts : e.mh || CONFIG.MAX_HEARTS; i < mh; i++) ctx.fillText(i < hearts ? '❤️' : '🤍', x + (i - (mh - 1) / 2) * 8, ly - 10);
+        const mh = Math.max(1, mine ? Game.maxHearts : e.mh || CONFIG.MAX_HEARTS), f = Math.max(0, Math.min(1, hearts / mh));
+        const bw = 34, bh = 5, bx = x - bw / 2, by = ly - 15;
+        ctx.fillStyle = 'rgba(62,39,35,.85)';
+        ctx.beginPath(); ctx.roundRect(bx - 1.5, by - 1.5, bw + 3, bh + 3, 3); ctx.fill();
+        ctx.fillStyle = f > 0.5 ? '#43a047' : f > 0.34 ? '#fbc02d' : '#e53935';
+        if (f > 0) { ctx.beginPath(); ctx.roundRect(bx, by, bw * f, bh, 2); ctx.fill(); }
       }
       // 머리 위 말풍선 그림 (💪 👍 😊)
       if (e.emoteT > 0 && e.emote) {
@@ -10487,7 +10493,8 @@ const Game = {
   level: 1, xp: 0, cls: null, kid: false, mp: MP_MAX,
   meal: null, farm: [], pen: [], quests: [],
   mealOn(id) { return !!this.meal && this.meal.until > Date.now() && (!id || this.meal.id === id); },
-  get maxHearts() { return CONFIG.MAX_HEARTS + Math.floor((this.level - 1) / 6) + ((CLASSES[this.cls] || {}).hearts || 0) + (this.mealOn('pie') ? 1 : 0); },
+  // ❤️ 최대 HP: 레벨마다 늘어난다 (+ 기사 +20, 🥧 파이 +20)
+  get maxHearts() { return CONFIG.MAX_HEARTS + (this.level - 1) * CONFIG.HP_PER_LV + ((CLASSES[this.cls] || {}).hearts || 0) * 20 + (this.mealOn('pie') ? 20 : 0); },
   // 능력치: 장비 + 직업 + 레벨(공격 +2%씩) + 스킬 버프
   statsFor(equip) {
     const st = gearStats(equip), c = CLASSES[this.cls], now = performance.now();
@@ -10523,6 +10530,7 @@ const Game = {
     Render.shake(0.25, 2);
     for (let i = 0; i < 12; i++) Floaters.add(Player.x + randFloat(-28, 28), Player.y - randFloat(0, 46), i % 2 ? '⭐' : '✨', 18);
     Floaters.add(Player.x, Player.y - 56, `LEVEL UP! ${this.level}`, 20, { num: true, color: '#ffd54f', life: 1.8, vx: 0 });
+    Floaters.add(Player.x, Player.y - 36, `❤️ HP ${this.maxHearts} (+${CONFIG.HP_PER_LV})`, 15, { num: true, color: '#ff8a80', life: 1.8, vx: 0 });
     const sk = (SKILLS[this.cls] || []).find(k => k.lv === this.level);
     toast(`⭐ ${tr('레벨 업!', 'Level up!')} Lv ${this.level}${sk ? ` · ${tr('새 스킬', 'New skill')} ${sk.icon} ${tr(sk.ko, sk.en)}` : ''}`);
     if (Store.settings.lang === 'en') Speech.speak(`Level up! Level ${this.level}!`, 'en'); else Speech.speak(`레벨 업! ${this.level} 레벨!`, 'ko');
@@ -10772,6 +10780,7 @@ const Game = {
     $('#minimap').classList.remove('hidden');
     document.body.classList.add('playing');
     this.renderInventory();
+    this.hearts = this.maxHearts; // ❤️ 들어오면 HP 가득 (가방을 받아 레벨이 정해진 뒤)
     this.renderHearts();
     this.state = 'play';
     this.playAt = performance.now(); // 들어온 직전에 받은 칸 변화는 알리지 않는다
@@ -11682,9 +11691,9 @@ const Game = {
     Quests.onKill(m.type || Object.keys(MONSTERS).find(k => MONSTERS[k] === m.def));
     // ⭐ 경험치: 몹 체력 x4 (높은 탄 몹은 체력이 커서 더), 보스는 x6
     if (m.def.hp) this.gainXp((m.raid ? m.def.hp * 1.5 : m.maxHp || mobMaxHp(m.def, m.x, m.y)) * 4 * (m.def.boss ? 6 : 1), m.x ?? Player.x, m.y ?? Player.y); // 🌙 습격 몹은 몸만 튼튼해서 경험치는 조금만
-    // 💖 회복: 잡으면 확률로 하트 하나
+    // 💖 회복: 잡으면 확률로 HP 20
     if (this.hearts < Game.maxHearts && Math.random() * 100 < this.stats().vamp) {
-      this.hearts++;
+      this.hearts = Math.min(Game.maxHearts, this.hearts + 20);
       this.renderHearts();
       Floaters.add(Player.x, Player.y - 34, '💖', 18);
     }
@@ -11730,9 +11739,9 @@ const Game = {
       Floaters.add(Player.x, Player.y - 34, tr('막음!', 'Block!'), 15, { num: true, color: '#90caf9', life: 0.8, vx: 0 });
       return;
     }
-    // 어른: 4탄(정글) 부터의 몹은 하트 2
-    this.hearts -= !this.kid && !m.isPlayer && m.def && !m.def.calm && World.stageAtPx(m.x, m.y) >= MAP.JUNGLE ? 2 : 1;
-    this.hearts = Math.max(0, this.hearts);
+    // ❤️ HP: 몹은 높은 맵일수록 세게 (어른만. 아이 모드와 사람끼리는 늘 같은 만큼)
+    const dmg = this.kid || m.isPlayer || !m.def || m.def.calm ? CONFIG.HP_HIT : Math.round(CONFIG.HP_HIT * stageMul(World.stageAtPx(m.x, m.y)));
+    this.hearts = Math.max(0, this.hearts - dmg);
     Player.invulnT = CONFIG.INVULN_SEC;
     Player.hitT = CONFIG.HIT_FLASH_SEC;
     Player.hurtT = 0.9;
@@ -11741,18 +11750,18 @@ const Game = {
     const dx = Player.x - m.x, dy = Player.y - m.y, d = Math.hypot(dx, dy) || 1;
     Player.knock = { x: dx / d * CONFIG.KNOCKBACK * T, y: dy / d * CONFIG.KNOCKBACK * T, t: 0.15 };
     Sfx.hurt();
-    Floaters.add(Player.x, Player.y - 30, '💔', 16);
+    Floaters.add(Player.x, Player.y - 30, `-${dmg}`, 17, { num: true, color: '#e53935', life: 0.9, vx: 0 });
     this.renderHearts();
     if (this.hearts <= 0) {
       if (m.isPlayer) Multi.send('ko', m.sid); // 쓰러뜨린 사람 기기에 단어 카드
       this.faint();
     } else {
-      if (this.hearts === 1) this.autoEat();
+      if (this.hearts <= Game.maxHearts * 0.25) this.autoEat();
       if (m.isPlayer && Buddy.on) Buddy.onHit(m);
     }
   },
 
-  // 체력이 1 남으면 가방의 하트나 음식을 자동으로 먹는다
+  // HP 가 1/4 이하로 떨어지면 가방의 음식을 자동으로 먹는다
   autoEat() { this.eatOne(); },
 
   // ---------- 💬 말풍선 칸 (C 키 / 💬 버튼): 말 / 표정 / 하기(먹기, 주기) ----------
@@ -11919,13 +11928,13 @@ const Game = {
       (this.inventory.redpot > 0 ? 'redpot' : null);
   },
 
-  // 하나 먹기 (💬 칸의 😋, 하트가 1 남았을 때 저절로, 🤝 놀아주기). 먹었으면 true
+  // 하나 먹기 (💬 칸의 😋, HP 가 1/4 이하일 때 저절로, 🤝 놀아주기). 먹었으면 true
   eatOne() {
     const food = this.edible();
     if (!food || this.hearts >= Game.maxHearts) return false;
     this.inventory[food]--;
     const def = ITEMS[food];
-    const heal = def.heal || 1;
+    const heal = def.heal || 20;
     this.hearts = Math.min(Game.maxHearts, this.hearts + heal);
     toast(`${iconHtml(def)} ${itemNames(def).main} ❤️+${heal}`);
     Sfx.pickup();
@@ -11994,7 +12003,7 @@ const Game = {
         ['✨', '스킬 (직업마다 4개, 💧 마나)', 'Skills (4 per class, 💧 mana)', 'Z / X / V / R', '✋ 둘레 동그란 단추', 'Round buttons around ✋'],
         ['🦘', '점프', 'Jump', 'J', '🦘 버튼', '🦘 button'],
         ['💬', '말하기 (✏️ 쓰기, 표정, 먹기, 주기)', 'Talk (write, faces, eat, give)', 'C / Enter', '💬 버튼', '💬 button'],
-        ['🎒', '가방 (옷 입고 벗기, 아이템 보기)', 'Bag (wear clothes, see items)', 'B', '하트 옆 🎒', '🎒 next to hearts'],
+        ['🎒', '가방 (옷 입고 벗기, 아이템 보기)', 'Bag (wear clothes, see items)', 'B', '체력 옆 🎒', '🎒 next to HP'],
         ['🗺️', '지도 크게 보기 · 작게', 'Big map', 'M', '오른쪽 위 지도 누르기', 'Tap the map'],
         ['📖', '카드 다 읽었어요', 'Card done', 'Space / Enter', '✅ 버튼', '✅ button'],
         ['🚪', '가방 · 말하기 칸 닫기', 'Close a panel', 'Esc', '바깥 누르기', 'Tap outside'],
@@ -12020,14 +12029,13 @@ const Game = {
   },
 
   renderHearts() {
-    // ❤️ 하트: 크게, 빈 하트는 흐리게. 다치면 카드가 흔들리고, 1/3 이하면 빨갛게 두근두근
-    let html = '';
-    for (let i = 0; i < Game.maxHearts; i++) html += `<span class="ht${i < this.hearts ? '' : ' empty'}">${i < this.hearts ? '❤️' : '🤍'}</span>`;
-    $('#hearts').innerHTML = html + `<b class="ht-num">${this.hearts}/${Game.maxHearts}</b>`;
+    // ❤️ HP 막대: 숫자와 함께. 다치면 카드가 흔들리고, 1/3 이하면 빨갛게 두근두근
+    const f = Math.max(0, Math.min(1, this.hearts / Game.maxHearts));
+    $('#hearts').innerHTML = `<span class="hp-ico">❤️</span><div class="hp-bar"><i style="width:${f * 100}%"></i><b>${Math.ceil(this.hearts)} / ${Game.maxHearts}</b></div>`;
     const card = $('#status');
     if (card) {
       if (this.heartsShown != null && this.hearts < this.heartsShown) { card.classList.remove('hurt'); void card.offsetWidth; card.classList.add('hurt'); }
-      card.classList.toggle('low', this.hearts > 0 && this.hearts <= Math.max(1, Math.floor(Game.maxHearts / 3)));
+      card.classList.toggle('low', this.hearts > 0 && this.hearts <= Game.maxHearts / 3);
     }
     this.heartsShown = this.hearts;
   },
@@ -12065,7 +12073,7 @@ const Game = {
     const def = ITEMS[id];
     if (def.heal && this.hearts >= Game.maxHearts) {
       Sfx.soft();
-      toast(tr('❤️ 하트가 가득해요! 다치면 마셔요', '❤️ Hearts are full! Drink it when you get hurt'));
+      toast(tr('❤️ 체력이 가득해요! 다치면 마셔요', '❤️ HP is full! Drink it when you get hurt'));
       return;
     }
     this.inventory[id]--;
@@ -12406,7 +12414,7 @@ const Game = {
     else if (act === 'hold') { Sfx.click(); this.setWeapon(id); return; }
     else if (act === 'drink') this.drink(id);
     else if (act === 'eat') {
-      if (this.hearts >= Game.maxHearts) { Sfx.soft(); toast(tr('❤️ 하트가 가득해요!', '❤️ Hearts are full!')); return; }
+      if (this.hearts >= Game.maxHearts) { Sfx.soft(); toast(tr('❤️ 체력이 가득해요!', '❤️ HP is full!')); return; }
       const def = ITEMS[id];
       this.inventory[id]--;
       if (!this.inventory[id]) delete this.inventory[id];
@@ -12467,8 +12475,8 @@ const Game = {
     }
     // 다쳤을 때 음식을 주우면 바로 먹는다
     if (def.kind === 'food' && this.hearts < Game.maxHearts) {
-      this.hearts = Math.min(Game.maxHearts, this.hearts + (def.heal || 1));
-      this.showGain(def, `😋 ❤️+${def.heal || 1}`, '#e53935');
+      this.hearts = Math.min(Game.maxHearts, this.hearts + (def.heal || 20));
+      this.showGain(def, `😋 ❤️+${def.heal || 20}`, '#e53935');
       this.renderHearts();
       return;
     }
@@ -12804,13 +12812,13 @@ const Buddy = {
     // 아이가 다쳤으면 (하트 3개 이하) 내 물약/먹이를 갖다 준다
     this.eatT -= dt;
     if (this.eatT <= 0 && (!this.task || !['hunt', 'gift'].includes(this.task.kind))) {
-      const gift = f && f.hearts <= 3 && ((Game.inventory.redpot > 0 && 'redpot') ||
+      const gift = f && f.hearts <= (f.mh || CONFIG.MAX_HEARTS) * 0.5 && ((Game.inventory.redpot > 0 && 'redpot') ||
         Object.keys(ITEMS).find(id => ITEMS[id].kind === 'food' && Game.inventory[id] > 0));
       if (gift) {
         this.eatT = 8;
         this.start('gift', { item: gift }, 10);
         this.talk('heal', [['이거 먹고 힘내!', 'Here, eat this!'], ['아프지 마! 이거 줄게', "Don't be hurt! For you"]], 8);
-      } else if (Game.hearts <= 2 && Game.eatOne()) {
+      } else if (Game.hearts <= Game.maxHearts * 0.35 && Game.eatOne()) {
         this.eatT = 6;
         this.emote('😋');
       }
@@ -13198,11 +13206,11 @@ const Buddy = {
     this.hold(Game.lastWeapon);
     const dMe = this.dist(m, Player), dKid = kid ? this.dist(m, kid) : Infinity;
     const kidDanger = dKid < 2.2 * T;
-    const strong = m.def.boss || Game.hearts <= 2;
+    const strong = m.def.boss || Game.hearts <= Game.maxHearts * 0.35;
 
     // 하트가 적으면 (용은 3개 이하): 아이가 당장 위험할 때만 싸운다.
     // 몬스터가 가까우면 반대쪽 (가능하면 아이 쪽)으로 도망치고, 떨어지면 아이 곁에서 몬스터를 지켜본다
-    if (Game.hearts <= (m.def.boss ? 3 : 2) && !kidDanger) {
+    if (Game.hearts <= Game.maxHearts * (m.def.boss ? 0.5 : 0.35) && !kidDanger) {
       if (dMe < (t.fleeing ? 5 : 3.5) * T) {
         if (!t.fleeing) {
           t.fleeing = true;

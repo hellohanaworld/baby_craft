@@ -1225,3 +1225,17 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
 }
 .volume-pop .vol-toggle.on { background: #e3f2fd; border-color: #1e88e5; opacity: 1; }
 .volume-pop .vol-toggle span { font: 900 16px/1 var(--font-ui); color: var(--ink); }
+
+/* v155: ❤️ HP 막대 (하트 칸 대신) */
+.hearts .hp-ico { font-size: 24px; margin-right: 4px; }
+.hp-bar { position: relative; width: 170px; height: 22px; border-radius: 11px; border: 3px solid #5d4037; background: rgba(62, 39, 35, .55); overflow: hidden; }
+.hp-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(180deg, #ff8a80, #e53935 60%, #c62828); transition: width .25s; }
+.hp-bar b { position: relative; display: block; text-align: center; font: 900 14px/16px var(--font-ui); color: #fff; text-shadow: 0 1px 0 #3e2723, 0 0 3px #3e2723; }
+.status-card.low .hp-ico { display: inline-block; animation: ht-beat 1s ease-in-out infinite; }
+.status-card .lvbar .bars { width: 198px; }
+@media (max-width: 900px), (max-height: 500px) {
+  .hearts .hp-ico { font-size: 18px; margin-right: 3px; }
+  .hp-bar { width: 120px; height: 18px; border-width: 2px; }
+  .hp-bar b { font-size: 12px; line-height: 14px; }
+  .status-card .lvbar .bars { width: 141px; }
+}
