@@ -46,7 +46,6 @@ const CONFIG = {
   MONSTER_RESPAWN_MS: 8000, // 몇 마리씩 사는지는 MONSTERS 의 count
   FLEE_RANGE: 3.5,          // 타일. 초식동물/물고기는 사람이나 육식동물이 이만큼 오면 도망간다
   PET_FOLLOW: 1.3,        // 타일. 먹이를 받은 동물이 주인과 이만큼 떨어져 따라온다
-  PET_TELEPORT: 12,       // 타일. 주인과 이보다 멀어지면 (집에서 다시 시작 등) 주인 옆으로 온다
   PET_PLAY: [1.1, 2.4],   // 타일. 따라온 동물이 주인 둘레를 서성이는 거리 (가까이 ~ 멀리)
   PET_HAPPY_SEC: 3,       // 먹이를 또 받으면 이만큼 신나서 콩콩 뛴다
   BITE_SEC: 1,            // 육식동물이 초식동물을 무는 간격
@@ -166,7 +165,7 @@ const WEAPONS = {
   axe:   { emoji: '🪓', ko: '도끼', en: 'axe',   power: 2, icon: 'AXE',   kind: 'weapon', slot: 'weapon', stats: { atk: 5 } },
   bow:   { emoji: '🏹', ko: '활',   en: 'bow',   power: 3, icon: 'BOW',   kind: 'weapon', slot: 'weapon', stats: { crit: 5 } },
   sword: { emoji: '🗡️', ko: '칼',   en: 'sword', power: 4, icon: 'SWORD', kind: 'weapon', slot: 'weapon', stats: { atk: 10 } },
-  staff: { emoji: '🪄', ko: '지팡이', en: 'staff', power: 3, icon: 'STAFF', kind: 'weapon', slot: 'weapon', stats: { atk: 8 } }, // 🔮 마법사: 따라가는 마법 구슬
+  staff: { emoji: '🪄', ko: '지팡이', en: 'staff', power: 3, icon: 'STAFF', kind: 'weapon', slot: 'weapon', stats: { atk: 8 } }, // 🔮 마법사: 앞으로 곧게 날아가는 마법 구슬
 };
 
 // 제작대 레시피 (1탄 집 안, 2탄 ⛺ 텐트, 3탄 ⚒️ 대장간). unlock: 몬스터를 이만큼 잡아야 열린다.
@@ -494,7 +493,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=31';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 152;
+const GAME_V = 153;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -1997,7 +1996,7 @@ const CLASSES = {
   hunter: { emoji: '🏹', ko: '사냥꾼', en: 'Hunter', weapons: ['bow'], start: 'bow', stats: { crit: 10, spd: 10 }, hearts: 0,
     desc: ['멀리서 화살 · 치명타 +10% · 빠르기 +10%', 'Arrows from afar · Crit +10% · Speed +10%'] },
   mage:   { emoji: '🔮', ko: '마법사', en: 'Mage', weapons: ['staff'], start: 'staff', stats: { atk: 15 }, hearts: 0,
-    desc: ['따라가는 마법 구슬 · 공격 +15%', 'Homing magic orbs · Attack +15%'] },
+    desc: ['앞으로 쏘는 마법 구슬 · 공격 +15%', 'Magic orbs shot forward · Attack +15%'] },
 };
 // ✨ 스킬 (2-3): 직업마다 4개, 레벨 1 / 3 / 6 / 10 에 열린다. mp: 💧 마나, cd: 다시 쓰기까지 초
 const SKILLS = {
@@ -6244,7 +6243,22 @@ const Monsters = {
   // 주인이 멀어지면 서둘러 따라오고, 다른 동물과 겹치면 서로 비켜 선다
   petMove(m, dt, o) {
     const dx0 = o.x - m.x, dy0 = o.y - m.y, d0 = Math.hypot(dx0, dy0);
-    if (d0 > CONFIG.PET_TELEPORT * T) { m.x = o.x; m.y = o.y; m.spot = null; return { x: 0, y: 0 }; }
+    // 🚪 순간이동 없이 (CLAUDE.md 규칙 1): 주인이 다른 맵이면 그쪽 문까지 걸어가 넘어가고, 멀면 길을 찾아 서둘러 온다
+    m.portalT = Math.max(0, (m.portalT || 0) - dt);
+    const tile = Math.floor(m.y / T) * World.w + Math.floor(m.x / T), gate = World.portalAt && World.portalAt.get(tile);
+    if (gate && !m.portalT && Buddy.otherMapOf(m, o)) {
+      m.x = gate.to.x * T + T / 2; m.y = gate.to.y * T + T / 2; m.portalT = 1; m.spot = null; m.route = null;
+      Particles.poof(m.x, m.y - 8, 10);
+      return { x: 0, y: 0 };
+    }
+    let goal = null;
+    if (Buddy.otherMapOf(m, o)) {
+      const p = Buddy.portalToward(World.stageAtPx(o.x, o.y), World.stageAtPx(m.x, m.y));
+      if (!p) return { x: 0, y: 0 }; // 갈 수 있는 문이 없다: 기다린다
+      goal = { x: p.x, y: p.y };
+    } else if (d0 > CONFIG.PET_PLAY[1] * T + 2 * T) goal = { x: Math.floor(o.x / T), y: Math.floor(o.y / T) };
+    if (goal) return this.petWalk(m, dt, goal);
+    m.route = null;
     const pets = this.list.filter(p => p.owner === m.owner), k = pets.indexOf(m);
     const happy = m.happyT > 0;
     m.playT -= dt;
@@ -6279,6 +6293,26 @@ const Monsters = {
       if (od > 0.01 && od < min) { vx += ox / od * (min - od) * 4; vy += oy / od * (min - od) * 4; }
     }
     return { x: vx, y: vy };
+  },
+
+  // 따라온 동물이 칸 길을 따라 서둘러 간다 (나무/물/벽을 돌아서). 1초마다 길을 다시 찾는다
+  petWalk(m, dt, goal) {
+    const key = goal.x + ',' + goal.y;
+    m.routeT = (m.routeT || 0) - dt;
+    if (!m.route || m.routeKey !== key || m.routeT <= 0) {
+      m.routeKey = key; m.routeT = 1;
+      const r = this.bodyRadius(m), walk = (x, y) => {
+        const tt = World.tile(x, y);
+        return !BLOCKING.has(tt) && (tt !== TILE.PORTAL || (x === goal.x && y === goal.y) || World.portalAt.get(y * World.w + x) === World.portalAt.get(goal.y * World.w + goal.x)) &&
+          World.canStand(x * T + T / 2, y * T + T / 2, r);
+      };
+      m.route = Buddy.findPath.call({ walkable: walk }, Math.floor(m.x / T), Math.floor(m.y / T), goal.x, goal.y);
+    }
+    while (m.route.length > 1 && Math.hypot(m.route[0].x * T + T / 2 - m.x, m.route[0].y * T + T / 2 - m.y) < 5) m.route.shift();
+    const n = m.route[0] || goal, tx = n.x * T + T / 2 - m.x, ty = n.y * T + T / 2 - m.y, d = Math.hypot(tx, ty) || 1;
+    const s = Math.min(CONFIG.PLAYER_SPEED * T * 1.1, Math.max(m.def.speed * T, CONFIG.PLAYER_SPEED * T));
+    m.faceRight = tx > 0;
+    return { x: tx / d * s, y: ty / d * s };
   },
 
   // 머리 위에 잠깐 뜨는 그림 (💕 🎵 😍). 손님 기기에도 보이게 몬스터 정보에 실어 보낸다
@@ -6376,8 +6410,8 @@ const Monsters = {
     if (near) Player.dir = Math.abs(near.x - Player.x) > Math.abs(near.y - Player.y) ? (near.x < Player.x ? 'left' : 'right') : (near.y < Player.y ? 'up' : 'down');
     const [fx, fy] = FACING[Player.dir];
     if (w === 'bow' || w === 'staff') {
-      // 🏹 화살 / 🪄 마법 구슬 (가까운 몹을 따라간다)
-      const target = w === 'staff' ? this.nearFoe(Player.x, Player.y, 7 * T) : near || null;
+      // 🏹 화살 / 🪄 마법 구슬: 둘 다 바라보는 쪽으로 곧게 (구슬은 따라가지 않는다)
+      const target = null;
       this.arrows.push({
         x: Player.x + fx * 10, y: Player.y - 8 + fy * 10, fx, fy,
         left: CONFIG.ARROW_RANGE * T * (w === 'staff' ? 1.2 : 1), power, orb: w === 'staff', target,
@@ -6427,7 +6461,7 @@ const Monsters = {
         a.fx = dx / d;
         a.fy = dy / d;
       }
-      const step = CONFIG.ARROW_SPEED * T * dt * (a.food ? 0.6 : 1);
+      const step = CONFIG.ARROW_SPEED * T * dt * (a.food ? 0.6 : a.orb ? 1.25 : 1); // 🪄 구슬은 조금 더 빠르게 슝
       a.x += a.fx * step;
       a.y += a.fy * step;
       a.left -= step;
@@ -8241,6 +8275,7 @@ function makeRemote() {
 }
 function followRemote(e, dt) {
   const k = 1 - Math.exp(-dt * 15);
+  if (Math.hypot(e.tx - e.x, e.ty - e.y) > 3 * T) { e.x = e.tx; e.y = e.ty; } // 🚪 문을 넘어갔다 (하늘을 날아오지 않게)
   e.x += (e.tx - e.x) * k;
   e.y += (e.ty - e.y) * k;
   if (e.moving) e.walkT += dt;
@@ -13040,13 +13075,14 @@ const Buddy = {
     return !BLOCKING.has(tt) && tt !== TILE.DOOR && tt !== TILE.PORTAL && World.canStand(x * T + T / 2, y * T + T / 2); // 🚪 문은 갈 곳일 때만 밟는다
   },
   // 아이가 걸어서는 못 가는 다른 맵에 있다 (미로 4개는 서로 길로 이어져 있어서 한 맵으로 본다)
-  otherMap(f) {
-    const a = World.stageAtPx(Player.x, Player.y), b = World.stageAtPx(f.x, f.y);
+  otherMap(f) { return this.otherMapOf(Player, f); },
+  otherMapOf(a0, b0) {
+    const a = World.stageAtPx(a0.x, a0.y), b = World.stageAtPx(b0.x, b0.y);
     return a !== b && !(a >= MAP.MAZE && b >= MAP.MAZE);
   },
   // 지금 맵에서 to 맵으로 가려면 밟을 🚪 문 (맵을 문으로 이은 그래프에서 너비 우선)
-  portalToward(to) {
-    const here = World.stageAtPx(Player.x, Player.y), from = here >= MAP.MAZE ? MAP.MAZE : here, want = to >= MAP.MAZE ? MAP.MAZE : to, prev = new Map([[from, null]]), q = [from];
+  portalToward(to, here = World.stageAtPx(Player.x, Player.y)) {
+    const from = here >= MAP.MAZE ? MAP.MAZE : here, want = to >= MAP.MAZE ? MAP.MAZE : to, prev = new Map([[from, null]]), q = [from];
     for (let i = 0; i < q.length; i++) for (const p of World.portals || []) if (p.map === q[i] && !prev.has(p.toMap)) { prev.set(p.toMap, p); q.push(p.toMap); }
     let p = prev.get(want);
     while (p && p.map !== from) p = prev.get(p.map);
