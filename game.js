@@ -498,7 +498,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=32';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 157;
+const GAME_V = 158;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -2026,16 +2026,17 @@ const SKILLS = {
 };
 const SKILL_KEYS = ['KeyZ', 'KeyX', 'KeyV', 'KeyR'];
 // 🏚️ 무너진 마을 (3-1): 집 둘레 터 5곳. 재료를 넣으면 (방 모두 같이) 다시 지어진다. at: 집(왼쪽 위) 기준 2x2 터의 왼쪽 위
+// open: 처음부터 다 지어진 건물 (🏘️ 마을 1: 재료 모으기가 너무 힘들어서). 나중에 마을 2 건물은 open 없이 → 재료를 채워서 짓는다
 const TOWN = [
-  { id: 'hall',    emoji: '🏛️', ko: '촌장 집',   en: 'Chief hall', at: [3, -9],  needs: { wood: 20, stone: 15, brick: 6, clover: 3 },
+  { id: 'hall',    open: true, emoji: '🏛️', ko: '촌장 집',   en: 'Chief hall', at: [3, -9],  needs: { wood: 20, stone: 15, brick: 6, clover: 3 },
     roof: '#1e88e5', wall: '#ffe0b2', desc: ['마을의 중심. 촌장님이 돌아와요', 'Heart of the village. The chief returns'] },
-  { id: 'forge',   emoji: '⚒️', ko: '대장간',    en: 'Forge',      at: [9, -3],  needs: { stone: 25, wood: 10, gem: 3 },
+  { id: 'forge',   open: true, emoji: '⚒️', ko: '대장간',    en: 'Forge',      at: [9, -3],  needs: { stone: 25, wood: 10, gem: 3 },
     roof: '#616161', wall: '#bcaaa4', desc: ['집 앞에서 무기 · 옷 만들기', 'Craft gear right by home'] },
-  { id: 'kitchen', emoji: '🍲', ko: '화덕',      en: 'Kitchen',    at: [-9, -3], needs: { stone: 15, wood: 10, meat: 5, honey: 3 },
+  { id: 'kitchen', open: true, emoji: '🍲', ko: '화덕',      en: 'Kitchen',    at: [-9, -3], needs: { stone: 15, wood: 10, meat: 5, honey: 3 },
     roof: '#e53935', wall: '#fff3e0', desc: ['음식 · 물약 만들기', 'Cook food and potions'] },
-  { id: 'farm',    emoji: '🥕', ko: '밭',        en: 'Farm',       at: [-14, 8], needs: { wood: 10, sapling: 6, carrot: 8, apple: 5 },
+  { id: 'farm',    open: true, emoji: '🥕', ko: '밭',        en: 'Farm',       at: [-14, 8], needs: { wood: 10, sapling: 6, carrot: 8, apple: 5 },
     desc: ['당근 · 사과를 길러요', 'Grow carrots and apples'] },
-  { id: 'pen',     emoji: '🐾', ko: '동물 우리', en: 'Animal pen', at: [-7, 10], size: 3, needs: { wood: 20, leather: 6, thorn: 6 },
+  { id: 'pen',     open: true, emoji: '🐾', ko: '동물 우리', en: 'Animal pen', at: [-7, 10], size: 3, needs: { wood: 20, leather: 6, thorn: 6 },
     desc: ['동물을 맡기면 재료를 모아 줘요', 'Animals here make materials for you'] },
 ];
 // 👴 마을 사람 (3-2): 건물을 다시 지으면 돌아온다 (촌장님은 처음부터 무너진 집 옆에)
@@ -6799,7 +6800,7 @@ const Town = {
   def(id) { return TOWN.find(b => b.id === id); },
   have(id, item) { return Math.max(0, (this.prog[id] || {})[item] | 0); },
   left(id, item) { return Math.max(0, this.def(id).needs[item] - this.have(id, item)); },
-  built(id) { const d = this.def(id); return !!d && Object.keys(d.needs).every(k => this.left(id, k) === 0); },
+  built(id) { const d = this.def(id); return !!d && (!!d.open || Object.keys(d.needs).every(k => this.left(id, k) === 0)); },
   // 0 ~ 1
   ratio(id) {
     const d = this.def(id), total = Object.values(d.needs).reduce((a, b) => a + b, 0);
