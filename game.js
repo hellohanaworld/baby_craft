@@ -78,7 +78,8 @@ const CONFIG = {
   MAX_ALTERNATIVES: 5,
   HINT_DELAY_MS: 5000,    // 이 시간 동안 시도가 없으면 🔊 반짝임
   MAX_TRIES: 3,           // 이만큼 틀리면 "따라 읽어봐!" 모드
-  SENTENCE_EVERY_SEC: 0, // 📝 시간마다 문장 읽기: 0 = 끔 (📖 카드는 몬스터를 잡을 때만)
+  SENTENCE_EVERY_SEC: 15 * 60, // 📝 이만큼 (놀고 있는 시간) 몬스터를 하나도 안 잡으면 퀴즈 하나 (문장 → 산수 → 알파벳 차례로)
+  IDLE_QUIZ_SEC: 5 * 60,      // 이만큼 아무 조작 없이 있다가 돌아오면 퀴즈부터
   LISTEN_START_DELAY_MS: 100,  // 카드가 뜨자마자 바로 듣기
   TTS_TAIL_MS: 300,       // TTS 가 끝난 뒤 마이크를 다시 켜기까지 여유
   QUICK_END_MS: 400,      // 인식이 이보다 빨리 끝나면 "고장" 의심
@@ -498,7 +499,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=34';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 162;
+const GAME_V = 163;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -11256,6 +11257,7 @@ const Game = {
 
   // 모든 버튼에 '톡' 소리 (공격 버튼은 휘두르는 소리가 따로 있어서 뺀다)
   initClickSound() {
+    for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => this.noteInput(), true); // 🕹️ 조작 시각 (오래 쉬었다 오면 퀴즈부터)
     addEventListener('pointerdown', e => {
       const b = e.target.closest && e.target.closest('button, .inv-slot.weapon');
       if (!b || b.disabled || b.id === 'btn-action') return;
@@ -11324,6 +11326,9 @@ const Game = {
     this.renderHearts();
     this.state = 'play';
     this.playAt = performance.now(); // 들어온 직전에 받은 칸 변화는 알리지 않는다
+    this.quizPending = !this.resuming; // 📝 게임을 시작하면 퀴즈부터 (새 버전으로 저절로 새로고침한 것은 빼고)
+    this.resuming = false;
+    this.lastInputT = Date.now(); this.quizT = 0;
     this.mp = MP_MAX;
     this.renderXp();
     this.renderSkills();
@@ -11762,6 +11767,7 @@ const Game = {
   async autoResume() {
     const s = Session.get();
     if (!Session.takeResume() || !s || !/^\d{4}$/.test(s.code || '') || !$('#name-input').value.trim()) return;
+    this.resuming = true; // 게임이 스스로 새로고침 (새 버전): 시작 퀴즈는 건너뛴다
     addEventListener('pointerdown', () => { Sfx.unlock(); Speech.unlock(); }, { once: true, capture: true });
     addEventListener('keydown', () => { Sfx.unlock(); Speech.unlock(); }, { once: true, capture: true });
     $('#mp-panel').classList.remove('hidden');
@@ -12199,19 +12205,29 @@ const Game = {
       const card = Book.next(i === 0 ? emoji : null);
       Book.result(card, await Card.show(card));
     }
-    this.quizT = 0; // 방금 카드를 읽었으니 문장 읽기는 1분 뒤부터 다시
+    this.quizT = 0; // 몬스터를 잡았다: "15분 동안 하나도 안 잡으면 퀴즈" 를 처음부터
   },
 
   // ---------- 📝 1분마다 문장 읽기: "계속하려면 문장을 읽어요!" (놀고 있는 시간만 센다) ----------
   quizT: 0,
+  // 🕹️ 조작할 때마다: 오래 (IDLE_QUIZ_SEC) 아무것도 안 하다가 돌아왔으면 퀴즈부터 (그 사이에 이미 퀴즈가 나왔으면 말고)
+  lastInputT: Date.now(), quizPending: false, lastQuizAt: 0,
+  noteInput() {
+    const now = Date.now();
+    if (this.state === 'play' && now - this.lastInputT >= CONFIG.IDLE_QUIZ_SEC * 1000 && this.lastQuizAt < this.lastInputT) this.quizPending = true;
+    this.lastInputT = now;
+  },
   tickQuiz(dt) {
-    if (!Social.wordsOn || Buddy.on || SERVER_CH || Card.active) { this.quizT = 0; return; }
+    if (!Social.wordsOn || Buddy.on || SERVER_CH || Card.active) { this.quizT = 0; this.quizPending = false; return; }
+    // 처음 시작 / 오래 쉬었다 돌아옴: 퀴즈부터 (새 캐릭터는 직업을 고른 뒤에)
+    if (this.quizPending && this.cls) { this.quizPending = false; this.sentenceQuiz(); return; }
     this.quizT += dt;
     if (CONFIG.SENTENCE_EVERY_SEC > 0 && this.quizT >= CONFIG.SENTENCE_EVERY_SEC) this.sentenceQuiz();
   },
 
   async sentenceQuiz() {
     this.quizT = 0;
+    this.lastQuizAt = Date.now();
     this.closeBag(false);
     this.closeTalk(false);
     this.state = 'card';
