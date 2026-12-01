@@ -499,7 +499,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=34';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 163;
+const GAME_V = 164;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -2205,9 +2205,10 @@ const CROPS = {
 };
 // 🐾 우리: 4마리까지. 10분마다 그 동물 재료 하나 (5개까지 모아 둔다)
 const PEN_MAX = 12, PEN_MS = 10 * 60 * 1000, PEN_CAP = 5;
-// 🍼 우리 번식: 같은 동물 다 큰 두 마리 (엄마·아빠와 자식 사이는 빼고) → 30분마다 아기.
+// 🍼 우리 번식: 같은 동물 다 큰 두 마리 (엄마·아빠와 자식 사이는 빼고) → 합사 5분 뒤 아기 (그다음은 30분마다).
 // 아기는 20% 크기로 태어나 게임 하루(밤낮 한 바퀴, 20분)마다 5%씩 자란다 → 100% 까지 게임 16일 (게임을 꺼도 시계로 자란다)
-const BREED_MS = 30 * 60 * 1000, BABY_SIZE = 0.2, GROW_PER_DAY = 0.05, GAME_DAY_MS = 20 * 60 * 1000;
+// 🍼 같은 동물을 합사하면 PAIR_MS 뒤 아기 (다 큰 둘 다 우리에 그만큼 있으면). 한 번 낳은 엄마·아빠는 BREED_MS 뒤에 또
+const PAIR_MS = 5 * 60 * 1000, BREED_MS = 30 * 60 * 1000, BABY_SIZE = 0.2, GROW_PER_DAY = 0.05, GAME_DAY_MS = 20 * 60 * 1000;
 const GROW_MS = (1 - BABY_SIZE) / GROW_PER_DAY * GAME_DAY_MS;
 const penSize = p => BABY_SIZE + (1 - BABY_SIZE) * penGrow(p); // 지금 크기 (0.2 ~ 1)
 // 🐾 우리 크기 (칸): 동물이 늘면 넓어진다. 4마리부터는 동물마다 칸을 나눈다
@@ -7220,7 +7221,7 @@ const Village = {
           return `<div class="vg-plot"><span style="${animalCss(p.c)};font-size:${Math.round(28 * penSize(p))}px">${def.emoji}</span><small>🍼 ${size}% · ${tr(`${days}일 남음`, `${days} days`)}</small><div class="vg-grow"><b style="width:${size}%"></b></div></div>`;
         }
         return `<div class="vg-plot"><span style="${animalCss(p.c)}">${def.emoji}</span><small>${ITEMS[drop].emoji} ${this.penReady(p)}/${PEN_CAP}</small><button data-act="penout:${i}">${tr('데려가기', 'Take')}</button></div>`;
-      }).join('') || `<small>${tr('비어 있어요', 'Empty')}</small>`}</div><small>${tr('💞 같은 동물 두 마리가 있으면 30분마다 아기가 태어나요 (엄마·아빠 색을 섞은 아기, 20% 크기로 태어나 게임 하루에 5%씩 자라요)', '💞 Two of the same animal make a baby every 30 min (mixed colors, born at 20% size, +5% per game day)')}</small>` +
+      }).join('') || `<small>${tr('비어 있어요', 'Empty')}</small>`}</div><small>${tr('💞 같은 동물 두 마리를 함께 두면 5분 뒤 아기가 태어나요 (그다음은 30분마다) (엄마·아빠 색을 섞은 아기, 20% 크기로 태어나 게임 하루에 5%씩 자라요)', '💞 Two of the same animal make a baby 5 min after meeting (then every 30 min) (mixed colors, born at 20% size, +5% per game day)')}</small>` +
         `<button class="tw-all" data-act="collect"${ready ? '' : ' disabled'}>🧺 ${tr('모아 둔 것 받기', 'Collect')} (${ready})</button></div>` +
         `<div class="vg-sec"><b>💕 ${tr('따라오는 동물 맡기기', 'Leave a following animal')}</b><div class="vg-plots">${mine.map(m =>
           `<div class="vg-plot"><span style="${animalCss(m.col)}">${m.def.emoji}</span><button data-act="penin:${m.id}"${Game.pen.length < PEN_MAX ? '' : ' disabled'}>${tr('맡기기', 'Leave')}</button></div>`).join('') ||
@@ -7305,7 +7306,7 @@ const Village = {
       }
     }
     if (Game.pen.length < PEN_MAX) {
-      const ready = Game.pen.filter(p => penGrow(p) >= 1 && now - (p.bt || p.in || p.at || 0) >= BREED_MS);
+      const ready = Game.pen.filter(p => penGrow(p) >= 1 && now - (p.grown ? p.at : p.in || p.at || 0) >= PAIR_MS && !(p.bt && now - p.bt < BREED_MS));
       outer: for (const a of ready) for (const b of ready) {
         if (a === b || a.t !== b.t) continue;
         if ((a.p || []).includes(b.id) || (b.p || []).includes(a.id)) continue; // 엄마·아빠와 자식은 아기를 낳지 않는다
