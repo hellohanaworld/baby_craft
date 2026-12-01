@@ -94,6 +94,15 @@ export async function saveBag(code, name, bag) {
 
 // 🖥️ 메인 서버
 const MAIN = '0000';
+// 📒 단어장 (이름마다, 채널과 상관없이 늘 남는다)
+export async function loadBook(name) {
+  await connect();
+  return (await get(path(MAIN, `book/${name}`))).val();
+}
+export async function saveBook(name, book) {
+  await connect();
+  await set(path(MAIN, `book/${name}`), book);
+}
 export async function loadBase() {
   await connect();
   return (await get(path(MAIN, 'base'))).val();

@@ -10,7 +10,7 @@
   <title>Baby Craft</title>
   <!-- 시작 화면 로고용 픽셀 글꼴 (로고 글자만 받는다) -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap&text=BABYCRAFT">
-  <link rel="stylesheet" href="style.css?v=64">
+  <link rel="stylesheet" href="style.css?v=65">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -36,6 +36,7 @@
     <div id="room-badge" class="room-badge hidden"></div>
     <button id="btn-buddy" class="home-btn buddy-btn" aria-label="play buddy"><img class="ui-ico" src="sprites/ui/buddy.png?v=1" alt=""><span>놀아주기</span></button>
     <button id="btn-words" class="home-btn voice-btn on" aria-label="word cards on/off">📖<span>단어 ON</span></button>
+    <button id="btn-book" class="home-btn voice-btn" aria-label="word book">📒<span>단어장</span></button>
     <button id="btn-volume" class="home-btn voice-btn vol-btn" aria-label="volume">🔉<span>소리</span></button>
   </div>
   <!-- 🔉 소리 크기: - 막대 + -->
@@ -86,6 +87,7 @@
   <!-- 작은 지도 오른쪽 아래 ?: 단축키 설명 -->
   <button id="btn-help" class="help-btn" aria-label="help">?</button>
   <div id="help-panel" class="help-panel hidden"></div>
+  <div id="book-panel" class="help-panel hidden"></div>
 
   <div id="faint" class="faint hidden"></div>
 
@@ -184,6 +186,6 @@
       });
     }
   </script>
-  <script src="game.js?v=160"></script>
+  <script src="game.js?v=161"></script>
 </body>
 </html>

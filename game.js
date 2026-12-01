@@ -496,9 +496,9 @@ function itemNames(def) {
 // Store — localStorage 래퍼 (기기 안에만 저장)
 // ============================================================
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
-const NET_URL = './net.js?v=33';
+const NET_URL = './net.js?v=34';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 160;
+const GAME_V = 161;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -694,6 +694,123 @@ const Words = {
   },
 
   remember(w) { this.lastId = w.id; return w; },
+};
+
+// ============================================================
+// Book — 📒 단어장 (이름마다): 한 번에 2번 맞힌 낱말은 다시 안 나오고, 그 낱말이 들어간 문장이 짧은 것부터 차례로 (맞힐 때마다 다음 문장).
+//        틀리면 답을 한 번 읽어 주고 (따라 맞힐 수 있게) 다음 카드로 다시 나온다. 기기(localStorage) + 클라우드 rooms/0000/book/{이름}
+// ============================================================
+const BOOK_OK = 2; // 한 번에 맞힌 횟수가 이만큼이면 낱말은 다 익힘 → 문장으로
+const Book = {
+  ladders: {}, // 낱말 → [문장1, 문장2, ...] (word-sentences.txt)
+  data: { w: {} }, // { w: { 사과: { ok: 한 번에 맞힌 수, lv: 다음 문장 번호, miss: 다시 볼 것, n: 본 수, t } }, t }
+  name: '',
+  lastId: null,
+
+  async load() {
+    try {
+      const res = await fetch('word-sentences.txt', { cache: 'no-cache' });
+      if (!res.ok) return;
+      for (const line of (await res.text()).split(/\r?\n/)) {
+        const t = line.trim();
+        if (!t || t.startsWith('#')) continue;
+        const [w, ...ss] = t.split('|').map(x => x.trim()).filter(Boolean);
+        if (w && ss.length) this.ladders[w] = ss;
+      }
+      console.log(`[Book] 문장 ${Object.keys(this.ladders).length}낱말`);
+    } catch (err) { console.warn('[Book] word-sentences.txt 못 읽음', err); }
+  },
+
+  key() { return `bc.book.${this.name}`; },
+
+  // 들어갈 때: 이 이름의 단어장 (기기와 클라우드 중 새것)
+  async open(name) {
+    this.name = name || '';
+    const local = Store.get(this.key(), null);
+    const cloud = await Promise.race([import(NET_URL).then(Net => Net.loadBook(this.name)), delay(5000).then(() => null)]).catch(() => null);
+    const best = [local, cloud].filter(b => b && b.w).sort((a, b) => (b.t || 0) - (a.t || 0))[0];
+    this.data = best || { w: {} };
+    console.log(`[Book] ${this.name}: 익힌 낱말 ${this.list().filter(x => x.done).length}개`);
+  },
+
+  save() {
+    this.data.t = Date.now();
+    Store.set(this.key(), this.data);
+    if (this.name) import(NET_URL).then(Net => Net.saveBook(this.name, this.data)).catch(err => console.warn('[Book] 클라우드 저장 실패', err));
+  },
+
+  // 이 낱말로 낼 카드 (낱말 → 다 익혔으면 다음 문장 → 문장도 다 했으면 null)
+  cardFor(word) {
+    const w = Words.all.find(x => x.word === word);
+    if (!w) return null;
+    const r = this.data.w[word];
+    if (!r || (r.ok | 0) < BOOK_OK) return { ...w, book: word, stage: 0 };
+    const lad = this.ladders[word] || [];
+    if ((r.lv | 0) >= lad.length) return null;
+    return { id: `b:${word}:${r.lv | 0}`, word: lad[r.lv | 0], lang: w.lang, emoji: w.emoji, level: 0, alts: [], book: word, stage: (r.lv | 0) + 1 };
+  },
+
+  // 다음 카드: 1) 지난번에 틀린 것 (오래된 것부터) 2) 잡은 몬스터 그림의 낱말 3) 아무거나 (방금 것 말고)
+  next(emoji) {
+    const missed = Object.entries(this.data.w).filter(([, r]) => r.miss).sort((a, b) => (a[1].t || 0) - (b[1].t || 0));
+    for (const [word] of missed) { const c = this.cardFor(word); if (c && c.id !== this.lastId) return this.remember(c); }
+    if (emoji) {
+      const w = Words.all.find(x => stripVS(x.emoji) === stripVS(emoji));
+      const c = w && this.cardFor(w.word);
+      if (c) return this.remember(c);
+    }
+    const words = [...new Set(Words.pool().map(w => w.word))];
+    let cards = words.map(w => this.cardFor(w)).filter(Boolean);
+    if (cards.length > 1) cards = cards.filter(c => c.id !== this.lastId);
+    if (cards.length) return this.remember(cards[Math.floor(Math.random() * cards.length)]);
+    return Words.pick(emoji ? { emoji } : {}); // 다 익혔다: 아무 낱말이나
+  },
+  remember(c) { this.lastId = c.id; Words.lastId = c.id; return c; },
+
+  // 카드 결과: 한 번에 맞힘 → 한 걸음 앞으로, 틀렸었음 → 다음 카드로 다시
+  result(card, res) {
+    if (!card || !card.book || !res) return;
+    const r = this.data.w[card.book] ||= { ok: 0, lv: 0, n: 0 };
+    r.n = (r.n | 0) + 1;
+    r.t = Date.now();
+    const first = res.method === 'speech' && !res.tries;
+    if (first) {
+      r.miss = false;
+      if (card.stage === 0) {
+        r.ok = (r.ok | 0) + 1;
+        if (r.ok === BOOK_OK) { toast(`📒 ${card.emoji || ''} ${card.word} ${tr('다 익혔어요! 다음엔 문장으로', 'learned! Sentences next')}`); Sfx.levelUp?.(); }
+      } else {
+        r.lv = (r.lv | 0) + 1;
+        if (r.lv >= (this.ladders[card.book] || []).length) toast(`🏆 ${card.emoji || ''} ${card.book} ${tr('문장까지 다 했어요!', 'all sentences done!')}`);
+      }
+    } else if (res.tries > 0 || String(res.method).startsWith('follow')) r.miss = true;
+    this.save();
+    if (Game.bookOpen) Game.renderBook();
+  },
+
+  // 단어장 목록 (보여 주기 / 파일)
+  list() {
+    return Object.entries(this.data.w).map(([word, r]) => {
+      const w = Words.all.find(x => x.word === word) || {}, lad = this.ladders[word] || [];
+      const done = (r.ok | 0) >= BOOK_OK;
+      return { word, emoji: w.emoji || '', ok: r.ok | 0, lv: Math.min(r.lv | 0, lad.length), max: lad.length, done, all: done && (r.lv | 0) >= lad.length,
+        next: done ? lad[r.lv | 0] || '' : '', miss: !!r.miss, n: r.n | 0, t: r.t || 0 };
+    }).sort((a, b) => b.t - a.t);
+  },
+
+  // ⬇️ 단어장 파일 (CSV, 엑셀로 열린다)
+  download() {
+    const q = v => `"${String(v).replace(/"/g, '""')}"`;
+    const rows = [['낱말', '그림', '한번에맞춘수', '익힘', '문장단계', '문장수', '다음문장', '다시볼것', '본횟수', '마지막']];
+    for (const x of this.list()) rows.push([x.word, x.emoji, x.ok, x.done ? 'O' : '', x.lv, x.max, x.next, x.miss ? 'O' : '', x.n, x.t ? new Date(x.t).toLocaleString('ko-KR') : '']);
+    const csv = '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `단어장_${this.name || '이름없음'}_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  },
 };
 
 // ============================================================
@@ -1601,6 +1718,7 @@ const Card = {
     w.classList.add('shake');
     this.setHint(true);
     if (this.tries >= CONFIG.MAX_TRIES) this.enterFollow();
+    else if (this.tries === 1 && this.word.book && this.mode === 'speech') this.sayWord(); // 📒 처음 틀리면 답을 읽어 준다 → 따라 맞히기
   },
 
   async enterFollow() {
@@ -10762,7 +10880,7 @@ const Game = {
       return;
     }
     try {
-      await Promise.all([Words.load(), Sentences.load()]);
+      await Promise.all([Words.load(), Sentences.load(), Book.load()]);
       if (!Words.all.length) throw new Error('단어가 없어요');
     } catch (err) {
       console.error('[Words] 불러오기 실패', err);
@@ -10868,7 +10986,7 @@ const Game = {
   async begin() {
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     $('#btn-start').disabled = true;
-    await Promise.all([this.checkMic(), this.syncBag()]);
+    await Promise.all([this.checkMic(), this.syncBag(), Book.open(this.playerName)]);
     $('#title').classList.add('hidden');
     $('#minimap').classList.remove('hidden');
     document.body.classList.add('playing');
@@ -11748,7 +11866,8 @@ const Game = {
     this.state = 'card';
     Input.reset();
     for (let i = 0; i < n; i++) {
-      await Card.show(Words.pick(i === 0 && emoji ? { emoji } : {}));
+      const card = Book.next(i === 0 ? emoji : null);
+      Book.result(card, await Card.show(card));
     }
     this.quizT = 0; // 방금 카드를 읽었으니 문장 읽기는 1분 뒤부터 다시
   },
@@ -12094,6 +12213,26 @@ const Game = {
     this.bigMap = on;
     $('#minimap').classList.toggle('big', on);
     Sfx.click();
+  },
+
+  // 📒 단어장 보기
+  bookOpen: false,
+  setBook(open) {
+    if (open && this.state !== 'play') return;
+    this.bookOpen = open;
+    if (open) { this.closeBag(false); this.closeTalk(false); Input.reset(); this.renderBook(); }
+    $('#book-panel').classList.toggle('hidden', !open);
+  },
+  renderBook() {
+    const L = Book.list(), esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const done = L.filter(x => x.done), learning = L.filter(x => !x.done && x.ok > 0 && !x.miss), miss = L.filter(x => x.miss);
+    const chip = x => `<span class="bk-chip${x.all ? ' all' : ''}">${x.emoji} <b>${esc(x.word)}</b>${x.done && x.max ? ` <i>${'★'.repeat(x.lv)}${'☆'.repeat(x.max - x.lv)}</i>` : ''}</span>`;
+    const sec = (title, list, empty) => `<h3>${title} <small>${list.length}</small></h3><div class="bk-list">${list.length ? list.map(chip).join('') : `<em>${empty}</em>`}</div>`;
+    $('#book-panel').innerHTML = `<div class="help-card book-card"><h2>📒 ${esc(Book.name || '')} ${tr('단어장', 'Word book')}</h2>
+      ${sec(tr('✅ 다 익힌 낱말 (★ 문장)', '✅ Learned (★ sentences)'), done, tr('아직 없어요', 'None yet'))}
+      ${sec(tr('🌱 익히는 중 (한 번 맞힘)', '🌱 Learning'), learning, '-')}
+      ${sec(tr('🔁 다시 볼 낱말', '🔁 Try again'), miss, '-')}
+      <div class="bk-btns"><button id="btn-book-dl">⬇️ ${tr('파일로 저장', 'Save file')}</button><button id="btn-book-close">✖</button></div></div>`;
   },
 
   setHelp(open) {
@@ -12686,6 +12825,11 @@ const Social = {
   wordsOn: (TabStore.get('bc.words', null) ?? Store.get('bc.words', true)) !== false,
 
   initWords() {
+    $('#btn-book').addEventListener('click', () => Game.setBook(!Game.bookOpen));
+    $('#book-panel').addEventListener('click', e => {
+      if (e.target.closest('#btn-book-dl')) { Book.download(); return; }
+      if (e.target.id === 'book-panel' || e.target.closest('#btn-book-close')) Game.setBook(false);
+    });
     const btn = $('#btn-words');
     const show = () => {
       btn.classList.toggle('on', this.wordsOn);

@@ -1257,3 +1257,11 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
 }
 
 .room-badge.off { background: #ffcdd2; border-color: #e53935; } /* 📴 서버와 끊김 */
+
+/* 📒 단어장 */
+.book-card h3 { margin: 10px 0 4px; font-size: 17px; } .book-card h3 small { color: #8d6e63; }
+.bk-list { display: flex; flex-wrap: wrap; gap: 6px; } .bk-list em { color: #a1887f; font-style: normal; font-size: 14px; }
+.bk-chip { padding: 4px 10px; border: 2px solid #d7ccc8; border-radius: 14px; background: #fff; font-size: 16px; white-space: nowrap; }
+.bk-chip i { color: #f9a825; font-style: normal; font-size: 13px; letter-spacing: -1px; } .bk-chip.all { border-color: #f9a825; background: #fff8e1; }
+.bk-btns { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
+.bk-btns button { padding: 8px 16px; border: 3px solid #5d4037; border-radius: 14px; background: #ffe0b2; font: 900 16px/1 var(--font-ui); color: #3e2723; cursor: pointer; }
