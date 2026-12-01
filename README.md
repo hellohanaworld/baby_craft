@@ -833,3 +833,9 @@ words.csv    단어 카드 데이터
 - Firebase 연결 끊김(`.info/connected`)이면 배지 빨간 "📴". 다시 붙으면 `p/{sid}` 의 onDisconnect 를 다시 건다. `NET_URL ?v=33`.
 - 서버 기록: `기기 오류 이름 (reconnect / stall / removed)`, `소식 끊김 이름`.
 - 되돌리기: 태그 `before-self-heal` (v158).
+
+## 📖 카드는 몬스터 잡을 때만 (v160)
+
+- 1분마다 나오던 📝 문장 · 수학 · 알파벳 카드 끔 (`SENTENCE_EVERY_SEC: 0`, 다시 켜려면 초 단위 값).
+- 쓰러졌을 때, 🍀 네잎클로버 찾았을 때 단어 카드도 없앰. 몬스터를 잡으면 단어 카드 1장은 그대로.
+- 되돌리기: 태그 `before-kill-cards-only` (v159).

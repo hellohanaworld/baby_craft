@@ -78,7 +78,7 @@ const CONFIG = {
   MAX_ALTERNATIVES: 5,
   HINT_DELAY_MS: 5000,    // 이 시간 동안 시도가 없으면 🔊 반짝임
   MAX_TRIES: 3,           // 이만큼 틀리면 "따라 읽어봐!" 모드
-  SENTENCE_EVERY_SEC: 60, // 놀고 있는 시간이 이만큼 지나면 📝 문장 읽기 ("계속하려면 읽어요!")
+  SENTENCE_EVERY_SEC: 0, // 📝 시간마다 문장 읽기: 0 = 끔 (📖 카드는 몬스터를 잡을 때만)
   LISTEN_START_DELAY_MS: 100,  // 카드가 뜨자마자 바로 듣기
   TTS_TAIL_MS: 300,       // TTS 가 끝난 뒤 마이크를 다시 켜기까지 여유
   QUICK_END_MS: 400,      // 인식이 이보다 빨리 끝나면 "고장" 의심
@@ -498,7 +498,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=33';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 159;
+const GAME_V = 160;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -11524,7 +11524,6 @@ const Game = {
     if (Buddy.on) return;
     if (Store.settings.lang === 'en') Speech.speak('A four-leaf clover!', 'en');
     else Speech.speak('네잎클로버를 찾았어요!', 'ko');
-    if (Words.all.some(w => w.emoji === '🍀')) this.showCards(1, '🍀').then(() => { this.state = 'play'; });
   },
 
   // 1탄 용을 잡아서 테두리 나무 하나가 ✨ 황금 나무가 됐다 (모든 기기)
@@ -11759,7 +11758,7 @@ const Game = {
   tickQuiz(dt) {
     if (!Social.wordsOn || Buddy.on || SERVER_CH || Card.active) { this.quizT = 0; return; }
     this.quizT += dt;
-    if (this.quizT >= CONFIG.SENTENCE_EVERY_SEC) this.sentenceQuiz();
+    if (CONFIG.SENTENCE_EVERY_SEC > 0 && this.quizT >= CONFIG.SENTENCE_EVERY_SEC) this.sentenceQuiz();
   },
 
   async sentenceQuiz() {
@@ -12074,8 +12073,7 @@ const Game = {
     this.wasOnDoor = false;
     this.hearts = Game.maxHearts;
     this.renderHearts();
-    if (!Buddy.on) await this.showCards(1);
-    Player.invulnT = CONFIG.SPAWN_INVULN_SEC;
+    Player.invulnT = CONFIG.SPAWN_INVULN_SEC; // 📖 카드는 몬스터를 잡을 때만 (쓰러졌을 때는 없음)
     this.state = 'play';
   },
 
