@@ -498,7 +498,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=34';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 161;
+const GAME_V = 162;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -2152,7 +2152,7 @@ const TOWN = [
     roof: '#616161', wall: '#bcaaa4', desc: ['집 앞에서 무기 · 옷 만들기', 'Craft gear right by home'] },
   { id: 'kitchen', open: true, emoji: '🍲', ko: '화덕',      en: 'Kitchen',    at: [-9, -3], needs: { stone: 15, wood: 10, meat: 5, honey: 3 },
     roof: '#e53935', wall: '#fff3e0', desc: ['음식 · 물약 만들기', 'Cook food and potions'] },
-  { id: 'farm',    open: true, emoji: '🥕', ko: '밭',        en: 'Farm',       at: [-14, 8], needs: { wood: 10, sapling: 6, carrot: 8, apple: 5 },
+  { id: 'farm',    open: true, emoji: '🥕', ko: '밭',        en: 'Farm',       at: [-21, 9], // 마을 왼쪽 끝 (변두리) needs: { wood: 10, sapling: 6, carrot: 8, apple: 5 },
     desc: ['당근 · 사과를 길러요', 'Grow carrots and apples'] },
   { id: 'pen',     open: true, emoji: '🐾', ko: '동물 우리', en: 'Animal pen', at: [-7, 10], size: 3, needs: { wood: 20, leather: 6, thorn: 6 },
     desc: ['동물을 맡기면 재료를 모아 줘요', 'Animals here make materials for you'] },
@@ -2203,7 +2203,58 @@ const CROPS = {
   apple:  { seed: 'sapling', give: 'apple',  n: 3, min: 10 },
 };
 // 🐾 우리: 4마리까지. 10분마다 그 동물 재료 하나 (5개까지 모아 둔다)
-const PEN_MAX = 4, PEN_MS = 10 * 60 * 1000, PEN_CAP = 5;
+const PEN_MAX = 12, PEN_MS = 10 * 60 * 1000, PEN_CAP = 5;
+// 🍼 우리 번식: 같은 동물 다 큰 두 마리 (엄마·아빠와 자식 사이는 빼고) → 30분마다 아기.
+// 아기는 20% 크기로 태어나 게임 하루(밤낮 한 바퀴, 20분)마다 5%씩 자란다 → 100% 까지 게임 16일 (게임을 꺼도 시계로 자란다)
+const BREED_MS = 30 * 60 * 1000, BABY_SIZE = 0.2, GROW_PER_DAY = 0.05, GAME_DAY_MS = 20 * 60 * 1000;
+const GROW_MS = (1 - BABY_SIZE) / GROW_PER_DAY * GAME_DAY_MS;
+const penSize = p => BABY_SIZE + (1 - BABY_SIZE) * penGrow(p); // 지금 크기 (0.2 ~ 1)
+// 🐾 우리 크기 (칸): 동물이 늘면 넓어진다. 4마리부터는 동물마다 칸을 나눈다
+const PEN_DIMS = [[3, 3], [5, 3], [7, 3], [7, 5], [7, 7]];
+const penId = () => Math.random().toString(36).slice(2, 8);
+const penGrow = p => (p.b ? clamp((Date.now() - p.b) / GROW_MS, 0, 1) : 1);
+// 지금 우리 자리 { x, y, w, h } (칸): 처음 우리 칸에서 이어진 우리 칸(STATION) 전체를 감싸는 네모.
+// 넓힌 칸은 방에 남아서 모든 기기가 같다. 아이가 둘레에 친 울타리 안쪽으로 (어느 쪽으로든) 넓어진다
+let penRectCache = null;
+function penRect(b) {
+  const now = performance.now();
+  if (penRectCache && penRectCache.b === b && now - penRectCache.t < 400) return penRectCache.r;
+  let x0 = b.x, y0 = b.y, x1 = b.x, y1 = b.y;
+  const seen = new Set(), todo = [[b.x, b.y]];
+  while (todo.length) {
+    const [x, y] = todo.pop(), k = y * World.w + x;
+    if (seen.has(k) || World.tile(x, y) !== TILE.STATION || Math.abs(x - b.x) > 8 || Math.abs(y - b.y) > 8) continue;
+    seen.add(k);
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+  const r = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  penRectCache = { b, t: now, r };
+  return r;
+}
+const penDims = b => { const r = penRect(b); return [r.w, r.h]; };
+// 🎨 초식동물 색깔: 0 = 원래 색, 아니면 색(0~359) * 10 + 진하기(1~9)
+const randomAnimalCol = () => (Math.random() < 0.3 ? 0 : Math.floor(Math.random() * 36) * 100 + 4 + Math.floor(Math.random() * 6));
+const colParts = c => (c ? { h: Math.floor(c / 10), s: (c % 10) / 9 } : { h: 0, s: 0 });
+// 아기 색: 엄마 · 아빠 색을 섞고 조금 다르게
+function mixAnimalCol(a, b) {
+  const A = colParts(a), B = colParts(b), ws = A.s + B.s;
+  let s = (A.s + B.s) / 2 + (Math.random() - 0.5) * 0.2;
+  if (ws < 0.05) return Math.random() < 0.15 ? randomAnimalCol() : 0; // 둘 다 원래 색: 가끔 새 색
+  const x = Math.cos(A.h * Math.PI / 180) * A.s + Math.cos(B.h * Math.PI / 180) * B.s;
+  const y = Math.sin(A.h * Math.PI / 180) * A.s + Math.sin(B.h * Math.PI / 180) * B.s;
+  let h = Math.round(Math.atan2(y, x) * 180 / Math.PI + (Math.random() - 0.5) * 24);
+  h = ((h % 360) + 360) % 360;
+  if (!(A.s && B.s)) s = Math.max(0.2, s); // 원래 색 + 색 → 옅은 그 색
+  const si = clamp(Math.round(s * 9), 0, 9);
+  return si ? h * 10 + si : 0;
+}
+const animalFilter = c => {
+  if (!c) return 'none';
+  const { h, s } = colParts(c);
+  return `sepia(${(0.35 + 0.55 * s).toFixed(2)}) saturate(${(1 + 2.4 * s).toFixed(2)}) hue-rotate(${h - 35}deg)`;
+};
+const animalCss = c => (c ? `display:inline-block;filter:${animalFilter(c)}` : 'display:inline-block');
 // ⚒️ 강화 (+1 ~ +5): 한 단계마다 능력치 +15%, 무기는 공격 +6%. 실패해도 장비는 그대로 (재료만)
 const ENH_MAX = 5, ENH_CHANCE = [1, 1, 0.8, 0.6, 0.4];
 const enhCost = e => ({ stone: 3 * (e + 1), wood: 2 * (e + 1), ...(e >= 2 ? { gem: e - 1 } : {}) });
@@ -6090,7 +6141,7 @@ const Monsters = {
       maxHp: mobMaxHp(def, spot.x * T + T / 2, spot.y * T + T / 2),
       dirX: 0, dirY: 0, wanderT: 0, hitT: 0, biteT: 0, knock: { x: 0, y: 0, t: 0 },
       phase: Math.random() * Math.PI * 2, faceRight: false,
-      home: def.boss ? -1 : def.region, owner: null,
+      home: def.boss ? -1 : def.region, owner: null, col: def.calm && !def.swim && !def.boss ? randomAnimalCol() : 0,
       hopT: 0, emote: '', emoteT: 0, happyT: 0, playT: 0, spot: null, ...extra,
     };
     this.list.push(m);
@@ -6116,12 +6167,12 @@ const Monsters = {
   },
 
   // 저장해 둔 내 동물: 집 앞에서 나를 따라온다
-  spawnPet(type) {
-    if (MONSTERS[type] && this.tameable({ def: MONSTERS[type] })) this.spawn(type, { x: World.door.x, y: World.door.y + 2 }, { owner: Multi.sid });
+  spawnPet(type, col = 0) {
+    if (MONSTERS[type] && this.tameable({ def: MONSTERS[type] })) this.spawn(type, { x: World.door.x, y: World.door.y + 2 }, { owner: Multi.sid, col: col | 0 });
   },
 
   // 내가 데리고 있는 동물 (저장용)
-  myPets() { return this.list.filter(m => m.owner === Multi.sid).map(m => m.type); },
+  myPets() { return this.list.filter(m => m.owner === Multi.sid).map(m => [m.type, m.col | 0]); },
 
   spawnBoss() {
     this.bossSpawned = true;
@@ -6309,6 +6360,7 @@ const Monsters = {
       if (this.canStand(m, m.x, ny)) m.y = ny; else m.wanderT = 0;
       // 🌙 습격 몹: 막혔으면 벽 · 문 · 울타리 · 망루를 부순다 (아니면 옆으로 돌아간다)
       if (m.raid && m.knock.t <= 0) Raid.blocked(m, v, Math.hypot(m.x - ox, m.y - oy) < Math.hypot(v.x, v.y) * dt * 0.25, dt);
+      if (!this.list.includes(m)) continue; // 🌵 가시 울타리를 치다가 쓰러졌다
       // 🪤 덫을 밟은 사나운 동물: 다치고 3초 느려진다 (덫은 없어진다)
       if (!m.def.calm && !m.owner && World.tileAtPx(m.x, m.y) === TILE.SNARE) {
         const i = Math.floor(m.y / T) * World.w + Math.floor(m.x / T);
@@ -6333,6 +6385,21 @@ const Monsters = {
     }
   },
 
+  // 체력 (가장 약한 것 고르기): 사람은 HP, 동물 · 몬스터는 hp
+  hpOf(t) { return t === Player ? Game.hearts : t.isPlayer ? (t.hearts ?? 100) : (t.hp ?? 1); },
+  // ⚔️ 모든 적 공통: 닿는 거리(range) 안에서 가장 약한 것 먼저 (같으면 가까운 것) { t, dx, dy, d }
+  weakest(m, list, range) {
+    let best = null;
+    for (const t of list) {
+      if (t === m || t.faint) continue;
+      const dx = t.x - m.x, dy = t.y - m.y, d = Math.hypot(dx, dy);
+      if (d >= range || d <= 1) continue;
+      const hp = this.hpOf(t);
+      if (!best || hp < best.hp - 0.01 || (Math.abs(hp - best.hp) <= 0.01 && d < best.d)) best = { t, dx, dy, d, hp };
+    }
+    return best;
+  },
+
   // 가장 가까운 것 { t, dx, dy, d }
   nearest(m, list) {
     let best = null;
@@ -6346,8 +6413,8 @@ const Monsters = {
 
   // 몬스터/육식동물: 가까이 오면 쫓아가고, 아니면 돌아다닌다
   chase(m, dt, targets) {
-    const n = this.nearest(m, targets), speed = m.def.speed * T;
-    if (n && n.d < (m.def.boss ? CONFIG.BOSS_AGGRO_RANGE : CONFIG.AGGRO_RANGE) * T && n.d > 1) {
+    const n = this.weakest(m, targets, (m.def.boss ? CONFIG.BOSS_AGGRO_RANGE : CONFIG.AGGRO_RANGE) * T), speed = m.def.speed * T;
+    if (n) {
       return { x: n.dx / n.d * speed, y: n.dy / n.d * speed };
     }
     return this.wander(m, dt, m.def.boss ? 0.8 : 0.5);
@@ -7146,12 +7213,16 @@ const Village = {
       const mine = Monsters.list.filter(m => m.owner === Multi.sid && m.def);
       const ready = Game.pen.reduce((a, p) => a + this.penReady(p), 0);
       return `<div class="vg-sec"><b>🐾 ${tr('우리', 'Pen')} ${Game.pen.length}/${PEN_MAX}</b><div class="vg-plots">${Game.pen.map((p, i) => {
-        const def = MONSTERS[p.t], drop = Object.keys(def.drops)[0];
-        return `<div class="vg-plot"><span>${def.emoji}</span><small>${ITEMS[drop].emoji} ${this.penReady(p)}/${PEN_CAP}</small><button data-act="penout:${i}">${tr('데려가기', 'Take')}</button></div>`;
-      }).join('') || `<small>${tr('비어 있어요', 'Empty')}</small>`}</div>` +
+        const def = MONSTERS[p.t], drop = Object.keys(def.drops)[0], g = penGrow(p);
+        if (g < 1) {
+          const size = Math.floor(penSize(p) * 100), days = Math.ceil((1 - g) * GROW_MS / GAME_DAY_MS);
+          return `<div class="vg-plot"><span style="${animalCss(p.c)};font-size:${Math.round(28 * penSize(p))}px">${def.emoji}</span><small>🍼 ${size}% · ${tr(`${days}일 남음`, `${days} days`)}</small><div class="vg-grow"><b style="width:${size}%"></b></div></div>`;
+        }
+        return `<div class="vg-plot"><span style="${animalCss(p.c)}">${def.emoji}</span><small>${ITEMS[drop].emoji} ${this.penReady(p)}/${PEN_CAP}</small><button data-act="penout:${i}">${tr('데려가기', 'Take')}</button></div>`;
+      }).join('') || `<small>${tr('비어 있어요', 'Empty')}</small>`}</div><small>${tr('💞 같은 동물 두 마리가 있으면 30분마다 아기가 태어나요 (엄마·아빠 색을 섞은 아기, 20% 크기로 태어나 게임 하루에 5%씩 자라요)', '💞 Two of the same animal make a baby every 30 min (mixed colors, born at 20% size, +5% per game day)')}</small>` +
         `<button class="tw-all" data-act="collect"${ready ? '' : ' disabled'}>🧺 ${tr('모아 둔 것 받기', 'Collect')} (${ready})</button></div>` +
         `<div class="vg-sec"><b>💕 ${tr('따라오는 동물 맡기기', 'Leave a following animal')}</b><div class="vg-plots">${mine.map(m =>
-          `<div class="vg-plot"><span>${m.def.emoji}</span><button data-act="penin:${m.id}"${Game.pen.length < PEN_MAX ? '' : ' disabled'}>${tr('맡기기', 'Leave')}</button></div>`).join('') ||
+          `<div class="vg-plot"><span style="${animalCss(m.col)}">${m.def.emoji}</span><button data-act="penin:${m.id}"${Game.pen.length < PEN_MAX ? '' : ' disabled'}>${tr('맡기기', 'Leave')}</button></div>`).join('') ||
           `<small>${tr('먹이를 던져서 동물을 길들여 와요', 'Throw food to tame an animal first')}</small>`}</div><small>${tr('10분마다 그 동물 재료 하나 (5개까지)', 'Each makes 1 material per 10 min (up to 5)')}</small></div>`;
     }
     return '';
@@ -7220,11 +7291,82 @@ const Village = {
   },
   ripe() { return Game.farm.filter(p => p && Date.now() >= p.at + CROPS[p.c].min * 60000).length; },
   // 🐾 우리
-  penReady(p) { return Math.min(PEN_CAP, Math.floor((Date.now() - p.at) / PEN_MS)); },
+  penReady(p) { return penGrow(p) < 1 ? 0 : Math.min(PEN_CAP, Math.floor((Date.now() - p.at) / PEN_MS)); },
+  // 🍼 아기 낳기 + 다 자람 (5초마다, 내 우리만). 게임을 꺼 둔 동안의 시간도 친다 (한 번에 아기 하나씩)
+  breedTick() {
+    if (SERVER_CH || !Town.built('pen') || !Game.pen.length) return;
+    const now = Date.now();
+    let changed = false;
+    for (const p of Game.pen) {
+      if (p.b && !p.grown && penGrow(p) >= 1) {
+        p.grown = 1; p.at = now; changed = true;
+        toast(`🎉 ${MONSTERS[p.t].emoji} ${tr('아기가 다 컸어요!', 'The baby grew up!')}`);
+      }
+    }
+    if (Game.pen.length < PEN_MAX) {
+      const ready = Game.pen.filter(p => penGrow(p) >= 1 && now - (p.bt || p.in || p.at || 0) >= BREED_MS);
+      outer: for (const a of ready) for (const b of ready) {
+        if (a === b || a.t !== b.t) continue;
+        if ((a.p || []).includes(b.id) || (b.p || []).includes(a.id)) continue; // 엄마·아빠와 자식은 아기를 낳지 않는다
+        const baby = { id: penId(), t: a.t, at: now, in: now, c: mixAnimalCol(a.c | 0, b.c | 0), b: now, p: [a.id, b.id] };
+        a.bt = b.bt = now;
+        Game.pen.push(baby);
+        changed = true;
+        Sfx.success();
+        toast(`🍼 ${MONSTERS[a.t].emoji} ${tr('아기가 태어났어요!', 'A baby was born!')}`);
+        for (const x of Pen.animals) if (x.k === `${Multi.sid}:${a.id}` || x.k === `${Multi.sid}:${b.id}`) Pen.emote(x, '💕', 2);
+        break outer;
+      }
+    }
+    if (changed) { Game.writeSave(); if (Town.panel) Town.renderPanel(); }
+  },
+  // 🐾 우리 넓히기: 동물이 많으면 (또는 종류가 많으면) 다음 크기로. 칸 바꾸기로 해서 방의 모든 기기가 같다. 막힌 칸이나 사람이 서 있으면 다음에
+  growPen() {
+    if (SERVER_CH || !Town.built('pen')) return;
+    const b = (World.town || []).find(t => t.id === 'pen');
+    if (!b) return;
+    const n = Pen.animals.length, G = new Set(Pen.animals.map(a => a.type)).size;
+    let need = n <= 3 ? 0 : n <= 6 ? 1 : n <= 9 ? 2 : n <= 14 ? 3 : 4;
+    if (n >= 4) need = Math.max(need, G >= 6 ? 3 : G >= 4 ? 2 : 1);
+    const cur = penRect(b);
+    const people = [Player, ...Multi.activePeers()];
+    const free = t => t === TILE.GRASS || t === TILE.FLOWER;
+    // 큰 것부터 안 되면 한 단계씩 작게 (지금보다 커질 때만)
+    for (let lv = need; lv >= 0; lv--) {
+      const [tw, th] = PEN_DIMS[lv], W = Math.max(tw, cur.w), H = Math.max(th, cur.h);
+      if (W <= cur.w && H <= cur.h) return;
+      let best = null;
+      for (let x = cur.x + cur.w - W; x <= cur.x; x++) for (let y = cur.y + cur.h - H; y <= cur.y; y++) {
+        let ok = true, shut = 0;
+        for (let yy = y - 1; yy <= y + H && ok; yy++) for (let xx = x - 1; xx <= x + W && ok; xx++) {
+          const t = World.tile(xx, yy), inside = xx >= x && xx < x + W && yy >= y && yy < y + H;
+          if (t === TILE.STATION) { if (!inside && !(xx >= cur.x && xx < cur.x + cur.w && yy >= cur.y && yy < cur.y + cur.h)) ok = false; continue; }
+          if (inside) { if (!free(t)) ok = false; } // 우리가 될 칸: 풀밭 · 꽃만 (아이가 놓은 울타리 · 횃불 · 블록은 그대로 둔다)
+          else if (!(free(t) || t === TILE.PATH || t === TILE.CLOVER)) shut++; // 둘레: 막힌 칸이 적은 자리일수록 (지나다닐 길이 남게)
+        }
+        if (!ok) continue;
+        const d = Math.abs(x + W / 2 - (cur.x + cur.w / 2)) + Math.abs(y + H / 2 - (cur.y + cur.h / 2)) + shut * 0.5;
+        if (!best || d < best.d) best = { x, y, d };
+      }
+      if (!best) continue;
+      const cells = [];
+      for (let y = best.y; y < best.y + H; y++) for (let x = best.x; x < best.x + W; x++) {
+        const t = World.tile(x, y);
+        if (t === TILE.STATION) continue;
+        const busy = q => Math.abs(q.x - (x + 0.5) * T) < T * 0.9 && Math.abs(q.y - (y + 0.5) * T) < T * 0.9;
+        if (people.some(busy) || Monsters.list.some(busy)) return; // 누가 서 있으면 다음에
+        cells.push([x, y, t]);
+      }
+      for (const [x, y, t] of cells) Multi.editTile(y * World.w + x, t, TILE.STATION);
+      penRectCache = null;
+      toast(tr('🐾 동물 우리가 넓어졌어요!', '🐾 The pen got bigger!'));
+      return;
+    }
+  },
   penIn(id) {
     const m = Monsters.list.find(x => x.id === id && x.owner === Multi.sid);
     if (!m || Game.pen.length >= PEN_MAX) return;
-    Game.pen.push({ t: m.type, at: Date.now() });
+    Game.pen.push({ id: penId(), t: m.type, at: Date.now(), in: Date.now(), c: m.col | 0 });
     if (Multi.isGuest) { Multi.send('penIn', 'H', m.id); Monsters.list.splice(Monsters.list.indexOf(m), 1); }
     else Monsters.list.splice(Monsters.list.indexOf(m), 1);
     Quests.onAct('pen');
@@ -7234,10 +7376,10 @@ const Village = {
   },
   penOut(i) {
     const p = Game.pen[i];
-    if (!p) return;
+    if (!p || penGrow(p) < 1) return; // 🍼 아기는 우리에서 자란다
     this.collect(true);
     Game.pen.splice(i, 1);
-    if (Multi.isGuest) Multi.send('penOut', 'H', p.t); else Monsters.spawnPet(p.t);
+    if (Multi.isGuest) Multi.send('penOut', 'H', p.t, p.c | 0); else Monsters.spawnPet(p.t, p.c);
     Sfx.pickup();
     Game.writeSave();
   },
@@ -7273,6 +7415,7 @@ const Village = {
 const RAID_WAVES = 3;
 const RAID_POOL = [['wolf', 'fox', 'spider', 'bat', 'ant'], ['wolf', 'fox', 'scorpion', 'spider', 'bear'], ['bear', 'tiger', 'wolf', 'scorpion']];
 const WALL_HP = { [TILE.BRICK]: 6, [TILE.GATE]: 4, [TILE.THORN]: 3, [TILE.TOWER]: 8, [TILE.TORCH]: 2 };
+const THORN_BACK = 1; // 🌵 가시 울타리를 한 대 칠 때마다 몹이 받는 피해 (레벨 1 기준. 울타리 하나 = 3대 + 닿아서 따끔)
 const RAID_ST = ['none', 'warn', 'wave', 'break', 'win', 'lose', 'dawn'];
 const Raid = {
   st: 'none', wave: 0, hp: 0, maxHp: 0, t: 0, alive: 0, killed: 0, lastNight: -1, wall: {},
@@ -7352,8 +7495,13 @@ const Raid = {
   // 습격 몹 움직임: 가까운 사람은 쫓고, 아니면 마을 (가장 가까운 건물 / 집 문) 로. 닿으면 🏠 마을 체력을 깎는다
   move(m, dt) {
     const speed = m.def.speed * T * (m.raid === 2 ? 0.75 : 0.9);
-    const n = Monsters.nearest(m, this.people());
-    if (n && n.d < 4.5 * T && n.d > 1) return { x: n.dx / n.d * speed, y: n.dy / n.d * speed };
+    // 가까운 사람 · 초식동물 중 가장 약한 것 먼저
+    const prey = Monsters.list.filter(o => Monsters.tameable(o) && World.stageAtPx(o.x, o.y) === World.stageAtPx(m.x, m.y));
+    const n = Monsters.weakest(m, [...this.people(), ...prey], 4.5 * T);
+    // 🐾 우리 동물도 같이 견준다: 더 약하면 (보통 그렇다) 우리 동물 먼저
+    const pv = !n || this.penMinHp(m) < n.hp ? this.penMove(m, dt, speed) : null;
+    if (pv) return pv;
+    if (n) return { x: n.dx / n.d * speed, y: n.dy / n.d * speed };
     if (m.sideT > 0) { m.sideT -= dt; return { x: m.side.x * speed, y: m.side.y * speed }; }
     let g = null, gd = Infinity;
     for (const o of this.goals()) { const d = Math.hypot(o.x - m.x, o.y - m.y) - o.r; if (d < gd) { gd = d; g = o; } }
@@ -7371,6 +7519,38 @@ const Raid = {
       }
       return { x: 0, y: 0 };
     }
+    return { x: dx / d * speed, y: dy / d * speed };
+  },
+  // 🐾 동물 우리 5칸 안: 우리 안 가장 약한 동물을 노린다. 울타리 밖에서 그 동물 가까운 곳으로 가서 울타리 너머로 문다
+  penMinHp(m) {
+    const pb = Pen.building();
+    if (!pb || !Town.built('pen')) return Infinity;
+    const R = penRect(pb), d = Math.hypot(m.x - clamp(m.x, R.x * T, (R.x + R.w) * T), m.y - clamp(m.y, R.y * T, (R.y + R.h) * T));
+    if (d > 5 * T) return Infinity;
+    return Pen.animals.reduce((a, o) => (o.faint ? a : Math.min(a, o.hp)), Infinity);
+  },
+  penMove(m, dt, speed) {
+    const pb = Pen.building();
+    if (!pb || !Town.built('pen')) return null;
+    const awake = Pen.animals.filter(a => !a.faint);
+    if (!awake.length) return null;
+    const R = penRect(pb), L = R.x * T, Rr = (R.x + R.w) * T, Tp = R.y * T, B = (R.y + R.h) * T;
+    if (Math.hypot(m.x - clamp(m.x, L, Rr), m.y - clamp(m.y, Tp, B)) > 5 * T) return null;
+    // 닿는 동물이 있으면 그중 가장 약한 것을 문다
+    const reach = Monsters.weakest(m, awake, 1.5 * T + m.def.size * 0.3);
+    if (reach) {
+      m.faceRight = reach.dx > 0;
+      m.atkT = (m.atkT || 0) - dt;
+      if (m.atkT <= 0) { m.atkT = 1.2; m.hopT = 0.3; Monsters.emote(m, '💢', 0.6); Pen.hurt(reach.t, m.raid === 2 ? 2 : 1, m); }
+      return { x: 0, y: 0 };
+    }
+    // 가장 약한 동물 쪽 울타리 바깥 (우리 칸 밖 반 칸)
+    const w = awake.reduce((b, a) => (a.hp < b.hp || (a.hp === b.hp && Math.hypot(a.x - m.x, a.y - m.y) < Math.hypot(b.x - m.x, b.y - m.y)) ? a : b));
+    const side = [[w.x - L, L - T * 0.55, w.y], [Rr - w.x, Rr + T * 0.55, w.y], [w.y - Tp, w.x, Tp - T * 0.55], [B - w.y, w.x, B + T * 0.55]];
+    const s = side.reduce((a, b) => (b[0] < a[0] ? b : a));
+    const [, gx, gy] = s;
+    const dx = gx - m.x, dy = gy - m.y, d = Math.hypot(dx, dy) || 1;
+    if (d < 4) return { x: 0, y: 0 };
     return { x: dx / d * speed, y: dy / d * speed };
   },
   // 막혔다: 앞 칸이 벽/문/울타리/망루/횃불이면 1초마다 한 대 (다 깎이면 부서진다), 나무·바위면 옆으로 돌아간다
@@ -7399,6 +7579,11 @@ const Raid = {
     m.hopT = 0.3;
     Particles.hit(x, y - 6, false);
     Floaters.add(x + randFloat(-6, 6), y - 18, '💥', 13);
+    // 🌵 가시 울타리: 친 만큼 찔린다 (몹 체력처럼 레벨에 맞춰서)
+    if (tt === TILE.THORN && Monsters.hit(m, THORN_BACK * (1 + 0.1 * this.avgLv()), x, y, { name: '🌵' })) {
+      if (left > 0) this.wall[i] = left; else { delete this.wall[i]; Particles.poof(x, y - 6, 26); Multi.editTile(i, tt, TILE.GRASS); }
+      return;
+    }
     if (left > 0) { this.wall[i] = left; return; }
     delete this.wall[i];
     Particles.poof(x, y - 6, 26);
@@ -7516,38 +7701,92 @@ const Towers = {
 const Pen = {
   animals: [],
   key: '',
+  cells: null, // 4마리부터: 동물 종류마다 칸 [{ x0, x1, y0, y1, hay, water, bowl, g: [왼, 오, 위, 아래] }]
+  building() { return (World.town || []).find(t => t.id === 'pen') || null; },
   box() {
-    const b = (World.town || []).find(t => t.id === 'pen');
+    const b = this.building();
     if (!b) return null;
-    const n = townSize(b), x0 = b.x * T, w = n * T, top = b.y * T + T * 0.45 + 14, by = (b.y + n) * T - 10;
+    const r = penRect(b), x0 = r.x * T, w = r.w * T, top = r.y * T + T * 0.45 + 14, by = (r.y + r.h) * T - 10;
     return { x0: x0 + 14, x1: x0 + w - 14, y0: top, y1: by, hay: { x: x0 + 22, y: top - 6 }, water: { x: x0 + w - 23, y: top - 4 }, bowl: { x: x0 + w * 0.5, y: top - 6 } };
+  },
+  cellBox(a) { return (this.cells && this.cells[a.cell]) || this.box(); },
+  // 칸 나누기: 4마리부터 종류마다 한 칸 (우리가 넓으면 여러 줄)
+  layout() {
+    const b = this.building();
+    this.dimKey = b ? penDims(b).join('x') : '';
+    if (!b || this.animals.length < 4) { this.cells = null; for (const a of this.animals) a.cell = 0; return; }
+    const types = [...new Set(this.animals.map(a => a.type))], G = types.length, R = penRect(b), pw = R.w, ph = R.h;
+    const rows = Math.min(G, ph >= 7 ? 3 : ph >= 5 ? 2 : 1), cols = Math.ceil(G / rows);
+    const X0 = R.x * T + 4, X1 = (R.x + pw) * T - 4, Y0 = R.y * T + T * 0.45, Y1 = (R.y + ph) * T - 6;
+    this.cells = types.map((type, i) => {
+      const r = Math.floor(i / cols), c = i % cols, rowCols = r === rows - 1 ? G - cols * (rows - 1) : cols; // 마지막 줄은 남은 만큼 넓게
+      const cx0 = X0 + (X1 - X0) * c / rowCols, cx1 = X0 + (X1 - X0) * (c + 1) / rowCols, cy0 = Y0 + (Y1 - Y0) * r / rows, cy1 = Y0 + (Y1 - Y0) * (r + 1) / rows;
+      const mid = (p, q) => (p + q) / 2, x0 = Math.min(cx0 + 12, mid(cx0, cx1)), x1 = Math.max(cx1 - 12, mid(cx0, cx1)), y0 = Math.min(cy0 + 16, mid(cy0, cy1)), y1 = Math.max(cy1 - 10, mid(cy0, cy1));
+      return { type, x0, x1, y0, y1, hay: { x: cx0 + 14, y: cy0 + 6 }, water: { x: cx1 - 14, y: cy0 + 6 }, bowl: { x: mid(cx0, cx1), y: cy0 + 6 }, g: [cx0, cx1, cy0, cy1] };
+    });
+    for (const a of this.animals) a.cell = types.indexOf(a.type);
   },
   // 우리에 있어야 할 동물 (나 + 다른 사람). 바뀌었을 때만 다시 만든다 (있던 동물은 그 자리 그대로)
   sync() {
     const want = [];
     if (Town.built('pen')) {
-      Game.pen.forEach((p, i) => want.push({ k: `me${i}:${p.t}`, t: p.t }));
-      for (const p of Multi.visiblePeers()) (p.pen || []).forEach((t, i) => want.push({ k: `${p.sid || p.name}${i}:${t}`, t }));
+      Game.pen.forEach(p => want.push({ k: `${Multi.sid}:${p.id}`, o: Multi.sid, id: p.id, par: p.p || [], t: p.t, c: p.c | 0, g: penGrow(p) }));
+      for (const p of Multi.visiblePeers()) (p.pen || []).forEach((x, i) => want.push({ k: `${p.sid}:${x.id || i}`, o: p.sid, id: x.id || String(i), par: x.par || [], t: x.t, c: x.c, g: x.g }));
     }
-    const key = want.map(w => w.k).join(',');
+    const b = this.building(), dims = b ? Object.values(penRect(b)).join(',') : '';
+    const key = want.map(w => `${w.k}/${w.c}/${Math.round(w.g * 40)}`).join(',') + '|' + dims;
     if (key === this.key) return;
     this.key = key;
     const bx = this.box(), old = new Map(this.animals.map(a => [a.k, a]));
-    this.animals = want.slice(0, 12).map(w => old.get(w.k) || this.make(w, bx));
+    this.animals = want.slice(0, 24).map(w => {
+      const a = old.get(w.k) || this.make(w, bx);
+      a.col = w.c; a.g = w.g; a.o = w.o; a.pid = w.id; a.par = w.par;
+      const mh = Math.max(0.5, Math.round(MONSTERS[w.t].hp * (BABY_SIZE + (1 - BABY_SIZE) * w.g) * 10) / 10);
+      a.hp = a.maxHp ? a.hp / a.maxHp * mh : mh; a.maxHp = mh;
+      a.def.size = Math.max(4, Math.round(MONSTERS[w.t].size * 0.82 * (BABY_SIZE + (1 - BABY_SIZE) * w.g))); // 🍼 아기는 아주 작게 → 자라면서 커진다
+      return a;
+    });
+    this.layout();
   },
   make(w, bx) {
     const def = MONSTERS[w.t];
     return {
-      k: w.k, type: w.t, def: { ...def, size: Math.round(def.size * 0.82) }, pen: true,
+      k: w.k, type: w.t, def: { ...def, size: Math.round(def.size * 0.82) }, pen: true, col: w.c | 0, hp: 0, maxHp: 0,
       x: randFloat(bx.x0, bx.x1), y: randFloat(bx.y0, bx.y1), tx: null, ty: null,
       state: 'idle', t: randFloat(0.5, 2), mate: null, faceRight: Math.random() < 0.5, phase: Math.random() * 6,
       hopT: 0, hitT: 0, emote: '', emoteT: 0, happyT: 0,
     };
   },
   emote(a, e, t = 1.2) { a.emote = e; a.emoteT = t; },
+  // 🐾 습격 몹에게 물렸다 (서버/혼자 기기). 0 이 되면 기절 (45초 뒤 깨어난다. 우리 동물은 없어지지 않는다)
+  hurt(a, dmg, foe) {
+    if (a.faint) return;
+    a.hp = Math.max(0, a.hp - dmg);
+    a.hitT = 0.25; a.hopT = 0.3;
+    Floaters.add(a.x, a.y - a.def.size * 0.6, '💥', 14);
+    Particles.hit(a.x, a.y - 8, false);
+    if (a.hp <= 0) { a.faint = 45; a.state = 'faint'; a.mate = null; this.emote(a, '😵', 3); }
+    else this.emote(a, '😣', 0.8);
+    // 🍼 아기를 물었다: 엄마 · 아빠가 달려와 싸운다 (초식동물이라 거의 안 아프다)
+    if (a.g < 1) for (const o of this.animals) {
+      if (o === a || o.o !== a.o || !(a.par || []).includes(o.pid) || o.faint) continue;
+      o.state = 'defend'; o.foe = foe; o.t = 10; o.mate = null;
+      this.emote(o, '😠', 1.5);
+    }
+  },
+  // 🖥️ 서버 → 손님: 우리 동물 자리 · 체력 · 기절 (모든 기기에서 같게)
+  packet() {
+    const r = Math.round;
+    return this.animals.map(a => [a.k, r(a.x), r(a.y), r(a.hp * 10), r(a.maxHp * 10), a.faceRight ? 1 : 0, a.faint ? 1 : a.state === 'defend' ? 2 : 0, a.emoteT > 0 ? a.emote : 0, a.hopT > 0 ? 1 : 0]);
+  },
+  onRemote(list) {
+    if (!Array.isArray(list)) return;
+    this.remote = new Map(list.filter(Array.isArray).map(x => [x[0], x]));
+    this.remoteT = performance.now();
+  },
   // 다음에 할 것 고르기
   choose(a, bx) {
-    const others = this.animals.filter(o => o !== a && !o.mate);
+    const others = this.animals.filter(o => o !== a && !o.mate && (o.cell | 0) === (a.cell | 0));
     const r = Math.random();
     a.mate = null;
     if (others.length && r < 0.22) {
@@ -7577,11 +7816,66 @@ const Pen = {
   update(dt) {
     if (!Town.built('pen')) { if (this.animals.length) { this.animals = []; this.key = ''; } return; }
     if ((this.syncT = (this.syncT || 0) - dt) <= 0) { this.syncT = 0.5; this.sync(); }
+    if ((this.breedT = (this.breedT || 0) - dt) <= 0) { this.breedT = 5; Village.breedTick(); Village.growPen(); }
     if (!this.animals.length) return;
-    const bx = this.box(), sp = (a, k) => Math.min(2.4, a.def.speed || 1.6) * T * k;
+    const all = this.box(), sp = (a, k) => Math.min(2.4, a.def.speed || 1.6) * T * k;
+    for (const a of this.animals) a.remoteOk = false;
+    if (Multi.isGuest && this.remote && performance.now() - this.remoteT < 1500) {
+      for (const a of this.animals) {
+        const r = this.remote.get(a.k);
+        if (!r) continue;
+        const k = Math.min(1, dt * 10), [, x, y, hp, mh, face, st, em, hop] = r;
+        if (Math.hypot(x - a.x, y - a.y) > T * 3) { a.x = x; a.y = y; } else { a.x += (x - a.x) * k; a.y += (y - a.y) * k; }
+        a.faceRight = !!face; a.maxHp = mh / 10 || a.maxHp; a.hp = hp / 10;
+        if (st === 1 && !a.faint && a.o === Multi.sid) toast(`😵 ${a.def.emoji} ${tr('우리 동물이 기절했어요!', 'A pen animal fainted!')}`);
+        a.faint = st === 1 ? 1 : 0;
+        if (em && a.emote !== em) this.emote(a, String(em).slice(0, 4), 1);
+        if (hop && !(a.hopT > 0)) a.hopT = 0.3;
+        a.hopT = Math.max(0, a.hopT - dt); a.emoteT = Math.max(0, a.emoteT - dt); a.hitT = Math.max(0, (a.hitT || 0) - dt);
+        a.remoteOk = true;
+      }
+      if (this.animals.every(a => a.remoteOk)) return;
+    }
+    const raiders = Monsters.list.filter(m => m.raid);
     // 내가 우리 옆에 오면 가까운 동물이 쳐다보고 반가워한다
-    const near = Math.hypot(Player.x - (bx.x0 + bx.x1) / 2, Player.y - (bx.y0 + bx.y1) / 2) < T * 3;
+    const near = Math.hypot(Player.x - (all.x0 + all.x1) / 2, Player.y - (all.y0 + all.y1) / 2) < T * 3;
     for (const a of this.animals) {
+      if (a.remoteOk) continue;
+      const bx = this.cellBox(a);
+      a.hitT = Math.max(0, (a.hitT || 0) - dt);
+      // 😵 기절: 가만히 있다가 깨어난다
+      if (a.faint) {
+        a.faint = Math.max(0, a.faint - dt);
+        a.emoteT = Math.max(0, a.emoteT - dt);
+        if (Math.random() < dt * 0.5) this.emote(a, '💫', 1.2);
+        if (!a.faint) { a.hp = a.maxHp; a.state = 'idle'; a.t = 1; this.emote(a, '😊', 1.2); }
+        continue;
+      }
+      // 😠 엄마 · 아빠: 아기를 문 몹에게 달려가 들이받는다 (거의 안 아프다)
+      if (a.state === 'defend') {
+        const f = a.foe;
+        a.t -= dt; a.hopT = Math.max(0, a.hopT - dt); a.emoteT = Math.max(0, a.emoteT - dt);
+        if (!f || !Monsters.list.includes(f) || a.t <= 0) { a.state = 'idle'; a.foe = null; a.t = 0.5; continue; }
+        this.moveTo(a, clamp(f.x, bx.x0, bx.x1), clamp(f.y, bx.y0, bx.y1), sp(a, 0.9), dt);
+        a.faceRight = f.x > a.x;
+        a.atkT = (a.atkT || 0) - dt;
+        if (Math.hypot(f.x - a.x, f.y - a.y) < 1.6 * T && a.atkT <= 0) {
+          a.atkT = 1.2; a.hopT = 0.35; this.emote(a, '💢', 0.6);
+          Monsters.hit(f, 0.15, a.x, a.y, { name: a.def.emoji });
+        }
+        a.x = clamp(a.x, bx.x0, bx.x1); a.y = clamp(a.y, bx.y0, bx.y1);
+        continue;
+      }
+      // 😨 습격 몹이 울타리 가까이 오면 반대쪽으로 도망
+      const foe = raiders.length && Monsters.nearest(a, raiders);
+      if (foe && foe.d < 2.6 * T) {
+        a.hopT = Math.max(0, a.hopT - dt); a.emoteT = Math.max(0, a.emoteT - dt);
+        if (a.emoteT <= 0) this.emote(a, '😨', 0.8);
+        a.x = clamp(a.x - foe.dx / foe.d * sp(a, 0.8) * dt, bx.x0, bx.x1);
+        a.y = clamp(a.y - foe.dy / foe.d * sp(a, 0.8) * dt, bx.y0, bx.y1);
+        a.faceRight = foe.dx < 0;
+        continue;
+      }
       a.t -= dt;
       a.hopT = Math.max(0, a.hopT - dt);
       a.emoteT = Math.max(0, a.emoteT - dt);
@@ -7638,6 +7932,7 @@ const Pen = {
     // 서로 겹치지 않게 살짝 밀어낸다 (놀고 있는 짝은 조금 가까워도 된다)
     for (let i = 0; i < this.animals.length; i++) for (let j = i + 1; j < this.animals.length; j++) {
       const a = this.animals[i], o = this.animals[j], dx = o.x - a.x, dy = (o.y - a.y) * 1.6, d = Math.hypot(dx, dy) || 1;
+      if ((a.cell | 0) !== (o.cell | 0)) continue;
       const min = (a.def.size + o.def.size) * (a.mate === o ? 0.38 : 0.42);
       if (d < min) {
         const push = (min - d) * 0.5;
@@ -8516,6 +8811,8 @@ const Multi = {
     const world = kept.world || { gen: WORLD_GEN, seed: BASE_SEED, w: World.w };
     // 🖥️ 메인 서버의 기본 맵 (없으면 이 코드로 만든 기본 맵)
     this.base = await Promise.race([Net.loadBase(), delay(5000).then(() => null)]).catch(() => null);
+    // 메인 서버가 아직 예전 버전 (새로 켜지기 전, 30초 안): 예전 기본 맵을 쓰지 않고 이 코드의 것으로
+    if (this.base && (this.base.v || 0) < GAME_V && this.base.hash !== World.baseHash()) { console.log('[Server] 메인 서버 기본 맵이 예전 것이라 이 코드의 기본 맵으로'); this.base = null; }
     if (!this.base) console.warn('[Server] 메인 서버 기본 맵을 못 받아서 코드로 만든 기본 맵으로');
     this.useRoomWorld(world, kept.tiles);
     this.net = await Net.serve(code, Game.seed, this.sid, this.roomKey(), GAME_V, World.baseHash());
@@ -8860,7 +9157,7 @@ const Multi = {
       lk: Game.lookIndex,
       g: Game.gender,
       wr: wornList(Game.equip),
-      lv: Game.level, cl: Game.cls, mh: Game.maxHearts, pn: Game.pen.map(p => p.t),
+      lv: Game.level, cl: Game.cls, mh: Game.maxHearts, pn: Game.pen.map(p => [p.t, p.c | 0, Math.round(penGrow(p) * 100), p.id, p.p || []]),
       st: Game.state,
       p: [r(Player.x), r(Player.y), DIRS.indexOf(Player.dir), Player.moving ? 1 : 0,
         Player.swingT > 0 ? 1 : 0, Player.invulnT > 0 ? 1 : 0, Player.hitT > 0 ? 1 : 0, Player.jumpT > 0 ? 1 : 0],
@@ -8887,8 +9184,9 @@ const Multi = {
       h: this.beat,
       k: this.roomKey(), // 누가 보냈는지: 손님은 방 주인(서버)이 보낸 몬스터만 쓴다
       m: Monsters.list.map(m => [m.id, m.type, r(m.x), r(m.y), m.hp, m.faceRight ? 1 : 0, m.hitT > 0 ? 1 : 0, m.owner || 0,
-        m.hopT > 0 ? 1 : 0, m.emoteT > 0 ? m.emote : 0, m.raid || 0]),
+        m.hopT > 0 ? 1 : 0, m.emoteT > 0 ? m.emote : 0, m.raid || 0, m.col || 0]),
       rd: Raid.packet(),
+      pa: Pen.packet(),
     });
   },
 
@@ -8943,7 +9241,7 @@ const Multi = {
     p.wear = Array.isArray(d.wr) ? d.wr.filter(id => ITEMS[id] && ['wear', 'gear'].includes(ITEMS[id].kind)).slice(0, 5) : [];
     p.lv = Math.min(LEVEL_MAX, Math.max(0, d.lv | 0));
     p.cls = CLASSES[d.cl] ? d.cl : null;
-    p.pen = Array.isArray(d.pn) ? d.pn.filter(t => MONSTERS[t]).slice(0, PEN_MAX) : [];
+    p.pen = Array.isArray(d.pn) ? d.pn.map(x => (Array.isArray(x) ? { t: x[0], c: x[1] | 0, g: clamp((x[2] ?? 100) / 100, 0, 1), id: String(x[3] || ''), par: Array.isArray(x[4]) ? x[4].map(String) : [] } : { t: x, c: 0, g: 1 })).filter(x => MONSTERS[x.t]).slice(0, PEN_MAX) : [];
     p.mh = Math.min(5000, Math.max(1, d.mh | 0)) || CONFIG.MAX_HEARTS;
     p.st = d.st;
     p.tx = pos[0];
@@ -9004,7 +9302,7 @@ const Multi = {
       const m = Monsters.list.find(mm => mm.id === args[0] && mm.owner === from.sid);
       if (m) Monsters.list.splice(Monsters.list.indexOf(m), 1);
     } else if (kind === 'penOut' && this.isHost) {
-      if (MONSTERS[args[0]]) Monsters.spawn(args[0], { x: World.door.x, y: World.door.y + 2 }, { owner: from.sid });
+      if (MONSTERS[args[0]]) Monsters.spawn(args[0], { x: World.door.x, y: World.door.y + 2 }, { owner: from.sid, col: args[1] | 0 });
     } else if (kind === 'tamed') {
       if (MONSTERS[args[0]]) Game.onPetTamed(MONSTERS[args[0]]);
     } else if (kind === 'yum') {
@@ -9043,7 +9341,8 @@ const Multi = {
     const seen = new Set();
     const hadBoss = Monsters.list.some(m => m.type === 'boss');
     Raid.onRemote(w.rd);
-    for (const [id, type, x, y, hp, face, hit, owner, hop, emote, raid] of (w.m || []).filter(Boolean)) {
+    Pen.onRemote(w.pa);
+    for (const [id, type, x, y, hp, face, hit, owner, hop, emote, raid, col] of (w.m || []).filter(Boolean)) {
       seen.add(id);
       let m = this.monsterMap.get(id);
       if (!m) {
@@ -9052,7 +9351,7 @@ const Multi = {
         if (m.def) m.maxHp = Math.max(mobMaxHp(m.def, x, y), hp || 0);
         this.monsterMap.set(id, m);
       }
-      Object.assign(m, { tx: x, ty: y, hp, faceRight: !!face, owner: owner || null });
+      Object.assign(m, { tx: x, ty: y, hp, faceRight: !!face, owner: owner || null, col: col | 0 });
       if (hop && !(m.hopT > 0)) m.hopT = 0.4;
       if (emote && m.emote !== emote) { m.emote = String(emote).slice(0, 4); m.emoteT = 1.2; }
       if (hit) m.hitT = 0.25;
@@ -9427,13 +9726,13 @@ const Render = {
       }
     }
     for (const b of World.town || []) {
-      const n = townSize(b);
-      if (World.tile(b.x, b.y) === TILE.STATION && Math.abs((b.x + n / 2) * T - this.camX - viewW / 2) < viewW && Math.abs((b.y + n / 2) * T - this.camY - viewH / 2) < viewH) {
+      const n = townSize(b), pr = b.id === 'pen' ? penRect(b) : null;
+      if (World.tile(b.x, b.y) === TILE.STATION && Math.abs((b.x + n / 2) * T - this.camX - viewW / 2) < viewW * 1.3 && Math.abs((b.y + n / 2) * T - this.camY - viewH / 2) < viewH * 1.3) {
         if (b.id === 'pen' && Town.built('pen')) {
           // 🐾 우리 안에서 노는 동물: 바닥·뒤 울타리 → 동물 → 앞 울타리
-          drawables.push({ y: b.y * T, draw: () => this.hd(c => this.drawTown(c, b, time)) });
+          drawables.push({ y: pr.y * T, draw: () => this.hd(c => this.drawTown(c, b, time)) });
           for (const a of Pen.animals) drawables.push({ y: a.y, draw: () => this.drawMonster(a, time) });
-          drawables.push({ y: (b.y + n) * T - 2, draw: () => this.hd(c => this.drawPenFront(c, b)) });
+          drawables.push({ y: (pr.y + pr.h) * T - 2, draw: () => this.hd(c => this.drawPenFront(c, b)) });
         } else drawables.push({ y: (b.y + n) * T - 2, draw: () => this.hd(c => this.drawTown(c, b, time)) });
       }
     }
@@ -9632,7 +9931,7 @@ const Render = {
   // 2탄 ⛺ 클로버 텐트 / 3탄 ⚒️ 대장간: 한 칸 자리에 칸보다 크게 그린다 (위에 🔨 표시가 둥실)
   // 🏚️ 마을 터 (2x2 칸): 무너진 벽 + 돌무더기 + 진행 막대 / 다 지으면 건물
   drawTown(c, b, time) {
-    const d = b.def, n = townSize(b), x0 = b.x * T, y0 = b.y * T, w = n * T, cx = x0 + w / 2, by = y0 + n * T, built = Town.built(b.id);
+    const d = b.def, n = townSize(b), pr = b.id === 'pen' ? penRect(b) : { x: b.x, y: b.y, w: n, h: n }, pw = pr.w, ph = pr.h, x0 = pr.x * T, y0 = pr.y * T, w = pw * T, cx = x0 + w / 2, by = y0 + ph * T, built = Town.built(b.id);
     c.save();
     c.fillStyle = 'rgba(0,0,0,.22)';
     c.beginPath(); c.ellipse(cx, by - 4, T * 1.05, 7, 0, 0, Math.PI * 2); c.fill();
@@ -9681,18 +9980,38 @@ const Render = {
       for (const [px, py, r] of [[0.3, 0.55, 12], [0.7, 0.7, 10], [0.5, 0.35, 8]]) { c.beginPath(); c.ellipse(x0 + w * px, top + (by - top) * py, r * 1.4, r * 0.7, 0, 0, Math.PI * 2); c.fill(); }
       c.fillStyle = 'rgba(255,255,255,.25)';
       for (let k = 0; k < 14; k++) c.fillRect(x0 + 8 + ((k * 37) % (w - 16)), top + 6 + ((k * 23) % (by - top - 14)), 2, 4);
+      // 🐾 칸 나누기 (4마리부터): 칸마다 작은 짚 + 물그릇, 사이 울타리
+      if (Pen.cells) {
+        for (const cl of Pen.cells) {
+          const [cx0, cx1, cy0, cy1] = cl.g;
+          c.fillStyle = '#fdd835'; c.beginPath(); c.ellipse(cx0 + 14, cy0 + 10, 9, 6, 0, 0, Math.PI * 2); c.fill();
+          rect(cx1 - 22, cy0 + 6, 14, 7, '#8d6e63'); rect(cx1 - 21, cy0 + 7, 12, 3, '#4fc3f7');
+          if (cx0 > x0 + 8) { // 왼쪽 칸과 사이 울타리
+            for (let yy = cy0 - 6; yy < cy1 - 4; yy += 12) rect(cx0 - 1.5, yy, 3, 9, '#8d5a2b');
+            rect(cx0 - 0.5, cy0 - 6, 1.5, cy1 - cy0, '#a1683a');
+          }
+          if (cy0 > top + 8) { // 위 칸과 사이 울타리
+            for (let xx = cx0 + 2; xx < cx1 - 2; xx += 12) rect(xx, cy0 - 12, 3, 12, '#8d5a2b');
+            rect(cx0, cy0 - 9, cx1 - cx0, 2.5, '#a1683a'); rect(cx0, cy0 - 4, cx1 - cx0, 2.5, '#a1683a');
+          }
+        }
+      }
       // 짚더미 (왼쪽 위)
-      c.fillStyle = '#fdd835'; c.beginPath(); c.ellipse(x0 + 22, top + 12, 15, 10, 0, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#f9a825'; for (let k = 0; k < 8; k++) c.fillRect(x0 + 10 + k * 3, top + 5 + (k % 2) * 5, 1.5, 9);
-      // 물통 (오른쪽 위) + 밥그릇
-      rect(x0 + w - 36, top + 6, 26, 12, '#8d6e63'); rect(x0 + w - 34, top + 8, 22, 4, '#4fc3f7');
-      c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(x0 + w - 30 + Math.sin(time * 2) * 3, top + 9, 5, 1.5);
-      c.fillStyle = '#e57373'; c.beginPath(); c.ellipse(x0 + w * 0.5, top + 14, 8, 4, 0, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#ff8a65'; c.beginPath(); c.ellipse(x0 + w * 0.5, top + 12.5, 5, 2, 0, 0, Math.PI * 2); c.fill();
-      // 뒤 울타리 + 옆 기둥
-      for (let k = 0; k <= 8; k++) rect(x0 + 1 + k * ((w - 4) / 8), top - 14, 3.5, 18, '#8d5a2b');
+      if (!Pen.cells) { c.fillStyle = '#fdd835'; c.beginPath(); c.ellipse(x0 + 22, top + 12, 15, 10, 0, 0, Math.PI * 2); c.fill(); }
+      if (!Pen.cells) {
+        c.fillStyle = '#f9a825'; for (let k = 0; k < 8; k++) c.fillRect(x0 + 10 + k * 3, top + 5 + (k % 2) * 5, 1.5, 9);
+        // 물통 (오른쪽 위) + 밥그릇
+        rect(x0 + w - 36, top + 6, 26, 12, '#8d6e63'); rect(x0 + w - 34, top + 8, 22, 4, '#4fc3f7');
+        c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(x0 + w - 30 + Math.sin(time * 2) * 3, top + 9, 5, 1.5);
+        c.fillStyle = '#e57373'; c.beginPath(); c.ellipse(x0 + w * 0.5, top + 14, 8, 4, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#ff8a65'; c.beginPath(); c.ellipse(x0 + w * 0.5, top + 12.5, 5, 2, 0, 0, Math.PI * 2); c.fill();
+      }
+      // 뒤 울타리 + 옆 기둥 (넓어진 만큼 기둥도)
+      const np = Math.round(pw * 8 / 3);
+      for (let k = 0; k <= np; k++) rect(x0 + 1 + k * ((w - 4) / np), top - 14, 3.5, 18, '#8d5a2b');
       rect(x0, top - 10, w, 3, '#a1683a'); rect(x0, top - 3, w, 3, '#a1683a');
-      for (let k = 0; k <= 4; k++) { rect(x0 + 1, top + k * ((by - top - 6) / 4), 3.5, 8, '#8d5a2b'); rect(x0 + w - 4.5, top + k * ((by - top - 6) / 4), 3.5, 8, '#8d5a2b'); }
+      const nv = Math.round(ph * 4 / 3);
+      for (let k = 0; k <= nv; k++) { rect(x0 + 1, top + k * ((by - top - 6) / nv), 3.5, 8, '#8d5a2b'); rect(x0 + w - 4.5, top + k * ((by - top - 6) / nv), 3.5, 8, '#8d5a2b'); }
       rect(x0 + 1.5, top - 3, 2.5, by - top, '#a1683a'); rect(x0 + w - 4, top - 3, 2.5, by - top, '#a1683a');
     } else {
       // 집: 벽 + 지붕 + 문 + 창문 (대장간은 굴뚝 불, 화덕은 연기)
@@ -9845,10 +10164,10 @@ const Render = {
 
   // 🐾 우리 앞 울타리 (안에서 노는 동물 앞에 그린다). 가운데는 들어가는 문
   drawPenFront(c, b) {
-    const n = townSize(b), x0 = b.x * T, w = n * T, by = (b.y + n) * T;
+    const r = penRect(b), pw = r.w, x0 = r.x * T, w = pw * T, by = (r.y + r.h) * T, np = Math.round(pw * 8 / 3);
     c.save();
     const rect = (x, y, ww, hh, col) => { c.fillStyle = col; c.fillRect(x, y, ww, hh); };
-    for (let k = 0; k <= 8; k++) { if (k === 4) continue; rect(x0 + 1 + k * ((w - 4) / 8), by - 20, 3.5, 19, '#8d5a2b'); }
+    for (let k = 0; k <= np; k++) { if (k === Math.round(np / 2)) continue; rect(x0 + 1 + k * ((w - 4) / np), by - 20, 3.5, 19, '#8d5a2b'); }
     rect(x0, by - 15, w * 0.42, 3, '#a1683a'); rect(x0 + w * 0.58, by - 15, w * 0.42, 3, '#a1683a');
     rect(x0, by - 7, w * 0.42, 3, '#a1683a'); rect(x0 + w * 0.58, by - 7, w * 0.42, 3, '#a1683a');
     // 문 (살짝 열림)
@@ -9941,6 +10260,7 @@ const Render = {
         c.scale(1 / squash, squash);
         if (m.def.ghost) { c.globalAlpha = 0.78; c.translate(0, Math.sin(time * 2.5 + m.phase) * 3 - 3); }
         if (m.hitT > 0 && Math.floor(m.hitT * 20) % 2) c.globalAlpha *= 0.55;
+        if (m.col) c.filter = animalFilter(m.col); // 🎨 색깔 동물
         Critter.drawCached(c, m.type, s * 1.12, m, time);
         return;
       }
@@ -9949,6 +10269,7 @@ const Render = {
       c.scale(1 / squash, squash);
       c.translate(0, -s * 0.45);
       const spr = EmojiSticker.get(m.def.emoji, s, this.scale * this.dpr, m.hitT > 0 && Math.floor(m.hitT * 20) % 2);
+      if (m.col) c.filter = animalFilter(m.col);
       if (spr) c.drawImage(spr, -s * 0.62, -s * 0.62, s * 1.24, s * 1.24);
     });
 
@@ -9960,7 +10281,15 @@ const Render = {
     m.hpLagT = time;
     const lag = m.hpLag;
     this.later(ctx => {
-      if (m.pen) { this.drawMonsterLabel(m, left, w, top + 10, ch, true); return; }
+      if (m.pen) {
+        if (m.maxHp && m.hp < m.maxHp) {
+          const bw = 24, bx0 = m.x - bw / 2, by0 = top + 4;
+          ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(bx0 - 1, by0 - 1, bw + 2, 5);
+          ctx.fillStyle = m.faint ? '#9e9e9e' : m.hp / m.maxHp > 0.5 ? '#66bb6a' : '#ef5350'; ctx.fillRect(bx0, by0, bw * clamp(m.hp / m.maxHp, 0, 1), 3);
+        }
+        this.drawMonsterLabel(m, left, w, top + 10, ch, true);
+        return;
+      }
       // 화면 해상도로 또렷하게
       ctx.fillStyle = 'rgba(40,24,18,.85)';
       ctx.beginPath(); ctx.roundRect(left - 1.5, top - 1.5, w + 3, ch + 3, 3); ctx.fill();
@@ -10896,7 +11225,7 @@ const Game = {
     Player.reset();
     Items.fill();
     Monsters.fill();
-    for (const type of (save && save.pets) || []) Monsters.spawnPet(type);
+    for (const p of (save && save.pets) || []) Array.isArray(p) ? Monsters.spawnPet(p[0], p[1]) : Monsters.spawnPet(p);
     this.renderInventory();
     this.renderHearts();
     this.initMultiPanel();
@@ -11119,7 +11448,8 @@ const Game = {
     this.kid = !!bag.kid;
     this.meal = bag.meal && MEALS.some(m => m.id === bag.meal.id) ? bag.meal : null;
     this.farm = Array.from({ length: FARM_PLOTS }, (_, i) => { const p = (bag.farm || [])[i]; return p && CROPS[p.c] ? { c: p.c, at: +p.at || 0 } : null; });
-    this.pen = (bag.pen || []).filter(p => p && MONSTERS[p.t]).slice(0, PEN_MAX).map(p => ({ t: p.t, at: +p.at || Date.now() }));
+    this.pen = (bag.pen || []).filter(p => p && MONSTERS[p.t]).slice(0, PEN_MAX).map(p => ({ id: p.id || penId(), t: p.t, at: +p.at || Date.now(), in: +p.in || +p.at || Date.now(), c: p.c | 0,
+      ...(p.b ? { b: +p.b, grown: p.grown ? 1 : 0 } : {}), p: Array.isArray(p.p) ? p.p.slice(0, 2) : [], bt: +p.bt || 0 }));
     this.quests = (bag.quests || []).filter(q => q && NPCS[q.npc]).slice(0, QUEST_MAX);
     for (const r of RECIPES) if (r.unlock > 0 && this.kills >= r.unlock) this.unlockShown.add(r.result);
     this.bagJson = JSON.stringify(this.bagItems());
