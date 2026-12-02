@@ -499,7 +499,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=34';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 164;
+const GAME_V = 165;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -7051,23 +7051,35 @@ const Town = {
     if (mine) Game.gainXp(150);
   },
 
-  // 터 옆에 서면: 다 못 지었으면 재료 넣는 창, 다 지은 대장간/화덕은 제작대
+  // 건물 자리 (칸) + 마을 사람 서 있는 곳 (px). 동물 우리는 넓어진 만큼 (사람도 넓어진 우리 오른쪽 앞에 선다)
+  area(b) {
+    const n = townSize(b), r = b.id === 'pen' ? penRect(b) : { x: b.x, y: b.y, w: n, h: n };
+    const npc = this.npcAt(b.id);
+    return { ...r, nx: npc ? (r.x + r.w) * T + T * 0.45 : null, ny: npc ? (r.y + r.h) * T - 12 : null };
+  },
+  // 터 옆에 서면: 다 못 지었으면 재료 넣는 창, 다 지은 대장간/화덕은 제작대. 마을 사람 옆이어도 (npc: 사람까지 거리)
   nearest() {
-    let best = null, bd = Infinity;
+    let best = null;
     for (const b of World.town || []) {
       if (World.tile(b.x, b.y) !== TILE.STATION) continue;
-      const h = townSize(b) / 2, d = Math.max(Math.abs(Player.x - (b.x + h) * T), Math.abs(Player.y - (b.y + h) * T)) - (h - 1) * T;
-      if (d < bd) { bd = d; best = b; }
+      const a = this.area(b), cx = (a.x + a.w / 2) * T, cy = (a.y + a.h / 2) * T;
+      const box = Math.max(Math.abs(Player.x - cx) - (a.w / 2 - 1) * T, Math.abs(Player.y - cy) - (a.h / 2 - 1) * T);
+      const npc = a.nx == null ? Infinity : Math.hypot(Player.x - a.nx, Player.y - a.ny);
+      const d = Math.min(box, npc - T * 0.5);
+      if (!best || d < best.d) best = { b, d, box, npc, cx, cy, a };
     }
-    return best ? { b: best, d: bd } : null;
+    return best;
   },
   // 건물/마을 사람 앞에 서서 그쪽을 보고 있으면 this.near (✋ / Space 로 열린다. 머리 위에 안내)
   check() {
     const n = this.nearest();
     this.near = null;
-    if (!n || n.d > T * 1.8 || Buddy.on) return;
-    const h = townSize(n.b) / 2, cx = (n.b.x + h) * T, cy = (n.b.y + h) * T, [fx, fy] = FACING[Player.dir];
-    const dx = cx - Player.x, dy = cy - Player.y, d = Math.hypot(dx, dy) || 1;
+    if (!n || Buddy.on) return;
+    // 👴 마을 사람 3칸 안이면 어느 쪽을 봐도 말 걸기 (Space / ✋. 아이가 울타리를 둘러 쳐서 바로 옆에 못 갈 수도 있다)
+    if (n.npc < T * 3) { this.near = n.b; return; }
+    if (n.d > T * 1.8) return;
+    const [fx, fy] = FACING[Player.dir];
+    const dx = n.cx - Player.x, dy = n.cy - Player.y, d = Math.hypot(dx, dy) || 1;
     // 바로 옆 (반 칸 안)이면 어느 쪽을 봐도, 아니면 그쪽을 보고 있을 때만
     if (n.d < T * 0.7 || (dx * fx + dy * fy) / d > 0.35) this.near = n.b;
   },
@@ -7075,9 +7087,12 @@ const Town = {
   tap(wx, wy) {
     for (const b of World.town || []) {
       if (World.tile(b.x, b.y) !== TILE.STATION) continue;
-      const n = townSize(b), x0 = b.x * T, y0 = b.y * T;
-      if (wx < x0 - 4 || wx > x0 + n * T + T * 0.95 || wy < y0 - T * 0.9 || wy > y0 + n * T + 6) continue;
-      const h = n / 2, d = Math.max(Math.abs(Player.x - (b.x + h) * T), Math.abs(Player.y - (b.y + h) * T)) - (h - 1) * T;
+      const a = this.area(b), x0 = a.x * T, y0 = a.y * T;
+      const onNpc = a.nx != null && Math.abs(wx - a.nx) < T * 0.6 && wy > a.ny - T * 1.1 && wy < a.ny + T * 0.5;
+      if (!onNpc && (wx < x0 - 4 || wx > x0 + a.w * T + T * 0.95 || wy < y0 - T * 0.9 || wy > y0 + a.h * T + 6)) continue;
+      const cx = (a.x + a.w / 2) * T, cy = (a.y + a.h / 2) * T;
+      const d = Math.min(Math.max(Math.abs(Player.x - cx) - (a.w / 2 - 1) * T, Math.abs(Player.y - cy) - (a.h / 2 - 1) * T),
+        a.nx == null ? Infinity : Math.hypot(Player.x - a.nx, Player.y - a.ny) - T * 0.5);
       if (d > T * 3.2) { Sfx.soft(); toast(`${b.def.emoji} ${tr('가까이 가서 눌러요', 'Walk closer first')}`); return true; }
       this.open(b);
       return true;
