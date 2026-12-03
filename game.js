@@ -22,9 +22,9 @@ const CONFIG = {
   VIEW_TILES: 9,          // 화면 짧은 변에 보이는 타일 수
   PLAYER_SPEED: 4.2,      // 타일/초
   PLAYER_RADIUS: 0.3,     // 타일 단위 충돌 반경
-  ITEM_COUNT: 150,
+  ITEM_COUNT: 210,  // 맵 8곳에 나눈다 (ITEM_SHARE)
   ITEM_RESPAWN_MS: 6000,
-  HEART_COUNT: 30,        // 맵에 떠 있는 ❤️ 하트 수 (탄마다 나눈다: Items.spawnOne)
+  HEART_COUNT: 42,        // 맵에 떠 있는 ❤️ 하트 수 (탄마다 나눈다: Items.spawnOne)
   HEART_RESPAWN_MS: 10000,
   HEART_HEAL: 40,         // ❤️ 하나로 채우는 HP
   PICKUP_RADIUS: 0.7,     // 타일 단위
@@ -281,7 +281,7 @@ const MONSTERS = {
   // 젤리삐: 엎어 놓은 컵 모양의 노란 병아리 젤리 (말랑말랑 통통 뛴다)
   jellippi: { emoji: '🐥', ko: '젤리삐', en: 'jelly chick', hp: 2, speed: 1.6, size: 24, drops: { honey: 1 },        region: REGION.MEADOW, count: 3, calm: true, likes: 'apple' },
   // 🍀 2탄 클로버 들판. eats: 네잎클로버를 찾아가서 먹는다 (먹으면 세잎클로버가 된다). 먹이를 주면 따라다니며 네잎클로버를 찾아 준다
-  bunny:    { emoji: '🐇', ko: '토끼',   en: 'rabbit',   hp: 2, speed: 2.0, size: 24, drops: { meat: 1 },          region: REGION.CLOVER, count: 6, calm: true, eats: true, likes: 'carrot' },
+  bunny:    { emoji: '🐇', ko: '토끼',   en: 'rabbit',   hp: 2, speed: 2.0, size: 24, drops: { meat: 1 },          region: REGION.CLOVER, count: 6, calm: true, eats: true, likes: 'carrot', kin: 'rabbit' },
   snail:    { emoji: '🐌', ko: '달팽이', en: 'snail',    hp: 2, speed: 0.8, size: 22, drops: { stone: 1 },         region: REGION.CLOVER, count: 3, calm: true, likes: 'carrot' }, // 달팽이 껍데기 → 돌
   hedgehog: { emoji: '🦔', ko: '고슴도치', en: 'hedgehog', hp: 4, speed: 1.7, size: 24, drops: { thorn: 2 },         region: REGION.CLOVER, count: 4, hunts: true },
   snake:    { emoji: '🐍', ko: '뱀',     en: 'snake',    hp: 4, speed: 1.9, size: 26, drops: { leather: 1 },       region: REGION.CLOVER, count: 3, hunts: true },
@@ -499,7 +499,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=34';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 165;
+const GAME_V = 166;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -2208,6 +2208,7 @@ const PEN_MAX = 12, PEN_MS = 10 * 60 * 1000, PEN_CAP = 5;
 // 🍼 우리 번식: 같은 동물 다 큰 두 마리 (엄마·아빠와 자식 사이는 빼고) → 합사 5분 뒤 아기 (그다음은 30분마다).
 // 아기는 20% 크기로 태어나 게임 하루(밤낮 한 바퀴, 20분)마다 5%씩 자란다 → 100% 까지 게임 16일 (게임을 꺼도 시계로 자란다)
 // 🍼 같은 동물을 합사하면 PAIR_MS 뒤 아기 (다 큰 둘 다 우리에 그만큼 있으면). 한 번 낳은 엄마·아빠는 BREED_MS 뒤에 또
+const kinOf = t => (MONSTERS[t] && MONSTERS[t].kin) || t; // 같은 동물 (🐰 🐇 은 둘 다 토끼)
 const PAIR_MS = 5 * 60 * 1000, BREED_MS = 30 * 60 * 1000, BABY_SIZE = 0.2, GROW_PER_DAY = 0.05, GAME_DAY_MS = 20 * 60 * 1000;
 const GROW_MS = (1 - BABY_SIZE) / GROW_PER_DAY * GAME_DAY_MS;
 const penSize = p => BABY_SIZE + (1 - BABY_SIZE) * penGrow(p); // 지금 크기 (0.2 ~ 1)
@@ -5954,6 +5955,8 @@ const World = {
 // ============================================================
 // Items — 맵 위 아이템
 // ============================================================
+// 🍎 맵마다 아이템 몫 (Items.spawnOne). 없는 맵은 1
+const ITEM_SHARE = { [MAP.MEADOW]: 2, [MAP.SEA]: 0.5 };
 const Items = {
   list: [],
   spots: [],
@@ -5997,11 +6000,12 @@ const Items = {
 
   spawnOne(type, avoidPlayers) {
     if (!this.spots.length) return;
-    // 탄마다 고르게: 1탄 4, 2탄 2, 미로 탄(3~6탄) 1 몫 (넓은 곳에 몰리지 않게). 하트는 하트끼리 센다
-    const share = [4, 2, 1, 1, 1, 1], heart = type === 'heart', count = [0, 0, 0, 0, 0, 0];
-    for (const it of this.list) if (!it.dropped && (it.type === 'heart') === heart) count[this.stageOf(it.tx, it.ty)]++;
-    const stages = [0, 1, 2, 3, 4, 5].filter(n => this.spots.some(sp => sp.stage === n));
-    const want = stages.sort((a, b) => count[a] / share[a] - count[b] / share[b])[0];
+    // 맵마다 고르게 (넓은 곳에 몰리지 않게): 초원 2, 나머지 맵 1, 바다(작다) 0.5 몫. 하트는 하트끼리 센다
+    const heart = type === 'heart', count = {};
+    for (const it of this.list) if (!it.dropped && (it.type === 'heart') === heart) { const st = this.stageOf(it.tx, it.ty); count[st] = (count[st] || 0) + 1; }
+    const stages = [...new Set(this.spots.map(sp => sp.stage))], share = st => ITEM_SHARE[st] ?? 1;
+    stages.sort((a, b) => (count[a] || 0) / share(a) - (count[b] || 0) / share(b));
+    const want = stages[0];
     const pool = this.spots.filter(sp => sp.stage === want);
     for (let attempt = 0; attempt < 50; attempt++) {
       const s = pool[Math.floor(Math.random() * pool.length)];
@@ -6338,7 +6342,7 @@ const Monsters = {
   update(dt) {
     const people = this.targets();
     // 육식동물이 노리는 초식동물 (안전지대 안은 못 들어가서 집에 있으면 안전하다)
-    const prey = this.list.filter(m => this.tameable(m) && !this.safeZone(m.x, m.y));
+    const prey = this.list.filter(m => this.tameable(m) && !m.owner && !this.safeZone(m.x, m.y)); // 🐾 따라다니는 동물은 주인이 지켜 준다 (들짐승은 안 노린다)
     // 초식동물/물고기가 무서워하는 것: 놀고 있는 사람 + 육식동물
     const scary = [...(Game.state === 'play' ? [Player] : []), ...Multi.activePeers(), ...this.list.filter(m => m.def.hunts)];
     for (const m of [...this.list]) {
@@ -6393,7 +6397,7 @@ const Monsters = {
   weakest(m, list, range) {
     let best = null;
     for (const t of list) {
-      if (t === m || t.faint) continue;
+      if (t === m || t.faint || Buddy.otherMapOf(m, t)) continue; // 다른 맵은 못 본다 (울타리 너머 마을 사람을 보고 입구에 몰리지 않게)
       const dx = t.x - m.x, dy = t.y - m.y, d = Math.hypot(dx, dy);
       if (d >= range || d <= 1) continue;
       const hp = this.hpOf(t);
@@ -6406,7 +6410,7 @@ const Monsters = {
   nearest(m, list) {
     let best = null;
     for (const t of list) {
-      if (t === m) continue;
+      if (t === m || (m.def && !m.pen && Buddy.otherMapOf(m, t))) continue; // 다른 맵은 못 본다
       const dx = t.x - m.x, dy = t.y - m.y, d = Math.hypot(dx, dy);
       if (!best || d < best.d) best = { t, dx, dy, d };
     }
@@ -6539,13 +6543,29 @@ const Monsters = {
   },
 
   // 가끔 방향을 바꿔 돌아다닌다. 사는 구역 밖으로 나왔으면 구역 가운데 쪽으로 돌아간다
+  // 가까운 맵 사이 문 (px), r 칸 안. 없으면 null
+  nearGate(m, r) {
+    if (!World.portalAt) return null;
+    if (this.gateCache !== World.portalAt) {
+      this.gateCache = World.portalAt;
+      this.gates = [...World.portalAt.keys()].map(i => ({ x: (i % World.w + 0.5) * T, y: (Math.floor(i / World.w) + 0.5) * T }));
+    }
+    let best = null, bd = r * T;
+    for (const g of this.gates) { const d = Math.hypot(g.x - m.x, g.y - m.y); if (d < bd) { bd = d; best = g; } }
+    return best;
+  },
   wander(m, dt, k) {
     m.wanderT -= dt;
     if (m.wanderT <= 0) {
       m.wanderT = randFloat(1.2, 3);
       let a = Math.random() * Math.PI * 2, go = m.def.boss || Math.random() < 0.6;
       const c = m.home >= 0 && World.regionAtPx(m.x, m.y) !== m.home && World.regionCenters[m.home];
-      if (c) {
+      const gate = !m.def.calm && !m.raid && this.nearGate(m, 7);
+      if (gate) {
+        // 🚪 문 앞에 몰려 있지 않게: 쫓던 사람이 다른 맵으로 가면 문에서 멀어지며 흩어진다
+        a = Math.atan2(m.y - gate.y, m.x - gate.x) + randFloat(-0.9, 0.9);
+        go = true;
+      } else if (c) {
         a = Math.atan2((c.y + 0.5) * T - m.y, (c.x + 0.5) * T - m.x) + randFloat(-0.6, 0.6);
         go = true;
       }
@@ -7323,9 +7343,9 @@ const Village = {
     if (Game.pen.length < PEN_MAX) {
       const ready = Game.pen.filter(p => penGrow(p) >= 1 && now - (p.grown ? p.at : p.in || p.at || 0) >= PAIR_MS && !(p.bt && now - p.bt < BREED_MS));
       outer: for (const a of ready) for (const b of ready) {
-        if (a === b || a.t !== b.t) continue;
+        if (a === b || kinOf(a.t) !== kinOf(b.t)) continue;
         if ((a.p || []).includes(b.id) || (b.p || []).includes(a.id)) continue; // 엄마·아빠와 자식은 아기를 낳지 않는다
-        const baby = { id: penId(), t: a.t, at: now, in: now, c: mixAnimalCol(a.c | 0, b.c | 0), b: now, p: [a.id, b.id] };
+        const baby = { id: penId(), t: Math.random() < 0.5 ? a.t : b.t, at: now, in: now, c: mixAnimalCol(a.c | 0, b.c | 0), b: now, p: [a.id, b.id] };
         a.bt = b.bt = now;
         Game.pen.push(baby);
         changed = true;
@@ -7342,7 +7362,7 @@ const Village = {
     if (SERVER_CH || !Town.built('pen')) return;
     const b = (World.town || []).find(t => t.id === 'pen');
     if (!b) return;
-    const n = Pen.animals.length, G = new Set(Pen.animals.map(a => a.type)).size;
+    const n = Pen.animals.length, G = new Set(Pen.animals.map(a => kinOf(a.type))).size;
     let need = n <= 3 ? 0 : n <= 6 ? 1 : n <= 9 ? 2 : n <= 14 ? 3 : 4;
     if (n >= 4) need = Math.max(need, G >= 6 ? 3 : G >= 4 ? 2 : 1);
     const cur = penRect(b);
@@ -7732,7 +7752,7 @@ const Pen = {
     const b = this.building();
     this.dimKey = b ? penDims(b).join('x') : '';
     if (!b || this.animals.length < 4) { this.cells = null; for (const a of this.animals) a.cell = 0; return; }
-    const types = [...new Set(this.animals.map(a => a.type))], G = types.length, R = penRect(b), pw = R.w, ph = R.h;
+    const types = [...new Set(this.animals.map(a => kinOf(a.type)))], G = types.length, R = penRect(b), pw = R.w, ph = R.h;
     const rows = Math.min(G, ph >= 7 ? 3 : ph >= 5 ? 2 : 1), cols = Math.ceil(G / rows);
     const X0 = R.x * T + 4, X1 = (R.x + pw) * T - 4, Y0 = R.y * T + T * 0.45, Y1 = (R.y + ph) * T - 6;
     this.cells = types.map((type, i) => {
@@ -7741,7 +7761,7 @@ const Pen = {
       const mid = (p, q) => (p + q) / 2, x0 = Math.min(cx0 + 12, mid(cx0, cx1)), x1 = Math.max(cx1 - 12, mid(cx0, cx1)), y0 = Math.min(cy0 + 16, mid(cy0, cy1)), y1 = Math.max(cy1 - 10, mid(cy0, cy1));
       return { type, x0, x1, y0, y1, hay: { x: cx0 + 14, y: cy0 + 6 }, water: { x: cx1 - 14, y: cy0 + 6 }, bowl: { x: mid(cx0, cx1), y: cy0 + 6 }, g: [cx0, cx1, cy0, cy1] };
     });
-    for (const a of this.animals) a.cell = types.indexOf(a.type);
+    for (const a of this.animals) a.cell = types.indexOf(kinOf(a.type));
   },
   // 우리에 있어야 할 동물 (나 + 다른 사람). 바뀌었을 때만 다시 만든다 (있던 동물은 그 자리 그대로)
   sync() {
