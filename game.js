@@ -510,7 +510,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=34';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 170;
+const GAME_V = 171;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -6200,8 +6200,8 @@ const Monsters = {
   },
 
   // 저장해 둔 내 동물: 집 앞에서 나를 따라온다
-  spawnPet(type, col = 0) {
-    if (MONSTERS[type] && this.tameable({ def: MONSTERS[type] })) this.spawn(type, { x: World.door.x, y: World.door.y + 2 }, { owner: Multi.sid, col: col | 0 });
+  spawnPet(type, col = 0, at = null) {
+    if (MONSTERS[type] && this.tameable({ def: MONSTERS[type] })) this.spawn(type, at || { x: World.door.x, y: World.door.y + 2 }, { owner: Multi.sid, col: col | 0 });
   },
 
   // 내가 데리고 있는 동물 (저장용)
@@ -7153,6 +7153,14 @@ const Town = {
   },
   async open(b, panel) {
     const npc0 = this.npcAt(b.id);
+    if (b.id === 'pen' && Town.built('pen')) {
+      Game.state = 'card';
+      Input.reset();
+      Sfx.door();
+      await PenView.run();
+      Game.state = 'play';
+      return;
+    }
     if (CRAFT_AT[b.id] && !panel) {
       Game.state = 'craft';
       Input.reset();
@@ -7260,7 +7268,7 @@ const Village = {
   html(id) {
     if (id === 'hall') {
       // 📋 마을 할 일판: 다른 마을 사람들의 부탁도 여기서 받고 끝낸다
-      const others = Object.keys(NPCS).filter(k => k !== 'chief' && Town.npcAt(NPCS[k].home));
+      const others = Object.keys(NPCS).filter(k => k !== 'chief' && k !== 'granny' && Town.npcAt(NPCS[k].home));
       const board = `<div class="vg-sec vg-board"><b>📋 ${tr('마을 할 일판', 'Village request board')}</b>${others.map(k => Quests.panelHtml(k)).join('')}</div>`;
       // 🛡️ 마을 지키기: 다음 밤까지 · 습격 중이면 재료로 마을 고치기
       const raid = ['warn', 'wave', 'break'].includes(Raid.st), toNight = Math.ceil(((RAID_AT - DayNight.phase() + 1) % 1) * DayNight.CYCLE / 60000);
@@ -7485,7 +7493,8 @@ const Village = {
     if (!p || penGrow(p) < 1) return; // 🍼 아기는 우리에서 자란다
     this.collect(true);
     Game.pen.splice(i, 1);
-    if (Multi.isGuest) Multi.send('penOut', 'H', p.t, p.c | 0); else Monsters.spawnPet(p.t, p.c);
+    const at = { x: Math.floor(Player.x / T), y: Math.floor(Player.y / T) };
+    if (Multi.isGuest) Multi.send('penOut', 'H', p.t, p.c | 0, at.x, at.y); else Monsters.spawnPet(p.t, p.c, at);
     Sfx.pickup();
     Game.writeSave();
   },
@@ -7503,6 +7512,16 @@ const Village = {
     for (const k of keys) Game.inventory[k] = (Game.inventory[k] | 0) + got[k];
     Game.renderInventory();
     if (!quiet) { Sfx.gain(); toast(keys.map(k => `${iconHtml(ITEMS[k])}+${got[k]}`).join(' ')); }
+    Game.writeSave();
+  },
+  collectOne(i) {
+    const p = Game.pen[i], n = p && this.penReady(p);
+    if (!n) return;
+    const k = Object.keys(MONSTERS[p.t].drops)[0];
+    p.at = n >= PEN_CAP ? Date.now() : p.at + n * PEN_MS;
+    Game.inventory[k] = (Game.inventory[k] | 0) + n;
+    Game.renderInventory();
+    Sfx.gain();
     Game.writeSave();
   },
   // 머리 위 표시: 밭에 다 자란 것 / 우리에 모인 것
@@ -8085,6 +8104,7 @@ const Quests = {
     return q;
   },
   offer(npc) {
+    if (npc === 'granny') return null; // 👵 펫 할머니는 동물만 돌본다
     if (this.active(npc) || Game.quests.length >= QUEST_MAX) return null;
     return (this.offers[npc] ||= this.make(npc));
   },
@@ -8130,6 +8150,7 @@ const Quests = {
   ready(q) { Sfx.gain(); toast(`✅ ${tr(this.text(q).ko, this.text(q).en)} → ${NPCS[q.npc].emoji} ${tr(NPCS[q.npc].ko, NPCS[q.npc].en)}`); },
   // 머리 위: ❗ 새 의뢰 / ✅ 다 했어요 / … 하는 중
   marker(npc) {
+    if (npc === 'granny') return '';
     const q = this.active(npc);
     if (q) return this.done(q) ? '✅' : '💬';
     return Game.quests.length < QUEST_MAX ? '❗' : '';
@@ -8848,8 +8869,8 @@ const Inn = {
     });
   },
   // 사람 그리기 (장면 안, 조금 크게)
-  person(c, x, y, look, wear, e) {
-    c.save(); c.translate(x, y); c.scale(this.SC, this.SC);
+  person(c, x, y, look, wear, e, sc = this.SC) {
+    c.save(); c.translate(x, y); c.scale(sc, sc);
     const hat = { crown: { type: 'crown' }, hat: { type: 'leather' } }[wear.find(id => ITEMS[id]?.slot === 'head')] || look.hat;
     if (!Hero.draw(c, 0, 0, e.dir, e, look, wear, hat, false, look.hero)) Render.drawChibi(c, 0, 0, e.dir, e, look, wear, hat, false);
     c.restore();
@@ -8917,6 +8938,243 @@ const Inn = {
     c.font = `900 11px ${FONT_UI}`; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(`🚪 ${tr('나가기', 'Exit')}`, 280, 348);
     // 나 (자는 중이면 침대에 그렸다)
     if (Game.bed < 0) this.person(c, me.x, me.y, Multi.myLook(), wornList(Game.equip), me);
+  },
+};
+
+// ============================================================
+// 🐾 PenView — 펫 할머니: 그림 한 장 (왼쪽 풀밭 = 나 + 따라온 동물, 오른쪽 = 우리). 글자 · 버튼 없이
+// 동물을 누르면 (또는 끌어다 놓으면) 들어가고 나온다. 머리 위 재료 방울을 누르면 받는다. 🍼 아기는 도리도리
+// ============================================================
+const PenView = {
+  W: 600, H: 360, PEN: { x: 280, y: 56, w: 300, h: 280 }, GATE: { y0: 160, y1: 240 },
+  sp: new Map(), // 그림 자리 (key → { x, y, j: 뛰기, shake })
+  pets() { return Monsters.list.filter(m => m.owner === Multi.sid && m.def && Monsters.tameable(m)); },
+  size(type, k = 1) { return Math.round(MONSTERS[type].size * 1.7 * Math.max(0.6, k)); }, // 아기도 누를 수 있게 너무 작지 않게
+  // 있어야 할 자리 (풀밭 동물 / 우리 동물)
+  layout() {
+    const out = [];
+    this.pets().forEach((m, i) => out.push({ key: `m:${m.id}`, kind: 'pet', m, type: m.type, col: m.col | 0, s: this.size(m.type), x: 140 + (i % 2) * 70, y: 130 + Math.floor(i / 2) * 78, face: true }));
+    Game.pen.forEach((p, i) => {
+      const r = Math.floor(i / 4), c = i % 4;
+      out.push({ key: `p:${p.id}`, kind: 'pen', p, i, type: p.t, col: p.c | 0, s: this.size(p.t, penSize(p)), x: this.PEN.x + 48 + c * 70 + (r % 2) * 16, y: this.PEN.y + 86 + r * 82, baby: penGrow(p) < 1, ready: Village.penReady(p), face: c % 2 === 0 });
+    });
+    return out;
+  },
+  say(ko, en) { this.line = tr(ko, en); this.lineT = 2.6; if (Store.settings.lang === 'en') Speech.speak(en, 'en'); else Speech.speak(ko, 'ko'); },
+  jump(sp, ex, ey, dur = 0.55, back) { sp.j = { sx: sp.x, sy: sp.y, ex, ey, t: 0, dur, back }; },
+  run() {
+    return new Promise(done => {
+      const ov = document.createElement('div');
+      ov.className = 'overlay inn-overlay pen-overlay';
+      ov.innerHTML = `<div class="inn-box pen-box"><button class="tw-x pen-x" data-out="1">✕</button><canvas class="inn-cv pen-cv"></canvas></div>`;
+      document.body.appendChild(ov);
+      const cv = ov.querySelector('canvas'), dpr = Math.min(2, devicePixelRatio || 1), c = cv.getContext('2d');
+      cv.width = this.W * dpr; cv.height = this.H * dpr;
+      this.sp = new Map(); this.line = ''; this.lineT = 0;
+      let raf = 0, last = performance.now(), sel = 0, drag = null, outFrom = null, closed = false;
+      this.say('동물 친구 맡길래?', 'Want to leave a friend here?');
+      const finish = () => { if (closed) return; closed = true; cancelAnimationFrame(raf); removeEventListener('keydown', kd, true); ov.remove(); done(); };
+      // 하기: 풀밭 동물 → 우리 / 우리 동물 → 풀밭 / 아기 → 도리도리 / 방울 → 받기
+      const act = (it, bubble) => {
+        const sp = this.sp.get(it.key);
+        if (bubble && it.kind === 'pen' && it.ready) {
+          Village.collectOne(it.i);
+          this.fx.push({ x: it.x, y: it.y - it.s - 16, icon: ITEMS[Object.keys(MONSTERS[it.type].drops)[0]], n: it.ready, t: 0 });
+          return;
+        }
+        if (it.kind === 'pet') {
+          if (Game.pen.length >= PEN_MAX) { // 꽉 참: 문까지 갔다가 튕겨 나온다
+            if (sp) this.jump(sp, this.PEN.x - 10, 200, 0.4, { x: sp.x, y: sp.y });
+            this.lockT = 1.2; Sfx.soft(); this.say('우리가 꽉 찼어', 'The pen is full');
+            return;
+          }
+          const from = sp ? { x: sp.x, y: sp.y } : { x: it.x, y: it.y };
+          Village.penIn(it.m.id);
+          const np = Game.pen[Game.pen.length - 1];
+          if (np) this.sp.set(`p:${np.id}`, { x: from.x, y: from.y, j: null, pending: true });
+          this.say('잘 돌봐 줄게!', "I'll take good care!");
+        } else if (it.baby) {
+          if (sp) sp.shake = 0.6;
+          Sfx.soft(); this.say('아기는 더 커야 해', 'The baby must grow first');
+        } else {
+          outFrom = { x: sp ? sp.x : it.x, y: sp ? sp.y : it.y, t: performance.now() };
+          Village.penOut(it.i);
+          this.say('잘 놀아!', 'Have fun!');
+        }
+      };
+      this.fx = [];
+      const items = () => this.layout();
+      const hitAt = (x, y) => {
+        const list = items();
+        for (const it of list) if (it.kind === 'pen' && it.ready && Math.hypot(x - it.x, y - (it.y - it.s - 16)) < 18) return { it, bubble: true };
+        let best = null, bd = 1e9;
+        for (const it of list) {
+          const sp = this.sp.get(it.key) || it, d = Math.hypot(x - sp.x, y - (sp.y - it.s * 0.45));
+          if (d < Math.max(26, it.s * 0.7) && d < bd) { bd = d; best = it; }
+        }
+        return best ? { it: best } : null;
+      };
+      const pos = e => { const b = cv.getBoundingClientRect(); return { x: (e.clientX - b.left) * this.W / b.width, y: (e.clientY - b.top) * this.H / b.height }; };
+      ov.addEventListener('pointerdown', e => {
+        if (e.target.closest('[data-out]')) { e.preventDefault(); finish(); return; }
+        if (e.target === ov) { finish(); return; }
+        if (e.target !== cv) return;
+        e.preventDefault();
+        const p = pos(e), h = hitAt(p.x, p.y);
+        if (!h) return;
+        if (h.bubble) { act(h.it, true); return; }
+        drag = { it: h.it, sx: p.x, sy: p.y, x: p.x, y: p.y, moved: false };
+        cv.setPointerCapture(e.pointerId);
+      });
+      cv.addEventListener('pointermove', e => {
+        if (!drag) return;
+        const p = pos(e); drag.x = p.x; drag.y = p.y;
+        if (Math.hypot(p.x - drag.sx, p.y - drag.sy) > 10) drag.moved = true;
+      });
+      cv.addEventListener('pointerup', e => {
+        if (!drag) return;
+        const d = drag; drag = null;
+        const p = pos(e), inPen = p.x > this.PEN.x;
+        if (!d.moved || (d.it.kind === 'pet' && inPen) || (d.it.kind === 'pen' && !inPen)) act(d.it);
+      });
+      const kd = e => {
+        e.stopImmediatePropagation();
+        const list = items();
+        if (['Escape', 'KeyQ'].includes(e.code)) { e.preventDefault(); finish(); return; }
+        if (e.repeat) return;
+        const step = { ArrowLeft: -1, KeyA: -1, ArrowUp: -1, KeyW: -1, ArrowRight: 1, KeyD: 1, ArrowDown: 1, KeyS: 1 }[e.code];
+        if (step && list.length) { e.preventDefault(); sel = (sel + step + list.length) % list.length; Sfx.click(); }
+        else if ((e.code === 'Space' || e.code === 'Enter') && list[sel]) { e.preventDefault(); act(list[sel]); }
+        else if (e.code === 'KeyR') { e.preventDefault(); if (Game.pen.some(p => Village.penReady(p))) { Village.collect(); } }
+      };
+      addEventListener('keydown', kd, true);
+      const frame = now => {
+        const dt = Math.min(0.05, (now - last) / 1000); last = now;
+        const list = items(), t = now / 1000;
+        if (sel >= list.length) sel = Math.max(0, list.length - 1);
+        for (const it of list) {
+          let sp = this.sp.get(it.key);
+          if (!sp) {
+            // 방금 우리에서 나온 동물은 우리 쪽에서 뛰어나온다
+            const from = it.kind === 'pet' && outFrom && now - outFrom.t < 4000 ? outFrom : null;
+            sp = { x: from ? from.x : it.x, y: from ? from.y : it.y, j: null };
+            if (from) outFrom = null;
+            this.sp.set(it.key, sp);
+          }
+          if (sp.pending) { sp.pending = false; this.jump(sp, it.x, it.y); }
+          if (drag && drag.it.key === it.key && drag.moved) { sp.x = drag.x; sp.y = drag.y + it.s * 0.3; sp.j = null; continue; }
+          if (sp.j) {
+            sp.j.t += dt;
+            const k = Math.min(1, sp.j.t / sp.j.dur);
+            sp.x = sp.j.sx + (sp.j.ex - sp.j.sx) * k; sp.y = sp.j.sy + (sp.j.ey - sp.j.sy) * k - Math.sin(Math.PI * k) * 46;
+            if (k >= 1) { const b = sp.j.back; sp.j = null; if (b) this.jump(sp, b.x, b.y, 0.4); }
+          } else if (Math.hypot(it.x - sp.x, it.y - sp.y) > 40) this.jump(sp, it.x, it.y);
+          else { sp.x += (it.x - sp.x) * Math.min(1, dt * 8); sp.y += (it.y - sp.y) * Math.min(1, dt * 8); }
+          sp.shake = Math.max(0, (sp.shake || 0) - dt);
+        }
+        this.lineT = Math.max(0, this.lineT - dt); this.lockT = Math.max(0, (this.lockT || 0) - dt);
+        for (const f of this.fx) f.t += dt;
+        this.fx = this.fx.filter(f => f.t < 1);
+        this.draw(c, dpr, list, t, list[sel]);
+        raf = requestAnimationFrame(frame);
+      };
+      raf = requestAnimationFrame(frame);
+    });
+  },
+  // 동물 하나 (게임 속 그림 그대로 + 색)
+  animal(c, type, col, x, y, s, faceRight, t, phase, shake) {
+    const def = MONSTERS[type], known = CRITTERS[type] || CRITTER_BY_EMOJI[def.emoji];
+    c.save();
+    c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(x, y + 2, s * 0.45, s * 0.14, 0, 0, Math.PI * 2); c.fill();
+    c.translate(x, y);
+    if (shake) c.rotate(Math.sin(shake * 40) * 0.18);
+    if (faceRight) c.scale(-1, 1);
+    if (col) c.filter = animalFilter(col);
+    const m = { def, phase, animMv: 0, animT: 0, hitT: 0 };
+    if (known) Critter.drawCached(c, type, s * 1.12, m, t);
+    else {
+      const spr = EmojiSticker.get(def.emoji, s, 2, false);
+      if (spr) c.drawImage(spr, -s * 0.62, -s * 1.24, s * 1.24, s * 1.24);
+      else { c.font = `${s}px ${FONT_EMOJI}`; c.textAlign = 'center'; c.fillText(def.emoji, 0, -s * 0.15); }
+    }
+    c.restore();
+  },
+  draw(c, dpr, list, t, selIt) {
+    const P = this.PEN, G = this.GATE;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const rect = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
+    const round = (x, y, w, h, r, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+    // 풀밭 + 꽃
+    rect(0, 0, this.W, this.H, '#9ccc65');
+    for (let i = 0; i < 40; i++) { const x = (i * 97) % this.W, y = (i * 53) % this.H; rect(x, y, 3, 6, 'rgba(85,139,47,.5)'); }
+    // 우리 바닥 (짚) + 여물통
+    round(P.x, P.y, P.w, P.h, 10, '#e6cf8f');
+    for (let i = 0; i < 30; i++) { const x = P.x + 10 + (i * 37) % (P.w - 20), y = P.y + 10 + (i * 61) % (P.h - 20); rect(x, y, 10, 2, 'rgba(180,140,60,.45)'); }
+    round(P.x + P.w - 70, P.y + 10, 56, 16, 6, '#8d6e63'); round(P.x + P.w - 66, P.y + 12, 48, 8, 4, '#64b5f6');
+    // 울타리 (왼쪽에 문)
+    const post = (x, y) => { round(x - 4, y - 18, 8, 22, 2, '#8d5a2b'); };
+    c.fillStyle = '#a1683a';
+    rect(P.x, P.y - 10, P.w, 4, '#a1683a'); rect(P.x, P.y - 2, P.w, 4, '#a1683a');
+    rect(P.x, P.y + P.h - 10, P.w, 4, '#a1683a'); rect(P.x, P.y + P.h - 2, P.w, 4, '#a1683a');
+    for (let x = P.x; x <= P.x + P.w; x += 30) { post(x, P.y); post(x, P.y + P.h); }
+    for (let y = P.y; y <= P.y + P.h; y += 28) { post(P.x + P.w, y); if (y < G.y0 || y > G.y1) post(P.x, y); }
+    rect(P.x + P.w - 2, P.y, 4, P.h, '#a1683a');
+    rect(P.x - 2, P.y, 4, G.y0 - P.y, '#a1683a'); rect(P.x - 2, G.y1, 4, P.y + P.h - G.y1, '#a1683a');
+    // 문: 열림 (꽉 차면 닫히고 🔒)
+    const full = Game.pen.length >= PEN_MAX;
+    if (full) { rect(P.x - 4, G.y0, 8, G.y1 - G.y0, '#8d5a2b'); c.font = `${22 + (this.lockT > 0 ? 6 * Math.sin(t * 30) : 0)}px ${FONT_EMOJI}`; c.textAlign = 'center'; c.fillText('🔒', P.x, (G.y0 + G.y1) / 2 + 8); }
+    else { c.save(); c.translate(P.x, G.y0); c.rotate(Math.PI * 0.8); rect(0, -3, G.y1 - G.y0 - 10, 6, '#8d5a2b'); c.restore(); } // 문이 밖으로 열려 있다
+    // 꽉 찬 정도: 동그라미 12개 (우리 위)
+    for (let i = 0; i < PEN_MAX; i++) { c.fillStyle = i < Game.pen.length ? '#ff8a65' : 'rgba(255,255,255,.7)'; c.beginPath(); c.arc(P.x + 18 + i * 22, P.y - 26, 7, 0, Math.PI * 2); c.fill(); }
+    // 👵 할머니 + 말
+    const art = NpcArt.get('granny');
+    if (art) c.drawImage(art, 10, 6, 64 * art.width / art.height, 64); else { c.font = `48px ${FONT_EMOJI}`; c.textAlign = 'left'; c.fillText('👵', 10, 56); }
+    if (this.lineT > 0 && this.line) {
+      c.font = `900 15px ${FONT_UI}`; const w = c.measureText(this.line).width + 20;
+      c.globalAlpha = Math.min(1, this.lineT * 2);
+      round(76, 18, w, 30, 14, '#fff'); c.fillStyle = '#4e342e'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(this.line, 86, 33.5); c.textBaseline = 'alphabetic';
+      c.globalAlpha = 1;
+    }
+    // 나 (풀밭 왼쪽)
+    Inn.person(c, 70, 270, Multi.myLook(), wornList(Game.equip), { dir: 'right', moving: false, walkT: 0 }, 2);
+    // 짝: 💕 (아기가 생길 수 있는 두 마리 사이)
+    const pen = list.filter(it => it.kind === 'pen');
+    const shown = new Set();
+    for (const a of pen) for (const b of pen) {
+      if (a === b || shown.has(a.key) || shown.has(b.key) || a.baby || b.baby || kinOf(a.type) !== kinOf(b.type)) continue;
+      if ((a.p.p || []).includes(b.p.id) || (b.p.p || []).includes(a.p.id)) continue;
+      shown.add(a.key); shown.add(b.key);
+      const A = this.sp.get(a.key) || a, B = this.sp.get(b.key) || b;
+      c.font = `${18 + 3 * Math.sin(t * 4)}px ${FONT_EMOJI}`; c.textAlign = 'center';
+      c.fillText('💕', (A.x + B.x) / 2, (A.y + B.y) / 2 - Math.max(a.s, b.s) * 0.8);
+    }
+    // 동물 (아래쪽이 앞)
+    const sorted = [...list].sort((a, b) => (this.sp.get(a.key) || a).y - (this.sp.get(b.key) || b).y);
+    for (const it of sorted) {
+      const sp = this.sp.get(it.key) || it;
+      if (selIt && selIt.key === it.key) { c.strokeStyle = '#ff7043'; c.lineWidth = 3; c.beginPath(); c.ellipse(sp.x, sp.y + 2, it.s * 0.55, it.s * 0.2, 0, 0, Math.PI * 2); c.stroke(); }
+      this.animal(c, it.type, it.col, sp.x, sp.y, it.s, it.face, t, it.key.length, sp.shake);
+      if (it.baby) { c.font = `16px ${FONT_EMOJI}`; c.textAlign = 'center'; c.fillText('🍼', sp.x + it.s * 0.5, sp.y - it.s * 0.6); }
+      if (it.kind === 'pen' && it.ready && !sp.j) {
+        // 재료 방울 (통통)
+        const by = sp.y - it.s - 16 - Math.abs(Math.sin(t * 4 + it.i)) * 4, ic = ITEMS[Object.keys(MONSTERS[it.type].drops)[0]];
+        c.fillStyle = 'rgba(255,255,255,.95)'; c.strokeStyle = '#ffb300'; c.lineWidth = 2.5; c.beginPath(); c.arc(sp.x, by, 15, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.drawImage(itemIcon(ic, 20).canvas, sp.x - 10, by - 10, 20, 20);
+        if (it.ready > 1) { c.font = `900 11px ${FONT_UI}`; c.fillStyle = '#e65100'; c.textAlign = 'center'; c.fillText(`×${it.ready}`, sp.x + 16, by + 14); }
+      }
+    }
+    // 받은 재료가 날아오른다
+    for (const f of this.fx) {
+      c.globalAlpha = 1 - f.t;
+      c.drawImage(itemIcon(f.icon, 24).canvas, f.x - 12 - f.t * 60, f.y - 12 - f.t * 70, 24, 24);
+      c.font = `900 14px ${FONT_UI}`; c.fillStyle = '#2e7d32'; c.textAlign = 'center'; c.fillText(`+${f.n}`, f.x + 14 - f.t * 60, f.y - f.t * 70);
+      c.globalAlpha = 1;
+    }
+    // 따라온 동물이 없으면: 🥕 → 🐰 💕 그림
+    if (!list.some(it => it.kind === 'pet')) {
+      c.globalAlpha = 0.85; c.font = `26px ${FONT_EMOJI}`; c.textAlign = 'center';
+      c.fillText('🥕 ➡️ 🐰 💕', 160, 150); c.globalAlpha = 1;
+    }
   },
 };
 
@@ -9603,7 +9861,8 @@ const Multi = {
       const m = Monsters.list.find(mm => mm.id === args[0] && mm.owner === from.sid);
       if (m) Monsters.list.splice(Monsters.list.indexOf(m), 1);
     } else if (kind === 'penOut' && this.isHost) {
-      if (MONSTERS[args[0]]) Monsters.spawn(args[0], { x: World.door.x, y: World.door.y + 2 }, { owner: from.sid, col: args[1] | 0 });
+      const ax = args[2] | 0, ay = args[3] | 0, ok = World.stageAt(ax, ay) === MAP.VILLAGE && World.canStand(ax * T + T / 2, ay * T + T / 2, 4);
+      if (MONSTERS[args[0]]) Monsters.spawn(args[0], ok ? { x: ax, y: ay } : { x: World.door.x, y: World.door.y + 2 }, { owner: from.sid, col: args[1] | 0 });
     } else if (kind === 'tamed') {
       if (MONSTERS[args[0]]) Game.onPetTamed(MONSTERS[args[0]]);
     } else if (kind === 'yum') {
@@ -11773,7 +12032,7 @@ const Game = {
     this.farm = Array.from({ length: FARM_PLOTS }, (_, i) => { const p = (bag.farm || [])[i]; return p && CROPS[p.c] ? { c: p.c, at: +p.at || 0 } : null; });
     this.pen = (bag.pen || []).filter(p => p && MONSTERS[p.t]).slice(0, PEN_MAX).map(p => ({ id: p.id || penId(), t: p.t, at: +p.at || Date.now(), in: +p.in || +p.at || Date.now(), c: p.c | 0,
       ...(p.b ? { b: +p.b, grown: p.grown ? 1 : 0 } : {}), p: Array.isArray(p.p) ? p.p.slice(0, 2) : [], bt: +p.bt || 0 }));
-    this.quests = (bag.quests || []).filter(q => q && NPCS[q.npc]).slice(0, QUEST_MAX);
+    this.quests = (bag.quests || []).filter(q => q && NPCS[q.npc] && q.npc !== 'granny').slice(0, QUEST_MAX);
     for (const r of RECIPES) if (r.unlock > 0 && this.kills >= r.unlock) this.unlockShown.add(r.result);
     this.bagJson = JSON.stringify(this.bagItems());
     this.bagT = bag.t || 0;

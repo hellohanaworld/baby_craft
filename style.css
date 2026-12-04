@@ -1269,6 +1269,9 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
 .inn-box { margin: auto; background: #fff8e1; border: 3px solid #8d6e63; border-radius: 18px; padding: 12px 14px; width: min(620px, calc(100vw - 32px)); text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.35); }
 .inn-box h2 { margin: 0 0 10px; font-size: 22px; color: #4e342e; }
 .inn-box h2 small { font-size: 13px; color: #8d6e63; font-weight: 700; }
+.pen-box { position: relative; padding: 10px; width: min(680px, calc(100vw - 32px)); }
+.pen-box .pen-cv { aspect-ratio: 600 / 360; }
+.pen-x { position: absolute; right: 8px; top: 8px; z-index: 2; }
 .inn-cv { width: 100%; aspect-ratio: 560 / 380; display: block; border-radius: 12px; touch-action: none; cursor: pointer; }
 .inn-rooms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .inn-room { background: #ffe0b2; border: 2px solid #bcaaa4; border-radius: 12px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 130px; }
