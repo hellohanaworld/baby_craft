@@ -414,6 +414,9 @@ body:not(.touch) #btn-talk::after { content: 'C'; }
 }
 .craft-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
 .craft-title { font-size: 26px; }
+.craft-extra { display: flex; gap: 6px; margin-left: auto; margin-right: 8px; }
+.craft-extra button { font: inherit; font-weight: 800; font-size: 14px; padding: 6px 12px; border-radius: 12px; border: 2px solid #6d4c41; background: #fff8e1; cursor: pointer; }
+.craft-extra button.sel { outline: 3px solid #ff7043; }
 #btn-craft-close { min-width: 48px; min-height: 48px; width: 48px; height: 48px; font-size: 26px; border-radius: 14px; border-width: 3px; box-shadow: 0 4px 0 rgba(0, 0, 0, .25); }
 /* 종류마다 한 줄: 왼쪽 이름표 + 작은 카드들 */
 .recipes { display: flex; flex-direction: column; gap: 6px; }
@@ -1261,6 +1264,27 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
 .vg-board .vg-npc p { display: none; }
 .vg-board .vg-face img { height: 26px; }
 .vg-board .vg-face { font-size: 22px; }
+/* 🏨 집 여관: 방 4개 */
+.inn-overlay { background: rgba(20, 24, 60, .7); }
+.inn-box { margin: auto; background: #fff8e1; border: 3px solid #8d6e63; border-radius: 18px; padding: 14px 16px; width: min(560px, calc(100vw - 32px)); text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.35); }
+.inn-box h2 { margin: 0 0 10px; font-size: 22px; color: #4e342e; }
+.inn-box h2 small { font-size: 13px; color: #8d6e63; font-weight: 700; }
+.inn-rooms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.inn-room { background: #ffe0b2; border: 2px solid #bcaaa4; border-radius: 12px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 130px; }
+.inn-room.taken { background: #d1c4e9; border-color: #9575cd; }
+.inn-room.mine { background: #c5e1a5; border-color: #7cb342; }
+.inn-room > b { font-size: 14px; color: #5d4037; }
+.inn-bed { font-size: 40px; position: relative; line-height: 1; }
+.inn-z { position: absolute; right: -10px; top: -12px; font-size: 20px; font-style: normal; animation: sleepz 1.2s ease-in-out infinite; }
+.inn-room em { font-style: normal; font-weight: 800; font-size: 13px; color: #311b92; }
+.inn-room small { font-size: 12px; color: #6d4c41; }
+.inn-room button { font: inherit; font-size: 12px; font-weight: 800; padding: 5px 8px; border-radius: 10px; border: 2px solid #6d4c41; background: #fff; cursor: pointer; }
+.inn-room button:disabled { opacity: .4; }
+.inn-room .vg-grow { width: 80%; }
+.inn-full { color: #c62828; font-weight: 800; margin: 0 0 8px; }
+.inn-msg { margin: 10px 0 0; font-weight: 800; color: #33691e; }
+.inn-out { margin-top: 10px; font: inherit; font-weight: 800; padding: 6px 16px; border-radius: 12px; border: 2px solid #6d4c41; background: #fff; cursor: pointer; }
+@media (max-width: 480px) { .inn-rooms { grid-template-columns: repeat(2, 1fr); } }
 .sleep-overlay { background: rgba(20, 24, 60, .72); }
 .sleep-box { margin: auto; text-align: center; color: #fff; display: flex; flex-direction: column; gap: 8px; align-items: center; font-size: 20px; }
 .sleep-box small { font-size: 15px; opacity: .85; }

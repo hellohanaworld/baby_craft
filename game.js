@@ -207,6 +207,7 @@ const CRAFT_AT = {
   workshop: r => recipeGroup(r) === 'block',
   station: r => ['bridge', 'torch'].includes(r.result) || recipeGroup(r) === 'potion',
 };
+const INN_BEDS = 4, SLEEP_SEC = 6; // 🏨 집 = 방 4개 여관: 한 방에 한 명씩 자고 간다 (넷이 다 자고 있으면 못 들어간다)
 const FIX_COST = { wood: 3, stone: 3 }, FIX_HP = 30; // 🛡️ 습격 때 촌장 집에서 마을 고치기
 const RAID_AT = 0.56; // 🌙 밤 습격이 오는 때 (하루 중)
 // 제작대 줄: 무기(+방패) / 옷 / 블록(+재료) / 음식 / 물약
@@ -509,7 +510,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=34';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 168;
+const GAME_V = 169;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -1838,10 +1839,12 @@ const Craft = {
   sel: 0, // 키보드로 가리키는 것: 보이는 카드 번호 (shown), shown.length 는 🚪 닫기
   shown: [], // 지금 보이는 레시피 (RECIPES 번호)
   only: null, // 이곳에서 만들 수 있는 것 (CRAFT_AT)
+  extras: [], // 위쪽 다른 일 버튼 [{ label, act }]
 
   init() {
     this.el = { overlay: $('#craft-overlay'), list: $('#recipes') };
     $('#btn-craft-close').addEventListener('click', () => this.close());
+    $('#craft-extra').addEventListener('click', e => { const b = e.target.closest('[data-extra]'); if (b) { Sfx.click(); this.close(b.dataset.extra); } });
     // 카드 아무 데나 누르면 만든다 (못 만들면 '삐')
     this.el.list.addEventListener('click', e => {
       const card = e.target.closest('[data-recipe]');
@@ -1856,7 +1859,7 @@ const Craft = {
   onKey(e) {
     // 제작대가 받은 키는 게임 쪽(공격, Q 고르는 칸)으로 넘기지 않는다 (닫히자마자 공격/고르는 칸이 열리지 않게)
     e.stopImmediatePropagation();
-    const n = this.shown.length + 1;
+    const n = this.shown.length + this.extras.length + 1;
     const step = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }[e.code];
     const vert = { ArrowUp: -1, KeyW: -1, ArrowDown: 1, KeyS: 1 }[e.code];
     if (step || vert) {
@@ -1867,8 +1870,9 @@ const Craft = {
     } else if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
       e.preventDefault();
       Sfx.click();
-      const r = RECIPES[this.shown[this.sel]];
-      if (this.sel === this.shown.length) this.close();
+      const r = RECIPES[this.shown[this.sel]], ex = this.extras[this.sel - this.shown.length];
+      if (ex) this.close(ex.act);
+      else if (this.sel >= this.shown.length) this.close();
       else if (this.canMake(r)) this.make(r);
       else Sfx.soft();
     } else if (e.code === 'Escape' || e.code === 'KeyQ') {
@@ -1879,7 +1883,7 @@ const Craft = {
   },
 
   // 가리킬 수 있는 것: 레시피들 + 🚪 닫기 (sel 번호 순서)
-  targets() { return [...this.el.list.querySelectorAll('.recipe'), $('#btn-craft-close')]; },
+  targets() { return [...this.el.list.querySelectorAll('.recipe'), ...$('#craft-extra').querySelectorAll('button'), $('#btn-craft-close')]; },
 
   // ↑↓: 화면에서 바로 위/아래 줄에 있는 것 중 가로로 가장 가까운 것 (없으면 그대로)
   below(dir) {
@@ -1916,14 +1920,16 @@ const Craft = {
   canMakeAny(only = CRAFT_AT.forge) { return RECIPES.some(r => only(r) && this.canMake(r)); },
 
   // place: 위에 보이는 곳 그림 (🏠 집 / ⛺ 텐트 / ⚒️ 대장간)
-  show(place = '⚒️', only = CRAFT_AT.forge) {
+  show(place = '⚒️', only = CRAFT_AT.forge, extras = []) {
     this.open = true;
     this.only = only;
+    this.extras = extras;
+    $('#craft-extra').innerHTML = extras.map(x => `<button data-extra="${x.act}">${x.label}</button>`).join('');
     this.shown = RECIPES.map((r, i) => i).filter(i => only(RECIPES[i]));
     $('.craft-title').textContent = `${place} 🔨`;
     // 처음엔 만들 수 있는 첫 것, 없으면 🚪 닫기를 가리킨다
     const ready = this.shown.findIndex(i => this.canMake(RECIPES[i]));
-    this.sel = ready >= 0 ? ready : this.shown.length;
+    this.sel = ready >= 0 ? ready : this.shown.length + extras.length;
     this.render();
     this.el.overlay.classList.remove('hidden');
     return new Promise(res => { this.resolve = res; });
@@ -1994,13 +2000,13 @@ const Craft = {
     this.render();
   },
 
-  close() {
+  close(act) {
     if (!this.open) return;
     this.open = false;
     this.el.overlay.classList.add('hidden');
     const resolve = this.resolve;
     this.resolve = null;
-    if (resolve) resolve();
+    if (resolve) resolve(typeof act === 'string' ? act : null);
   },
 };
 
@@ -7145,7 +7151,20 @@ const Town = {
     }
     return false;
   },
-  async open(b) {
+  async open(b, panel) {
+    const npc0 = this.npcAt(b.id);
+    if (CRAFT_AT[b.id] && !panel) {
+      Game.state = 'craft';
+      Input.reset();
+      Sfx.door();
+      if (npc0) this.say(npc0);
+      const q = npc0 && Quests.marker(npc0) === '❗' ? ' ❗' : npc0 && Quests.marker(npc0) === '✅' ? ' ✅' : '';
+      const more = { forge: `⚒️ ${tr('강화', 'Upgrade')} · 📜${q}`, kitchen: `🍲 ${tr('요리', 'Cook')} · 📜${q}`, workshop: `📜 ${tr('부탁', 'Requests')}${q}` }[b.id];
+      const act = await Craft.show(`${b.def.emoji} ${tr(b.def.ko, b.def.en)}`, CRAFT_AT[b.id], [{ label: more, act: 'more' }]);
+      Game.state = 'play';
+      if (act === 'more') this.open(b, true);
+      return;
+    }
     Game.state = 'card';
     Input.reset();
     Sfx.door();
@@ -7163,6 +7182,7 @@ const Town = {
     });
     this.renderPanel();
     const npc = this.npcAt(b.id), d = b.def;
+    if (panel) return;
     if (npc) this.say(npc);
     else if (Store.settings.lang === 'en') Speech.speak(`Let's rebuild the ${d.en}!`, 'en');
     else Speech.speak(`${josa(d.ko, '을', '를')} 다시 지어요!`, 'ko');
@@ -7188,9 +7208,7 @@ const Town = {
     else if (k === 'all') await this.giveAll(b.id);
     else if (k === 'craft') {
       this.panel.ov.remove(); this.panel = null;
-      Game.state = 'craft';
-      await Craft.show(b.def.emoji, CRAFT_AT[b.id]);
-      Game.state = 'play';
+      this.open(b);
       return;
     }
     else if (k === 'fix') Village.fix();
@@ -9248,6 +9266,7 @@ const Multi = {
       wr: wornList(Game.equip),
       lv: Game.level, cl: Game.cls, mh: Game.maxHearts, pn: Game.pen.map(p => [p.t, p.c | 0, Math.round(penGrow(p) * 100), p.id, p.p || []]),
       st: Game.state,
+      bd: Game.bed, // 🛏️ 자고 있는 방 (-1 = 안 잠)
       p: [r(Player.x), r(Player.y), DIRS.indexOf(Player.dir), Player.moving ? 1 : 0,
         Player.swingT > 0 ? 1 : 0, Player.invulnT > 0 ? 1 : 0, Player.hitT > 0 ? 1 : 0, Player.jumpT > 0 ? 1 : 0],
       hp: Game.hearts,
@@ -9333,6 +9352,7 @@ const Multi = {
     p.pen = Array.isArray(d.pn) ? d.pn.map(x => (Array.isArray(x) ? { t: x[0], c: x[1] | 0, g: clamp((x[2] ?? 100) / 100, 0, 1), id: String(x[3] || ''), par: Array.isArray(x[4]) ? x[4].map(String) : [] } : { t: x, c: 0, g: 1 })).filter(x => MONSTERS[x.t]).slice(0, PEN_MAX) : [];
     p.mh = Math.min(5000, Math.max(1, d.mh | 0)) || CONFIG.MAX_HEARTS;
     p.st = d.st;
+    p.bed = Number.isInteger(d.bd) && d.bd >= 0 && d.bd < INN_BEDS ? d.bd : -1;
     p.tx = pos[0];
     p.ty = pos[1];
     p.dir = DIRS[pos[2]] || 'down';
@@ -9792,6 +9812,7 @@ const Render = {
     const myWear = wornList(Game.equip);
     drawables.push({ y: Player.y, draw: () => this.drawCharacter(Player, Multi.myLook(), Game.held, `Lv${Game.level} ${Game.playerName}`, true, showHearts ? Game.hearts : null, myWear) });
     for (const p of peers) {
+      if (p.bed >= 0) continue; // 🛏️ 집 안에서 자는 중
       drawables.push({ y: p.y, draw: () => {
         this.drawCharacter(p, Multi.peerLook(p), p.held, p.lv ? `Lv${p.lv} ${p.name}` : p.name, false, p.hearts, p.wear || []);
         const icon = STATUS_ICONS[p.st];
@@ -12278,23 +12299,78 @@ const Game = {
     this.state = 'play';
   },
 
-  // 🏠 집에 들어가면: 💤 잠자기 (HP · MP 가득). 만들기는 마을 건물에서
+  // 🏨 집에 들어가면 여관: 방 4개에 침대 하나씩. 빈 방을 골라 자면 HP · MP 가득 (넷이 다 자고 있으면 꽉 참)
+  bed: -1,
+  bedsNow() {
+    const rooms = Array.from({ length: INN_BEDS }, () => null);
+    for (const p of Multi.visiblePeers()) if (p.bed >= 0 && !rooms[p.bed]) rooms[p.bed] = { name: p.name };
+    if (this.bed >= 0) rooms[this.bed] = { name: this.playerName, me: true };
+    return rooms;
+  },
   async enterHome() {
     this.state = 'craft';
     Input.reset();
     Sfx.door();
     const ov = document.createElement('div');
-    ov.className = 'overlay sleep-overlay';
-    ov.innerHTML = `<div class="sleep-box"><div class="sleep-z">💤</div><b>${tr('쿨쿨... 푹 잤어요!', 'Zzz... What a good sleep!')}</b><small>❤️ HP · 💧 MP ${tr('가득', 'full')}</small></div>`;
+    ov.className = 'overlay inn-overlay';
     document.body.appendChild(ov);
-    if (Store.settings.lang !== 'en') Speech.speak('쿨쿨, 푹 잤어요!', 'ko');
-    await delay(1800);
+    let sleepAt = 0, done = null;
+    const finished = new Promise(res => { done = res; });
+    const render = () => {
+      const rooms = this.bedsNow(), full = rooms.every(Boolean) && this.bed < 0;
+      const left = sleepAt ? Math.max(0, SLEEP_SEC - (performance.now() - sleepAt) / 1000) : 0;
+      ov.innerHTML = `<div class="inn-box"><h2>🏨 ${tr('우리 집 여관', 'Our house inn')} <small>${tr(`방 ${INN_BEDS}개 · 한 방에 한 명`, `${INN_BEDS} rooms · one each`)}</small></h2>` +
+        (full ? `<p class="inn-full">😢 ${tr('방이 꽉 찼어요! 조금 있다가 와요', 'All rooms are taken! Come back soon')}</p>` : '') +
+        `<div class="inn-rooms">${rooms.map((o, i) => {
+          const mine = o && o.me;
+          return `<div class="inn-room${o ? ' taken' : ''}${mine ? ' mine' : ''}" data-bed="${i}"><b>${i + 1}${tr('호실', '')}</b><span class="inn-bed">🛏️${o ? '<i class="inn-z">💤</i>' : ''}</span>` +
+            (mine ? `<em>${o.name}</em><div class="vg-grow"><b style="width:${Math.round((1 - left / SLEEP_SEC) * 100)}%"></b></div>`
+              : o ? `<em>${o.name}</em><small>${tr('쿨쿨 자는 중', 'sleeping')}</small>`
+              : `<small>${tr('비었어요', 'empty')}</small><button data-bed="${i}"${this.bed >= 0 ? ' disabled' : ''}>${tr(`${i + 1} 여기서 자기`, `${i + 1} Sleep here`)}</button>`) + '</div>';
+        }).join('')}</div>` +
+        (this.bed >= 0 ? `<p class="inn-msg">💤 ${tr('쿨쿨... 자고 일어나면 HP · MP 가 가득!', 'Zzz... wake up with full HP · MP!')}</p>` : `<button class="inn-out" data-out="1">🚪 ${tr('나가기', 'Leave')} (Esc)</button>`) + '</div>';
+    };
+    const pick = i => {
+      if (this.bed >= 0) return;
+      if (i == null) i = this.bedsNow().findIndex(o => !o);
+      if (i < 0 || this.bedsNow()[i]) { Sfx.soft(); return; }
+      this.bed = i; sleepAt = performance.now();
+      Sfx.click();
+      if (Store.settings.lang !== 'en') Speech.speak('쿨쿨, 잘 자요!', 'ko');
+      render();
+    };
+    const out = () => { if (this.bed < 0) done(); };
+    ov.addEventListener('pointerdown', e => {
+      const b = e.target.closest('button[data-bed]'), o = e.target.closest('[data-out]');
+      if (b) { e.preventDefault(); pick(+b.dataset.bed); } else if (o) { e.preventDefault(); out(); }
+    });
+    const key = e => {
+      e.stopImmediatePropagation(); e.preventDefault();
+      if (e.repeat) return;
+      const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+      if (n >= 0 && n < INN_BEDS) pick(n);
+      else if (e.code === 'Space' || e.code === 'Enter') pick(null);
+      else if (e.code === 'Escape' || e.code === 'KeyQ') out();
+    };
+    addEventListener('keydown', key, true);
+    render();
+    const tick = setInterval(() => {
+      render();
+      if (sleepAt && performance.now() - sleepAt >= SLEEP_SEC * 1000) done(true);
+    }, 300);
+    const slept = await finished;
+    clearInterval(tick);
+    removeEventListener('keydown', key, true);
     ov.remove();
-    this.hearts = Game.maxHearts;
-    this.mp = MP_MAX;
-    this.renderHearts();
-    this.renderMp(true);
-    Sfx.success();
+    if (slept) {
+      this.hearts = Game.maxHearts;
+      this.mp = MP_MAX;
+      this.renderHearts();
+      this.renderMp(true);
+      Sfx.success();
+      toast(`☀️ ${tr('푹 잤어요! HP · MP 가득', 'Good morning! HP · MP full')}`);
+    } else Sfx.door();
+    this.bed = -1;
     Player.reset();
     this.wasOnDoor = false;
     this.state = 'play';
