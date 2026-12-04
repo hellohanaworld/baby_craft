@@ -199,6 +199,16 @@ const RECIPES = [
   { result: 'bluepot', needs: { clover: 1, honey: 1 },         unlock: 0, count: 1 },
   { result: 'yellowpot', needs: { gem: 1, honey: 1 },          unlock: 0, count: 1 },
 ];
+// 🏘️ 곳마다 만드는 것 (집은 잠만 잔다): ⚒️ 대장간 무기 · 옷, 🍲 화덕 음식 · 물약, 🧱 블럭공방 블록,
+// ⛺ 사냥터 텐트 · 미로 대장간은 급할 때 필요한 다리 · 횃불 · 물약만
+const CRAFT_AT = {
+  forge: r => ['weapon', 'wear'].includes(recipeGroup(r)),
+  kitchen: r => ['food', 'potion'].includes(recipeGroup(r)),
+  workshop: r => recipeGroup(r) === 'block',
+  station: r => ['bridge', 'torch'].includes(r.result) || recipeGroup(r) === 'potion',
+};
+const FIX_COST = { wood: 3, stone: 3 }, FIX_HP = 30; // 🛡️ 습격 때 촌장 집에서 마을 고치기
+const RAID_AT = 0.56; // 🌙 밤 습격이 오는 때 (하루 중)
 // 제작대 줄: 무기(+방패) / 옷 / 블록(+재료) / 음식 / 물약
 const recipeGroup = r => {
   if (WEAPONS[r.result] || r.result === 'shield') return 'weapon';
@@ -499,7 +509,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=34';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 167;
+const GAME_V = 168;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -1825,7 +1835,9 @@ const Craft = {
   el: null,
   open: false,
   resolve: null,
-  sel: 0, // 키보드로 가리키는 것: 레시피 번호, RECIPES.length 는 🚪 닫기
+  sel: 0, // 키보드로 가리키는 것: 보이는 카드 번호 (shown), shown.length 는 🚪 닫기
+  shown: [], // 지금 보이는 레시피 (RECIPES 번호)
+  only: null, // 이곳에서 만들 수 있는 것 (CRAFT_AT)
 
   init() {
     this.el = { overlay: $('#craft-overlay'), list: $('#recipes') };
@@ -1844,7 +1856,7 @@ const Craft = {
   onKey(e) {
     // 제작대가 받은 키는 게임 쪽(공격, Q 고르는 칸)으로 넘기지 않는다 (닫히자마자 공격/고르는 칸이 열리지 않게)
     e.stopImmediatePropagation();
-    const n = RECIPES.length + 1;
+    const n = this.shown.length + 1;
     const step = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }[e.code];
     const vert = { ArrowUp: -1, KeyW: -1, ArrowDown: 1, KeyS: 1 }[e.code];
     if (step || vert) {
@@ -1855,8 +1867,9 @@ const Craft = {
     } else if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
       e.preventDefault();
       Sfx.click();
-      if (this.sel === RECIPES.length) this.close();
-      else if (this.canMake(RECIPES[this.sel])) this.make(RECIPES[this.sel]);
+      const r = RECIPES[this.shown[this.sel]];
+      if (this.sel === this.shown.length) this.close();
+      else if (this.canMake(r)) this.make(r);
       else Sfx.soft();
     } else if (e.code === 'Escape' || e.code === 'KeyQ') {
       e.preventDefault();
@@ -1900,15 +1913,17 @@ const Craft = {
       Object.entries(r.needs).every(([type, n]) => this.has(type, n));
   },
   // 집 위 🔨 알림은 새 무기(방패)나 옷을 만들 수 있을 때만 (블록은 자주 만들 수 있어서 알림을 띄우지 않는다)
-  canMakeAny() { return RECIPES.some(r => ['weapon', 'wear'].includes(recipeGroup(r)) && this.canMake(r)); },
+  canMakeAny(only = CRAFT_AT.forge) { return RECIPES.some(r => only(r) && this.canMake(r)); },
 
   // place: 위에 보이는 곳 그림 (🏠 집 / ⛺ 텐트 / ⚒️ 대장간)
-  show(place = '🏠') {
+  show(place = '⚒️', only = CRAFT_AT.forge) {
     this.open = true;
+    this.only = only;
+    this.shown = RECIPES.map((r, i) => i).filter(i => only(RECIPES[i]));
     $('.craft-title').textContent = `${place} 🔨`;
-    // 처음엔 만들 수 있는 첫 무기, 없으면 🚪 닫기를 가리킨다
-    const ready = RECIPES.findIndex(r => this.canMake(r));
-    this.sel = ready >= 0 ? ready : RECIPES.length;
+    // 처음엔 만들 수 있는 첫 것, 없으면 🚪 닫기를 가리킨다
+    const ready = this.shown.findIndex(i => this.canMake(RECIPES[i]));
+    this.sel = ready >= 0 ? ready : this.shown.length;
     this.render();
     this.el.overlay.classList.remove('hidden');
     return new Promise(res => { this.resolve = res; });
@@ -1944,8 +1959,8 @@ const Craft = {
     };
     const lang = Store.settings.lang === 'en';
     // sel 번호가 RECIPES 순서와 같도록 RECIPES 는 줄 순서대로 적혀 있다
-    const row = (icon, title, group) => `<div class="recipe-row"><div class="recipe-group"><span>${icon}</span>${title}</div>` +
-      `<div class="recipe-cards">${RECIPES.map((r, i) => (recipeGroup(r) === group ? card(r, i) : '')).join('')}</div></div>`;
+    const row = (icon, title, group) => (this.shown.some(i => recipeGroup(RECIPES[i]) === group) ? `<div class="recipe-row"><div class="recipe-group"><span>${icon}</span>${title}</div>` +
+      `<div class="recipe-cards">${this.shown.map(i => (recipeGroup(RECIPES[i]) === group ? card(RECIPES[i], i) : '')).join('')}</div></div>` : '');
     this.el.list.innerHTML = row('⚔️', lang ? 'Weapons' : '무기', 'weapon') + row('👕', lang ? 'Clothes' : '옷', 'wear') +
       row('🧱', lang ? 'Blocks' : '블록', 'block') + row('🍖', lang ? 'Food' : '음식', 'food') + row('⚗️', lang ? 'Potions' : '물약', 'potion');
     this.markSel();
@@ -1974,7 +1989,8 @@ const Craft = {
     if (Store.settings.lang === 'en') Speech.speak(`${w.en}!`, 'en');
     else Speech.speak(`${josa(w.ko, '을', '를')} 만들었어요!`, 'ko');
     Game.renderInventory();
-    this.sel = RECIPES.indexOf(r); // 방금 만든 것을 계속 가리킨다 (마우스로 눌러 만들어도)
+    this.sel = this.shown.indexOf(RECIPES.indexOf(r)); // 방금 만든 것을 계속 가리킨다 (마우스로 눌러 만들어도)
+    if (recipeGroup(r) === 'block') Quests.onAct('block', r.count || 1);
     this.render();
   },
 
@@ -2148,13 +2164,15 @@ const SKILL_KEYS = ['KeyZ', 'KeyX', 'KeyV', 'KeyR'];
 // open: 처음부터 다 지어진 건물 (🏘️ 마을 1: 재료 모으기가 너무 힘들어서). 나중에 마을 2 건물은 open 없이 → 재료를 채워서 짓는다
 const TOWN = [
   { id: 'hall',    open: true, emoji: '🏛️', ko: '촌장 집',   en: 'Chief hall', at: [3, -9],  needs: { wood: 20, stone: 15, brick: 6, clover: 3 },
-    roof: '#1e88e5', wall: '#ffe0b2', desc: ['마을의 중심. 촌장님이 돌아와요', 'Heart of the village. The chief returns'] },
+    roof: '#1e88e5', wall: '#ffe0b2', desc: ['마을 사람들의 부탁을 한눈에 · 밤 습격 때 마을 고치기', 'All village requests · repair the village in a raid'] },
   { id: 'forge',   open: true, emoji: '⚒️', ko: '대장간',    en: 'Forge',      at: [9, -3],  needs: { stone: 25, wood: 10, gem: 3 },
-    roof: '#616161', wall: '#bcaaa4', desc: ['집 앞에서 무기 · 옷 만들기', 'Craft gear right by home'] },
+    roof: '#616161', wall: '#bcaaa4', desc: ['무기 · 방패 · 옷 · 장신구 만들기와 강화', 'Make and upgrade weapons, shields, clothes, jewelry'] },
   { id: 'kitchen', open: true, emoji: '🍲', ko: '화덕',      en: 'Kitchen',    at: [-9, -3], needs: { stone: 15, wood: 10, meat: 5, honey: 3 },
-    roof: '#e53935', wall: '#fff3e0', desc: ['음식 · 물약 만들기', 'Cook food and potions'] },
+    roof: '#e53935', wall: '#fff3e0', desc: ['케이크 · 물약 만들기와 요리', 'Make cakes and potions, cook meals'] },
+  { id: 'workshop', open: true, emoji: '🧱', ko: '블럭공방', en: 'Block workshop', at: [7, 11], needs: { wood: 15, stone: 15 },
+    roof: '#8d6e63', wall: '#ffccbc', desc: ['벽돌 · 문 · 다리 · 횃불 · 울타리 · 망루 · 덫 만들기', 'Make bricks, doors, bridges, torches, fences, towers, snares'] },
   { id: 'farm',    open: true, emoji: '🥕', ko: '밭',        en: 'Farm',       at: [-21, 9], // 마을 왼쪽 끝 (변두리) needs: { wood: 10, sapling: 6, carrot: 8, apple: 5 },
-    desc: ['당근 · 사과를 길러요', 'Grow carrots and apples'] },
+    desc: ['당근 · 사과 · 꽃을 길러요', 'Grow carrots, apples and flowers'] },
   { id: 'pen',     open: true, emoji: '🐾', ko: '동물 우리', en: 'Animal pen', at: [-7, 10], size: 3, needs: { wood: 20, leather: 6, thorn: 6 },
     desc: ['동물을 맡기면 재료를 모아 줘요', 'Animals here make materials for you'] },
 ];
@@ -2168,6 +2186,8 @@ const NPCS = {
     hi: ['맛있는 걸 먹으면 힘이 나요!', 'Good food makes you strong!'] },
   farmer: { emoji: '👨‍🌾', ko: '농부',    en: 'Farmer',  home: 'farm',
     hi: ['씨앗을 심으면 쑥쑥 자라요!', 'Plant seeds and watch them grow!'] },
+  carpenter: { emoji: '👷', ko: '목수',  en: 'Carpenter', home: 'workshop',
+    hi: ['집 지을 블록은 여기서 만들어요!', 'Blocks for building are made here!'] },
   granny: { emoji: '👵', ko: '펫 할머니', en: 'Granny',  home: 'pen',
     hi: ['동물 친구들은 내가 돌봐 줄게', "I'll look after your animal friends"] },
 };
@@ -2202,6 +2222,7 @@ const FARM_PLOTS = 4;
 const CROPS = {
   carrot: { seed: 'carrot',  give: 'carrot', n: 3, min: 6 },
   apple:  { seed: 'sapling', give: 'apple',  n: 3, min: 10 },
+  flower: { seed: 'flower',  give: 'flower', n: 3, min: 4 },
 };
 // 🐾 우리: 4마리까지. 10분마다 그 동물 재료 하나 (5개까지 모아 둔다)
 const PEN_MAX = 12, PEN_MS = 10 * 60 * 1000, PEN_CAP = 5;
@@ -7168,10 +7189,11 @@ const Town = {
     else if (k === 'craft') {
       this.panel.ov.remove(); this.panel = null;
       Game.state = 'craft';
-      await Craft.show(b.def.emoji);
+      await Craft.show(b.def.emoji, CRAFT_AT[b.id]);
       Game.state = 'play';
       return;
     }
+    else if (k === 'fix') Village.fix();
     else if (k === 'qtake') Quests.take(x);
     else if (k === 'qdone') Quests.finish(x);
     else if (k === 'enh') Village.enhance(x);
@@ -7219,12 +7241,25 @@ const Village = {
 
   html(id) {
     if (id === 'hall') {
-      return `<div class="vg-sec"><b>${tr('🏘️ 마을', '🏘️ Village')} ${Town.count()}/${TOWN.length}</b><div class="vg-town">${TOWN.map(t =>
+      // 📋 마을 할 일판: 다른 마을 사람들의 부탁도 여기서 받고 끝낸다
+      const others = Object.keys(NPCS).filter(k => k !== 'chief' && Town.npcAt(NPCS[k].home));
+      const board = `<div class="vg-sec vg-board"><b>📋 ${tr('마을 할 일판', 'Village request board')}</b>${others.map(k => Quests.panelHtml(k)).join('')}</div>`;
+      // 🛡️ 마을 지키기: 다음 밤까지 · 습격 중이면 재료로 마을 고치기
+      const raid = ['warn', 'wave', 'break'].includes(Raid.st), toNight = Math.ceil(((RAID_AT - DayNight.phase() + 1) % 1) * DayNight.CYCLE / 60000);
+      const guard = `<div class="vg-sec"><b>🛡️ ${tr('마을 지키기', 'Village defense')}</b>` + (raid
+        ? `<div class="vg-row"><span class="vg-ic">🏠</span><i>${tr('마을', 'Village')} ${Math.round(Raid.hp)}/${Raid.maxHp}<small>${tr(`고치면 +${FIX_HP}`, `Repair +${FIX_HP}`)}</small></i><span class="vg-need">${this.needHtml(FIX_COST)}</span>` +
+          `<button data-act="fix"${this.hasAll(FIX_COST) && Raid.hp < Raid.maxHp ? '' : ' disabled'}>🔨 ${tr('고치기', 'Repair')}</button></div>`
+        : `<div class="vg-now">🌙 ${tr(`다음 밤 습격까지 ${toNight}분`, `Next night raid in ${toNight} min`)} · ${tr('🧱 블럭공방에서 울타리 · 망루를 만들어 둬요', 'Build fences and towers at the 🧱 workshop')}</div>`) + '</div>';
+      return board + guard + `<div class="vg-sec"><b>${tr('🏘️ 마을', '🏘️ Village')} ${Town.count()}/${TOWN.length}</b><div class="vg-town">${TOWN.map(t =>
         `<span class="${Town.built(t.id) ? 'ok' : 'no'}">${Town.built(t.id) ? t.emoji : '🏚️'}<i>${tr(t.ko, t.en)}</i>${Town.built(t.id) ? '' : `<small>${Math.round(Town.ratio(t.id) * 100)}%</small>`}</span>`).join('')}</div></div>`;
+    }
+    if (id === 'workshop') {
+      return `<button class="tw-all vg-craft" data-act="craft">🧱 ${tr('블록 만들기', 'Make blocks')}</button>` +
+        `<div class="vg-sec"><small>${tr('🧱 벽돌 · 🚪 문 · 🌉 다리 · 🔥 횃불 · 🌵 가시 울타리 · 🏹 망루 · 🪤 덫', '🧱 brick · 🚪 door · 🌉 bridge · 🔥 torch · 🌵 fence · 🏹 tower · 🪤 snare')}</small></div>`;
     }
     if (id === 'forge') {
       const list = [...Game.gear].sort((a, b) => (Object.values(Game.equip).includes(`g:${b.u}`) - Object.values(Game.equip).includes(`g:${a.u}`)) || b.r - a.r);
-      return `<button class="tw-all vg-craft" data-act="craft">🔨 ${tr('만들기', 'Craft')}</button>` +
+      return `<button class="tw-all vg-craft" data-act="craft">🔨 ${tr('무기 · 옷 만들기', 'Make weapons · clothes')}</button>` +
         `<div class="vg-sec"><b>⚒️ ${tr('강화 (실패해도 장비는 그대로)', 'Upgrade (gear is safe on fail)')}</b>${list.map(g => {
           const id2 = `g:${g.u}`, def = gearDef(id2), e = g.e | 0, worn = Object.values(Game.equip).includes(id2);
           if (e >= ENH_MAX) return `<div class="vg-row">${iconHtml(def)}<i class="rar-name rar${g.r}">${itemNames(def).main}${worn ? ' 👕' : ''}</i><em>MAX</em></div>`;
@@ -7235,7 +7270,7 @@ const Village = {
     }
     if (id === 'kitchen') {
       const cur = Game.mealOn() ? MEALS.find(m => m.id === Game.meal.id) : null;
-      return `<button class="tw-all vg-craft" data-act="craft">🔨 ${tr('만들기 (음식 · 물약)', 'Craft (food · potions)')}</button>` +
+      return `<button class="tw-all vg-craft" data-act="craft">🔨 ${tr('케이크 · 물약 만들기', 'Make cakes · potions')}</button>` +
         `<div class="vg-sec"><b>🍲 ${tr('요리 (30분 힘이 나요, 하나만)', 'Cook (30 min buff, one at a time)')}</b>` +
         (cur ? `<div class="vg-now">${cur.icon} ${tr(cur.ko, cur.en)} · ${tr(...cur.desc)} · ${this.min(Game.meal.until - Date.now())}${tr('분', ' min')}</div>` : '') +
         MEALS.map(m => `<div class="vg-row"><span class="vg-ic">${m.icon}</span><i>${tr(m.ko, m.en)}<small>${tr(...m.desc)}</small></i><span class="vg-need">${this.needHtml(m.needs)}</span>` +
@@ -7245,11 +7280,12 @@ const Village = {
       const now = Date.now();
       return `<div class="vg-sec"><b>🥕 ${tr('내 밭', 'My farm')}</b><div class="vg-plots">${Game.farm.map((p, i) => {
         if (!p) return `<div class="vg-plot empty"><span>🟫</span><button data-act="plant:${i}:carrot"${(Game.inventory.carrot | 0) ? '' : ' disabled'}>🥕 ${tr('심기', 'Plant')}</button>` +
-          `<button data-act="plant:${i}:apple"${(Game.inventory.sapling | 0) ? '' : ' disabled'}>🌱→🍎</button></div>`;
+          `<button data-act="plant:${i}:apple"${(Game.inventory.sapling | 0) ? '' : ' disabled'}>🌱→🍎</button>` +
+          `<button data-act="plant:${i}:flower"${(Game.inventory.flower | 0) ? '' : ' disabled'}>🌷 ${tr('심기', 'Plant')}</button></div>`;
         const c = CROPS[p.c], left = p.at + c.min * 60000 - now;
         return left > 0 ? `<div class="vg-plot"><span>🌱</span><small>${this.min(left)}${tr('분', ' min')}</small><div class="vg-grow"><b style="width:${Math.round((1 - left / (c.min * 60000)) * 100)}%"></b></div></div>`
           : `<div class="vg-plot ripe"><span>${ITEMS[c.give].emoji}</span><button data-act="harvest:${i}">${tr('거두기', 'Harvest')} ×${c.n}</button></div>`;
-      }).join('')}</div><small>${tr('🥕 당근 1개 → 6분 뒤 당근 3개 · 🌱 묘목 → 10분 뒤 사과 3개 (게임을 꺼도 자라요)', '🥕 1 carrot → 3 carrots in 6 min · 🌱 sapling → 3 apples in 10 min (grows while away)')}</small></div>`;
+      }).join('')}</div><small>${tr('🥕 당근 1개 → 6분 뒤 당근 3개 · 🌱 묘목 → 10분 뒤 사과 3개 · 🌷 꽃 1개 → 4분 뒤 꽃 3개 (게임을 꺼도 자라요)', '🥕 1 carrot → 3 carrots in 6 min · 🌱 sapling → 3 apples in 10 min · 🌷 1 flower → 3 flowers in 4 min (grows while away)')}</small></div>`;
     }
     if (id === 'pen') {
       const mine = Monsters.list.filter(m => m.owner === Multi.sid && m.def);
@@ -7294,6 +7330,16 @@ const Village = {
     Game.writeSave();
   },
   // 🍲 요리
+  // 🛡️ 밤 습격 중 촌장 집: 재료를 내고 마을 체력 +FIX_HP (서버가 정한다)
+  fix() {
+    if (!['warn', 'wave', 'break'].includes(Raid.st) || !this.hasAll(FIX_COST) || Raid.hp >= Raid.maxHp) return;
+    this.pay(FIX_COST);
+    if (Multi.isGuest) Multi.send('vfix', 'H');
+    else Raid.hp = Math.min(Raid.maxHp, Raid.hp + FIX_HP);
+    Quests.onAct('fix');
+    Sfx.success();
+    toast(`🔨 ${tr('마을을 고쳤어요!', 'Village repaired!')} +${FIX_HP}`);
+  },
   cook(id) {
     const m = MEALS.find(x => x.id === id);
     if (!m || !this.hasAll(m.needs)) return;
@@ -8014,6 +8060,7 @@ const Quests = {
     } else if (npc === 'smith') q = r < 0.3 ? { k: 'act', t: 'enhance', n: 1 } : bring([['stone', 8], ['wood', 8], ['leather', 3]]);
     else if (npc === 'cook') q = r < 0.3 ? { k: 'act', t: 'cook', n: 1 } : bring([['meat', 3], ['fish', 2], ['honey', 2], ['apple', 3]]);
     else if (npc === 'farmer') q = r < 0.4 ? { k: 'act', t: 'harvest', n: 1 } : bring([['carrot', 4], ['apple', 3], ['flower', 3]]);
+    else if (npc === 'carpenter') q = r < 0.4 ? { k: 'act', t: 'block', n: kidN(4) } : bring([['wood', 8], ['stone', 8], ['thorn', 3]]);
     else q = r < 0.4 ? { k: 'act', t: 'tame', n: 1 } : r < 0.65 ? { k: 'act', t: 'pen', n: 1 } : bring([['meat', 2], ['carrot', 3], ['string', 3]]);
     q.npc = npc; q.c = 0;
     q.xp = Math.round((30 + lv * 10) * (q.k === 'kill' || q.t === 'chest' ? 1.3 : 1));
@@ -8034,7 +8081,7 @@ const Quests = {
     if (q.k === 'bring') { const d = ITEMS[q.t]; return { ko: `${d.emoji} ${d.ko} ${q.n}개 가져오기`, en: `Bring ${q.n} ${d.emoji} ${d.en}`, icon: d.emoji }; }
     if (q.k === 'build') { const d = Town.def(q.t); return { ko: `${d.emoji} ${d.ko} 다시 짓기`, en: `Rebuild the ${d.emoji} ${d.en}`, icon: d.emoji }; }
     const A = { chest: ['🎁', '미로 보물 상자 열기', 'Open a maze chest'], enhance: ['⚒️', '장비 강화 해 보기', 'Upgrade gear once'], cook: ['🍲', '요리 하나 만들기', 'Cook a meal'],
-      harvest: ['🥕', '밭에서 거두기', 'Harvest the farm'], raid: ['🌙', '밤 습격 막아 내기', 'Defend a night raid'], tame: ['💕', '동물 길들이기', 'Tame an animal'], pen: ['🐾', '우리에 동물 맡기기', 'Leave an animal in the pen'] }[q.t];
+      harvest: ['🥕', '밭에서 거두기', 'Harvest the farm'], block: ['🧱', '블록 만들기', 'Make blocks'], fix: ['🔨', '습격 때 마을 고치기', 'Repair the village in a raid'], raid: ['🌙', '밤 습격 막아 내기', 'Defend a night raid'], tame: ['💕', '동물 길들이기', 'Tame an animal'], pen: ['🐾', '우리에 동물 맡기기', 'Leave an animal in the pen'] }[q.t];
     return { ko: `${A[0]} ${A[1]}`, en: `${A[0]} ${A[2]}`, icon: A[0] };
   },
   take(npc) {
@@ -8061,7 +8108,7 @@ const Quests = {
     Game.writeSave();
   },
   onKill(type) { let ch = false; for (const q of Game.quests) if (q.k === 'kill' && q.t === type && q.c < q.n) { q.c++; ch = true; if (q.c === q.n) this.ready(q); } if (ch) this.render(); },
-  onAct(t) { let ch = false; for (const q of Game.quests) if (q.k === 'act' && q.t === t && q.c < q.n) { q.c++; ch = true; this.ready(q); } if (ch) this.render(); },
+  onAct(t, n = 1) { let ch = false; for (const q of Game.quests) if (q.k === 'act' && q.t === t && q.c < q.n) { q.c = Math.min(q.n, q.c + n); ch = true; if (q.c >= q.n) this.ready(q); } if (ch) this.render(); },
   ready(q) { Sfx.gain(); toast(`✅ ${tr(this.text(q).ko, this.text(q).en)} → ${NPCS[q.npc].emoji} ${tr(NPCS[q.npc].ko, NPCS[q.npc].en)}`); },
   // 머리 위: ❗ 새 의뢰 / ✅ 다 했어요 / … 하는 중
   marker(npc) {
@@ -9340,6 +9387,8 @@ const Multi = {
       const m = Monsters.list.find(mm => mm.id === args[0]);
       if (m && m.owner === from.sid) { Monsters.cheer(m); this.send('yum', from.sid, m.type); }
       else if (m && Monsters.tame(m, from.sid)) this.send('tamed', from.sid, m.type);
+    } else if (kind === 'vfix' && this.isHost) {
+      if (['warn', 'wave', 'break'].includes(Raid.st)) Raid.hp = Math.min(Raid.maxHp, Raid.hp + FIX_HP);
     } else if (kind === 'penIn' && this.isHost) {
       const m = Monsters.list.find(mm => mm.id === args[0] && mm.owner === from.sid);
       if (m) Monsters.list.splice(Monsters.list.indexOf(m), 1);
@@ -9633,13 +9682,13 @@ const Render = {
     this.drawSwampDark();
     Particles.drawGlow(ctx, wx => (wx - this.camX) * this.scale, wy => (wy - this.camY) * this.scale, this.scale);
     const stHere = World.stageAtPx(Player.x, Player.y);
-    if (stHere === MAP.VILLAGE) this.drawEdgeArrow(World.door.x * T + T / 2, World.door.y * T, '🏠', Craft.canMakeAny() ? '🔨' : '');
+    if (stHere === MAP.VILLAGE) this.drawEdgeArrow(World.door.x * T + T / 2, World.door.y * T, '🏠', '');
     for (const p of World.portals || []) if (p.map === stHere && (p.side === 'N' || p.toMap === MAP.VILLAGE || stHere === MAP.VILLAGE)) this.drawEdgeArrow((p.x + 0.5) * T, (p.y + 0.5) * T, MAP_INFO[p.toMap][0], '🚪');
     const peers = Multi.visiblePeers().filter(p => World.stageAtPx(p.x, p.y) === stHere);
     const boss = Monsters.bossIn(World.stageAtPx(Player.x, Player.y));
     if (boss) this.drawEdgeArrow(boss.x, boss.y, boss.def.emoji, '');
     const stNow = World.stageAtPx(Player.x, Player.y), bench = World.stationIn(stNow);
-    if (bench) this.drawEdgeArrow(bench.x * T + T / 2, bench.y * T, STATION_EMOJI[bench.kind], Craft.canMakeAny() ? '🔨' : '');
+    if (bench) this.drawEdgeArrow(bench.x * T + T / 2, bench.y * T, STATION_EMOJI[bench.kind], Craft.canMakeAny(CRAFT_AT.station) ? '🔨' : '');
     for (const g of World.stageGates || []) {
       if (g && World.tile(g.x, g.y) === TILE.GOLD_TREE && World.stageAt(g.x, g.y) === stNow) this.drawEdgeArrow(g.x * T + T / 2, g.y * T, '✨', '🌳');
     }
@@ -10062,7 +10111,7 @@ const Render = {
       const top = by - T * 1.25, roofTop = by - T * 2.05;
       rect(x0 + 5, top, w - 10, by - top - 2, d.wall);
       c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 1; c.strokeRect(x0 + 5.5, top + 0.5, w - 11, by - top - 3);
-      if (b.id === 'forge') for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) rect(x0 + 7 + k * 13 + (r % 2) * 5, top + 3 + r * 9, 10, 6, '#a1887f');
+      if (b.id === 'forge' || b.id === 'workshop') for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) rect(x0 + 7 + k * 13 + (r % 2) * 5, top + 3 + r * 9, 10, 6, b.id === 'forge' ? '#a1887f' : '#e57373');
       c.fillStyle = d.roof;
       c.beginPath(); c.moveTo(x0 - 2, top + 3); c.lineTo(cx, roofTop); c.lineTo(x0 + w + 2, top + 3); c.closePath(); c.fill();
       c.fillStyle = 'rgba(255,255,255,.18)';
@@ -10267,7 +10316,7 @@ const Render = {
       }
     }
     // 제작대 표시: 🔨 (새 무기/옷을 만들 수 있으면 통통 뛴다)
-    const ready = Craft.canMakeAny(), hop = ready ? Math.abs(Math.sin(time * 4)) * 5 : Math.sin(time * 2) * 1.5;
+    const ready = Craft.canMakeAny(CRAFT_AT.station), hop = ready ? Math.abs(Math.sin(time * 4)) * 5 : Math.sin(time * 2) * 1.5;
     ctx.restore();
     this.later(ctx => {
       ctx.textAlign = 'center';
@@ -10997,9 +11046,11 @@ const Render = {
   },
 
   // 만들 수 있는 무기가 있으면 집 위에 🔨 가 통통 튄다
+  // 만들 수 있는 무기 · 옷이 있으면 ⚒️ 대장간 위에 🔨 가 통통 튄다
   drawCraftHint(time) {
-    if (!Craft.canMakeAny()) return;
-    const x = World.door.x * T + T / 2, y = World.house.y * T - 10 + Math.sin(time * 5) * 4;
+    const f = (World.town || []).find(t => t.id === 'forge');
+    if (!f || !Craft.canMakeAny()) return;
+    const x = (f.x + townSize(f) / 2) * T, y = f.y * T - T * 1.3 + Math.sin(time * 5) * 4;
     this.later(ctx => this.drawHammer(ctx, x, y));
   },
   drawHammer(ctx, x, y) {
@@ -12221,19 +12272,29 @@ const Game = {
     this.state = 'craft';
     Input.reset();
     Sfx.door();
-    toast(`${STATION_EMOJI[st.kind]} ${tr(st.kind === 'tent' ? '클로버 텐트' : '대장간', st.kind === 'tent' ? 'Clover tent' : 'Forge')}`);
-    await Craft.show(STATION_EMOJI[st.kind]);
+    toast(`${STATION_EMOJI[st.kind]} ${tr(st.kind === 'tent' ? '클로버 텐트 · 💤 쉬었어요' : '대장간 · 💤 쉬었어요', st.kind === 'tent' ? 'Clover tent · rested' : 'Forge · rested')}`);
+    this.hearts = Game.maxHearts; this.renderHearts();
+    await Craft.show(STATION_EMOJI[st.kind], CRAFT_AT.station);
     this.state = 'play';
   },
 
-  // 집에 들어가면: 체력 회복 → 제작대
+  // 🏠 집에 들어가면: 💤 잠자기 (HP · MP 가득). 만들기는 마을 건물에서
   async enterHome() {
     this.state = 'craft';
     Input.reset();
     Sfx.door();
+    const ov = document.createElement('div');
+    ov.className = 'overlay sleep-overlay';
+    ov.innerHTML = `<div class="sleep-box"><div class="sleep-z">💤</div><b>${tr('쿨쿨... 푹 잤어요!', 'Zzz... What a good sleep!')}</b><small>❤️ HP · 💧 MP ${tr('가득', 'full')}</small></div>`;
+    document.body.appendChild(ov);
+    if (Store.settings.lang !== 'en') Speech.speak('쿨쿨, 푹 잤어요!', 'ko');
+    await delay(1800);
+    ov.remove();
     this.hearts = Game.maxHearts;
+    this.mp = MP_MAX;
     this.renderHearts();
-    await Craft.show();
+    this.renderMp(true);
+    Sfx.success();
     Player.reset();
     this.wasOnDoor = false;
     this.state = 'play';

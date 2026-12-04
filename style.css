@@ -1256,6 +1256,16 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
   .status-card .lvbar .xp b, .status-card .lvbar .mp b { font-size: 9px; line-height: 9px; }
 }
 
+/* 📋 촌장 집 할 일판: 마을 사람은 작게 (얼굴 + 이름만) */
+.vg-board .vg-npc { padding: 2px 8px; margin-top: 6px; }
+.vg-board .vg-npc p { display: none; }
+.vg-board .vg-face img { height: 26px; }
+.vg-board .vg-face { font-size: 22px; }
+.sleep-overlay { background: rgba(20, 24, 60, .72); }
+.sleep-box { margin: auto; text-align: center; color: #fff; display: flex; flex-direction: column; gap: 8px; align-items: center; font-size: 20px; }
+.sleep-box small { font-size: 15px; opacity: .85; }
+.sleep-z { font-size: 64px; animation: sleepz 1.2s ease-in-out infinite; }
+@keyframes sleepz { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-12px) scale(1.12); } }
 .room-badge.off { background: #ffcdd2; border-color: #e53935; } /* 📴 서버와 끊김 */
 
 /* 📒 단어장 */
