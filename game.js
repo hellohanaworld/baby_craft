@@ -510,7 +510,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=34';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 169;
+const GAME_V = 170;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -8730,6 +8730,196 @@ const DayNight = {
   },
 };
 
+// ============================================================
+// 🏨 Inn — 집 안: 위에서 본 여관. 복도 + 방 4개 (방마다 침대). 걸어서 (또는 방을 눌러서) 빈 방 침대에 들어가면
+// 이불을 덮고 쿨쿨 (SLEEP_SEC 초) → HP · MP 가득. 다른 사람이 자는 방은 문이 닫혀 있고 이름이 붙는다
+// ============================================================
+const Inn = {
+  W: 560, H: 380, SC: 1.35, // 캐릭터 크기 (장면 안)
+  ROOM_COL: ['#90caf9', '#f48fb1', '#a5d6a7', '#ffcc80'], // 방마다 이불 색
+  FLOOR_COL: ['#e3f2fd', '#fce4ec', '#e8f5e9', '#fff3e0'],
+  rooms() {
+    return [0, 1, 2, 3].map(i => {
+      const x = 20 + i * 130;
+      return { i, x, y: 20, w: 130, h: 200, dx: x + 65, bed: { x: x + 30, y: 34, w: 70, h: 104 } };
+    });
+  },
+  // 막힌 곳 (네모 [x, y, w, h]): 벽, 문 닫힌 방, 침대
+  walls(beds) {
+    const t = 10, L = [[10, 10, 540, t], [10, 10, t, 360], [540, 10, t, 360], [10, 360, 240, t], [310, 360, 240, t]];
+    for (const r of this.rooms()) {
+      L.push([r.x, 214, r.w / 2 - 24, t], [r.dx + 24, 214, r.w / 2 - 24, t]);
+      if (beds[r.i]) L.push([r.dx - 24, 214, 48, t]); // 누가 자고 있다: 문 닫힘
+      L.push([r.bed.x, r.bed.y, r.bed.w, r.bed.h]);
+      if (r.i) L.push([r.x - 5, 10, 10, 214]); // 방 사이 벽
+    }
+    return L;
+  },
+  hit(x, y, L) { return L.some(([wx, wy, ww, wh]) => x + 9 > wx && x - 9 < wx + ww && y + 2 > wy && y - 10 < wy + wh); },
+  run() {
+    return new Promise(done => {
+      const ov = document.createElement('div');
+      ov.className = 'overlay inn-overlay';
+      ov.innerHTML = `<div class="inn-box"><h2>🏨 ${tr('우리 집 여관', 'Our house inn')} <small>${tr('빈 방 침대로 걸어가거나 방을 눌러요 · 1~4', 'Walk to an empty bed or tap a room · 1-4')}</small></h2>` +
+        `<canvas class="inn-cv"></canvas><p class="inn-msg"></p><button class="inn-out" data-out="1">🚪 ${tr('나가기', 'Leave')} (Esc)</button></div>`;
+      document.body.appendChild(ov);
+      const cv = ov.querySelector('canvas'), dpr = Math.min(2, devicePixelRatio || 1), c = cv.getContext('2d');
+      cv.width = this.W * dpr; cv.height = this.H * dpr;
+      const me = { x: 280, y: 345, dir: 'up', moving: false, walkT: 0 };
+      const keys = new Set();
+      let route = [], sleepAt = 0, raf = 0, last = performance.now(), msg = '';
+      const finish = slept => {
+        cancelAnimationFrame(raf);
+        removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true);
+        ov.remove();
+        done(slept);
+      };
+      // 방으로 가는 길: 복도 → 그 방 문 → 침대 앞
+      const goRoom = i => {
+        if (sleepAt) return;
+        const r = this.rooms()[i], beds = Game.bedsNow();
+        if (beds[i]) { Sfx.soft(); msg = `🔒 ${i + 1}${tr('호실은', '')} ${beds[i].name} ${tr('이(가) 자고 있어요', 'is sleeping there')}`; return; }
+        const inRoom = me.y < 214 ? this.rooms().find(q => me.x > q.x && me.x < q.x + q.w) : null;
+        route = [];
+        if (inRoom && inRoom.i !== i) route.push({ x: inRoom.dx, y: 200 }, { x: inRoom.dx, y: 280 });
+        else if (!inRoom) route.push({ x: me.x, y: 280 });
+        route.push({ x: r.dx, y: 280 }, { x: r.dx, y: 190 }, { x: r.bed.x + r.bed.w / 2, y: r.bed.y + r.bed.h + 14 });
+        msg = '';
+      };
+      const kd = e => {
+        e.stopImmediatePropagation();
+        if (['Escape', 'KeyQ'].includes(e.code)) { e.preventDefault(); if (!sleepAt) finish(false); return; }
+        const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+        if (n >= 0 && !e.repeat) { goRoom(n); return; }
+        if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) { const f = Game.bedsNow().findIndex(o => !o); if (f >= 0) goRoom(f); e.preventDefault(); return; }
+        if (KEYMAP[e.code]) { keys.add(e.code); route = []; e.preventDefault(); }
+      };
+      const ku = e => { keys.delete(e.code); };
+      addEventListener('keydown', kd, true); addEventListener('keyup', ku, true);
+      ov.addEventListener('pointerdown', e => {
+        if (e.target.closest('[data-out]')) { e.preventDefault(); if (!sleepAt) finish(false); return; }
+        if (e.target !== cv) return;
+        e.preventDefault();
+        const b = cv.getBoundingClientRect(), x = (e.clientX - b.left) * this.W / b.width, y = (e.clientY - b.top) * this.H / b.height;
+        const r = this.rooms().find(q => x > q.x && x < q.x + q.w && y > q.y && y < 222);
+        if (r) goRoom(r.i);
+        else if (y > 320 && Math.abs(x - 280) < 50) route = [{ x: 280, y: 380 }];
+        else route = [{ x: clamp(x, 30, 530), y: clamp(y, 240, 350) }];
+      });
+      const frame = now => {
+        const dt = Math.min(0.05, (now - last) / 1000); last = now;
+        const beds = Game.bedsNow(), L = this.walls(beds);
+        // 움직이기: 키보드 / 갈 길
+        let vx = 0, vy = 0;
+        if (!sleepAt) {
+          for (const k of keys) { const m = KEYMAP[k]; if (m) { vx += m[0]; vy += m[1]; } }
+          if (!vx && !vy && route.length) {
+            const g = route[0], dx = g.x - me.x, dy = g.y - me.y, d = Math.hypot(dx, dy);
+            if (d < 4) route.shift(); else { vx = dx / d; vy = dy / d; }
+          }
+        }
+        const d = Math.hypot(vx, vy);
+        me.moving = d > 0;
+        if (d) {
+          const sp = 150 * dt / d, nx = me.x + vx * sp, ny = me.y + vy * sp;
+          if (!this.hit(nx, me.y, L)) me.x = nx;
+          if (!this.hit(me.x, ny, L)) me.y = ny;
+          me.walkT += dt;
+          me.dir = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : vy > 0 ? 'down' : 'up';
+        }
+        // 침대에 닿았다: 빈 방이면 이불 덮고 쿨쿨
+        if (!sleepAt) for (const r of this.rooms()) {
+          const bd = r.bed;
+          if (me.x > bd.x - 6 && me.x < bd.x + bd.w + 6 && me.y > bd.y && me.y < bd.y + bd.h + 18 && !beds[r.i]) {
+            Game.bed = r.i; sleepAt = now; route = []; keys.clear();
+            Sfx.click();
+            if (Store.settings.lang !== 'en') Speech.speak('쿨쿨, 잘 자요!', 'ko');
+          }
+        }
+        // 문 밖으로 나가면 끝
+        if (!sleepAt && me.y > 368) { finish(false); return; }
+        if (sleepAt && now - sleepAt >= SLEEP_SEC * 1000) { finish(true); return; }
+        this.draw(c, dpr, Game.bedsNow(), me, sleepAt ? (now - sleepAt) / 1000 / SLEEP_SEC : 0, now / 1000);
+        ov.querySelector('.inn-msg').textContent = sleepAt ? `💤 ${tr('쿨쿨... 자고 일어나면 HP · MP 가 가득!', 'Zzz... wake up with full HP · MP!')}` : msg;
+        ov.querySelector('.inn-out').disabled = !!sleepAt;
+        raf = requestAnimationFrame(frame);
+      };
+      raf = requestAnimationFrame(frame);
+    });
+  },
+  // 사람 그리기 (장면 안, 조금 크게)
+  person(c, x, y, look, wear, e) {
+    c.save(); c.translate(x, y); c.scale(this.SC, this.SC);
+    const hat = { crown: { type: 'crown' }, hat: { type: 'leather' } }[wear.find(id => ITEMS[id]?.slot === 'head')] || look.hat;
+    if (!Hero.draw(c, 0, 0, e.dir, e, look, wear, hat, false, look.hero)) Render.drawChibi(c, 0, 0, e.dir, e, look, wear, hat, false);
+    c.restore();
+  },
+  draw(c, dpr, beds, me, sleepK, t) {
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, this.W, this.H);
+    const rect = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
+    const round = (x, y, w, h, r, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+    // 복도 마루
+    rect(10, 10, 540, 360, '#d7b98e');
+    c.strokeStyle = 'rgba(120,80,40,.25)'; c.lineWidth = 1;
+    for (let y = 230; y < 360; y += 16) { c.beginPath(); c.moveTo(20, y); c.lineTo(540, y); c.stroke(); }
+    // 복도 카펫 + 입구 매트
+    round(40, 262, 480, 40, 10, '#c62828'); round(46, 268, 468, 28, 8, '#e57373');
+    round(250, 330, 60, 26, 6, '#8d6e63');
+    // 방
+    for (const r of this.rooms()) {
+      const o = beds[r.i], bd = r.bed;
+      rect(r.x, r.y, r.w, 200, this.FLOOR_COL[r.i]);
+      round(r.x + 14, 150, r.w - 28, 46, 14, shade(this.FLOOR_COL[r.i], 0.88)); // 러그
+      rect(r.x + 50, 12, 30, 8, '#81d4fa'); // 창문
+      // 작은 탁자 + 등
+      round(r.x + 104, 44, 18, 18, 3, '#a1887f');
+      c.fillStyle = `rgba(255,236,150,${0.35 + 0.15 * Math.sin(t * 2 + r.i)})`; c.beginPath(); c.arc(r.x + 113, 50, 12, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#ffe082'; c.beginPath(); c.arc(r.x + 113, 50, 5, 0, Math.PI * 2); c.fill();
+      // 침대: 머리판 · 요 · 베개
+      round(bd.x - 4, bd.y - 6, bd.w + 8, 14, 5, '#795548');
+      round(bd.x, bd.y, bd.w, bd.h, 8, '#8d6e63');
+      round(bd.x + 4, bd.y + 4, bd.w - 8, bd.h - 8, 6, '#fafafa');
+      round(bd.x + 12, bd.y + 8, bd.w - 24, 20, 8, '#fffde7');
+      const sleeper = o ? o : null, mine = o && o.me;
+      if (sleeper) {
+        // 이불 덮고 자는 사람: 머리는 베개에, 몸은 이불 속
+        c.save(); c.beginPath(); c.rect(bd.x, bd.y - 40, bd.w, 86); c.clip();
+        this.person(c, bd.x + bd.w / 2, bd.y + 70 + Math.sin(t * 2) * 0.8, sleeper.look, sleeper.wear, { dir: 'down', moving: false, walkT: 0 });
+        c.restore();
+      }
+      // 이불 (자면 덮고, 아니면 개어 둔 것처럼 아래쪽에)
+      const top = sleeper ? bd.y + 44 + Math.sin(t * 2) * 1.2 : bd.y + 70;
+      round(bd.x + 2, top, bd.w - 4, bd.y + bd.h - 2 - top, 8, this.ROOM_COL[r.i]);
+      c.strokeStyle = shade(this.ROOM_COL[r.i], 0.8); c.lineWidth = 2;
+      c.beginPath(); c.moveTo(bd.x + 6, top + 8); c.lineTo(bd.x + bd.w - 6, top + 8); c.stroke();
+      if (sleeper) {
+        c.font = `${14 + 3 * Math.sin(t * 3)}px ${FONT_EMOJI}`; c.textAlign = 'center';
+        c.fillText('💤', bd.x + bd.w + 6, bd.y + 10 - ((t * 12) % 10));
+        c.font = `900 11px ${FONT_UI}`; c.lineWidth = 3; c.strokeStyle = '#fff'; c.fillStyle = mine ? '#1565c0' : '#6a1b9a';
+        c.strokeText(sleeper.name, r.dx, bd.y + bd.h + 24); c.fillText(sleeper.name, r.dx, bd.y + bd.h + 24);
+        if (mine) { round(r.x + 20, bd.y + bd.h + 32, r.w - 40, 7, 3, 'rgba(0,0,0,.15)'); round(r.x + 20, bd.y + bd.h + 32, (r.w - 40) * Math.min(1, sleepK), 7, 3, '#66bb6a'); }
+      }
+      // 방 번호 팻말 (복도 쪽)
+      round(r.dx - 22, 228, 44, 18, 6, o ? '#7e57c2' : '#fff8e1');
+      c.font = `900 11px ${FONT_UI}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = o ? '#fff' : '#5d4037';
+      c.fillText(o ? `${r.i + 1} 💤` : `${r.i + 1}${tr('호실', '')}`, r.dx, 237.5);
+      c.textBaseline = 'alphabetic';
+    }
+    // 벽 (나무 벽 + 윗면 밝게), 닫힌 문
+    for (const [x, y, w, h] of this.walls(beds)) {
+      if (h > 60 && w > 50) continue; // 침대는 벽이 아니다
+      if (h === 104) continue;
+      rect(x, y, w, h, '#6d4c41'); rect(x, y, w, Math.min(3, h), '#a1887f');
+    }
+    for (const r of this.rooms()) if (beds[r.i]) { rect(r.dx - 24, 214, 48, 10, '#a1887f'); c.fillStyle = '#ffd54f'; c.beginPath(); c.arc(r.dx + 16, 219, 2, 0, Math.PI * 2); c.fill(); }
+    // 입구
+    c.font = `900 11px ${FONT_UI}`; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(`🚪 ${tr('나가기', 'Exit')}`, 280, 348);
+    // 나 (자는 중이면 침대에 그렸다)
+    if (Game.bed < 0) this.person(c, me.x, me.y, Multi.myLook(), wornList(Game.equip), me);
+  },
+};
+
 // 가방에서 끌어서 땅에 놓은 것: 내 캐릭터에서 그 곳으로 포물선을 그리며 날아가 떨어진다.
 // 떨어지면 누구나 줍는 아이템 (손님은 방장에게 drop 으로 알린다). 4.5 칸보다 멀면 그만큼만
 const Toss = {
@@ -9858,6 +10048,7 @@ const Render = {
     Monsters.arrows.forEach(a => this.drawArrow(a));
     for (const p of peers) p.arrows.forEach(a => this.drawArrow(a));
     this.drawCraftHint(time);
+    this.drawHouseLabel();
   },
 
   // 🍄 늪 / 🧭 미로에 들어가면 화면이 어두워지고 내 둘레와 🔥 횃불 둘레만 밝다 (천천히 바뀐다)
@@ -11068,6 +11259,18 @@ const Render = {
 
   // 만들 수 있는 무기가 있으면 집 위에 🔨 가 통통 튄다
   // 만들 수 있는 무기 · 옷이 있으면 ⚒️ 대장간 위에 🔨 가 통통 튄다
+  // 🏠 가운데 집 위에 '집' 이름 (마을 건물 이름처럼)
+  drawHouseLabel() {
+    if (!World.house || World.stageAtPx(Player.x, Player.y) !== MAP.VILLAGE) return;
+    const x = World.door.x * T + T / 2, y = World.door.y * T - T * 0.75; // 문 위 통나무 벽 (가까이 와도 보이게)
+    this.later(ctx => {
+      ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `900 13px ${FONT_UI}`; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(62,39,35,.85)'; ctx.fillStyle = '#fff';
+      const label = `🏠 ${tr('집', 'Home')}`;
+      ctx.strokeText(label, x, y); ctx.fillText(label, x, y);
+      ctx.restore();
+    });
+  },
   drawCraftHint(time) {
     const f = (World.town || []).find(t => t.id === 'forge');
     if (!f || !Craft.canMakeAny()) return;
@@ -12303,65 +12506,15 @@ const Game = {
   bed: -1,
   bedsNow() {
     const rooms = Array.from({ length: INN_BEDS }, () => null);
-    for (const p of Multi.visiblePeers()) if (p.bed >= 0 && !rooms[p.bed]) rooms[p.bed] = { name: p.name };
-    if (this.bed >= 0) rooms[this.bed] = { name: this.playerName, me: true };
+    for (const p of Multi.visiblePeers()) if (p.bed >= 0 && !rooms[p.bed]) rooms[p.bed] = { name: p.name, look: Multi.peerLook(p), wear: p.wear || [] };
+    if (this.bed >= 0) rooms[this.bed] = { name: this.playerName, me: true, look: Multi.myLook(), wear: wornList(this.equip) };
     return rooms;
   },
   async enterHome() {
     this.state = 'craft';
     Input.reset();
     Sfx.door();
-    const ov = document.createElement('div');
-    ov.className = 'overlay inn-overlay';
-    document.body.appendChild(ov);
-    let sleepAt = 0, done = null;
-    const finished = new Promise(res => { done = res; });
-    const render = () => {
-      const rooms = this.bedsNow(), full = rooms.every(Boolean) && this.bed < 0;
-      const left = sleepAt ? Math.max(0, SLEEP_SEC - (performance.now() - sleepAt) / 1000) : 0;
-      ov.innerHTML = `<div class="inn-box"><h2>🏨 ${tr('우리 집 여관', 'Our house inn')} <small>${tr(`방 ${INN_BEDS}개 · 한 방에 한 명`, `${INN_BEDS} rooms · one each`)}</small></h2>` +
-        (full ? `<p class="inn-full">😢 ${tr('방이 꽉 찼어요! 조금 있다가 와요', 'All rooms are taken! Come back soon')}</p>` : '') +
-        `<div class="inn-rooms">${rooms.map((o, i) => {
-          const mine = o && o.me;
-          return `<div class="inn-room${o ? ' taken' : ''}${mine ? ' mine' : ''}" data-bed="${i}"><b>${i + 1}${tr('호실', '')}</b><span class="inn-bed">🛏️${o ? '<i class="inn-z">💤</i>' : ''}</span>` +
-            (mine ? `<em>${o.name}</em><div class="vg-grow"><b style="width:${Math.round((1 - left / SLEEP_SEC) * 100)}%"></b></div>`
-              : o ? `<em>${o.name}</em><small>${tr('쿨쿨 자는 중', 'sleeping')}</small>`
-              : `<small>${tr('비었어요', 'empty')}</small><button data-bed="${i}"${this.bed >= 0 ? ' disabled' : ''}>${tr(`${i + 1} 여기서 자기`, `${i + 1} Sleep here`)}</button>`) + '</div>';
-        }).join('')}</div>` +
-        (this.bed >= 0 ? `<p class="inn-msg">💤 ${tr('쿨쿨... 자고 일어나면 HP · MP 가 가득!', 'Zzz... wake up with full HP · MP!')}</p>` : `<button class="inn-out" data-out="1">🚪 ${tr('나가기', 'Leave')} (Esc)</button>`) + '</div>';
-    };
-    const pick = i => {
-      if (this.bed >= 0) return;
-      if (i == null) i = this.bedsNow().findIndex(o => !o);
-      if (i < 0 || this.bedsNow()[i]) { Sfx.soft(); return; }
-      this.bed = i; sleepAt = performance.now();
-      Sfx.click();
-      if (Store.settings.lang !== 'en') Speech.speak('쿨쿨, 잘 자요!', 'ko');
-      render();
-    };
-    const out = () => { if (this.bed < 0) done(); };
-    ov.addEventListener('pointerdown', e => {
-      const b = e.target.closest('button[data-bed]'), o = e.target.closest('[data-out]');
-      if (b) { e.preventDefault(); pick(+b.dataset.bed); } else if (o) { e.preventDefault(); out(); }
-    });
-    const key = e => {
-      e.stopImmediatePropagation(); e.preventDefault();
-      if (e.repeat) return;
-      const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
-      if (n >= 0 && n < INN_BEDS) pick(n);
-      else if (e.code === 'Space' || e.code === 'Enter') pick(null);
-      else if (e.code === 'Escape' || e.code === 'KeyQ') out();
-    };
-    addEventListener('keydown', key, true);
-    render();
-    const tick = setInterval(() => {
-      render();
-      if (sleepAt && performance.now() - sleepAt >= SLEEP_SEC * 1000) done(true);
-    }, 300);
-    const slept = await finished;
-    clearInterval(tick);
-    removeEventListener('keydown', key, true);
-    ov.remove();
+    const slept = await Inn.run();
     if (slept) {
       this.hearts = Game.maxHearts;
       this.mp = MP_MAX;

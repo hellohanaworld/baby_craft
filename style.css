@@ -1266,9 +1266,10 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
 .vg-board .vg-face { font-size: 22px; }
 /* 🏨 집 여관: 방 4개 */
 .inn-overlay { background: rgba(20, 24, 60, .7); }
-.inn-box { margin: auto; background: #fff8e1; border: 3px solid #8d6e63; border-radius: 18px; padding: 14px 16px; width: min(560px, calc(100vw - 32px)); text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.35); }
+.inn-box { margin: auto; background: #fff8e1; border: 3px solid #8d6e63; border-radius: 18px; padding: 12px 14px; width: min(620px, calc(100vw - 32px)); text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.35); }
 .inn-box h2 { margin: 0 0 10px; font-size: 22px; color: #4e342e; }
 .inn-box h2 small { font-size: 13px; color: #8d6e63; font-weight: 700; }
+.inn-cv { width: 100%; aspect-ratio: 560 / 380; display: block; border-radius: 12px; touch-action: none; cursor: pointer; }
 .inn-rooms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .inn-room { background: #ffe0b2; border: 2px solid #bcaaa4; border-radius: 12px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 130px; }
 .inn-room.taken { background: #d1c4e9; border-color: #9575cd; }
@@ -1282,7 +1283,7 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
 .inn-room button:disabled { opacity: .4; }
 .inn-room .vg-grow { width: 80%; }
 .inn-full { color: #c62828; font-weight: 800; margin: 0 0 8px; }
-.inn-msg { margin: 10px 0 0; font-weight: 800; color: #33691e; }
+.inn-msg { min-height: 1.3em; margin: 8px 0 0; font-weight: 800; color: #33691e; }
 .inn-out { margin-top: 10px; font: inherit; font-weight: 800; padding: 6px 16px; border-radius: 12px; border: 2px solid #6d4c41; background: #fff; cursor: pointer; }
 @media (max-width: 480px) { .inn-rooms { grid-template-columns: repeat(2, 1fr); } }
 .sleep-overlay { background: rgba(20, 24, 60, .72); }
