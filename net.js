@@ -11,7 +11,8 @@
 //   items  아이템 (방장이 쓴다)
 //   t/{칸} 캐거나 놓아서 바뀐 맵 칸 (누구나 쓴다. 같은 칸을 동시에 바꾸면 한 사람만 된다)
 //   town   🏚️ 마을 되살리기 (건물마다 넣은 재료 수. 누구나 쓴다)
-//   pen/{동물 id}  🐾 채널 공동 우리 { t, c, at, in, b?, grown?, p?, bt? } (누구나 맡기고 데려간다. 아기 · 자람은 서버가 쓴다)
+//   pen/{동물 id}  🐾 채널 공동 우리 { t, c, at, in, b?, grown?, p?, bt?, m?, k?, sz? } (누구나 맡기고 데려간다. 아기 · 자람은 서버가 쓴다)
+//   fam/{가족 id}  🐾 마을에 나온 동물 가족 { m: { 동물 id: { t, c, sz, r } } } (서버가 쓴다. 혼자 남은 동물을 길들이면 지운다)
 //   world  이 채널의 세상 { gen, seed, w, s: 보스 진행 } (서버가 쓴다. 서버가 꺼져도 t 와 같이 남아서, 다시 켜면 이어서)
 //   chars/{캐릭터 이름}  이 채널의 캐릭터 가방 (채널마다 따로: 새 채널은 Lv 1, 빈 가방부터)
 // rooms/0000/  🖥️ 메인 서버
@@ -126,7 +127,7 @@ export async function onChannels(cb) {
 // 새 기본 맵으로 바뀐 채널: 바뀐 칸 / 마을 / 캐릭터를 처음부터
 export async function resetWorld(code) {
   await connect();
-  await Promise.all(['t', 'town', 'chars', 'world', 'pen'].map(k => remove(path(code, k))));
+  await Promise.all(['t', 'town', 'chars', 'world', 'pen', 'fam'].map(k => remove(path(code, k))));
 }
 
 // 방이 열려 있는지 (열려 있으면 { seed, key, t }, 없으면 null)
@@ -216,6 +217,9 @@ function room(code, seed, sid) {
     },
     // 한 마리 바꾸기 (재료 받기: 두 사람이 같이 눌러도 한 번만). fn(cur) → 바꾼 값 / undefined (그만)
     penTx: (id, fn) => runTransaction(path(code, `pen/${id}`), fn),
+    // 🐾 마을 동물 가족
+    onFam: cb => onValue(path(code, 'fam'), s => cb(s.val() || {})),
+    famSet: v => update(path(code, 'fam'), v),
     // 방 정보가 바뀔 때마다 (방장이 나가면 null, 같은 번호로 다시 열면 다시 온다)
     onRoom: cb => onValue(path(code, 'host'), s => cb(s.val())),
     // 맵 칸: 처음 붙을 때 지금까지 바뀐 칸이 모두 오고, 그 뒤로는 바뀔 때마다 온다. 칸이 지워지면 null
