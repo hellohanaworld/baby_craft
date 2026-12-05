@@ -508,9 +508,9 @@ function itemNames(def) {
 // Store — localStorage 래퍼 (기기 안에만 저장)
 // ============================================================
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
-const NET_URL = './net.js?v=34';
+const NET_URL = './net.js?v=35';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 173;
+const GAME_V = 174;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -2229,7 +2229,7 @@ const CROPS = {
   apple:  { seed: 'sapling', give: 'apple',  n: 3, min: 10 },
   flower: { seed: 'flower',  give: 'flower', n: 3, min: 4 },
 };
-// 🐾 우리: 4마리까지. 10분마다 그 동물 재료 하나 (5개까지 모아 둔다)
+// 🐾 우리: 채널 공동 (v174, rooms/{채널}/pen) 12마리까지. 누구나 맡기고 누구나 데려간다 (데려간 사람 것). 10분마다 그 동물 재료 하나 (5개까지 모아 둔다)
 const PEN_MAX = 12, PEN_MS = 10 * 60 * 1000, PEN_CAP = 5;
 // 🍼 우리 번식: 같은 동물 다 큰 두 마리 (엄마·아빠와 자식 사이는 빼고) → 합사 5분 뒤 아기 (그다음은 30분마다).
 // 아기는 40% 크기로 태어나 게임 하루(밤낮 한 바퀴, 20분)마다 5%씩 자란다 → 100% 까지 게임 12일 (게임을 꺼도 시계로 자란다)
@@ -2242,6 +2242,15 @@ const penSize = p => BABY_SIZE + (1 - BABY_SIZE) * penGrow(p); // 지금 크기 
 const PEN_DIMS = [[3, 3], [5, 3], [7, 3], [7, 5], [7, 7]];
 const penId = () => Math.random().toString(36).slice(2, 8);
 const penGrow = p => (p.b ? clamp((Date.now() - p.b) / GROW_MS, 0, 1) : 1);
+// 🐾 우리 동물 하나 정리 (Firebase 에서 온 것 / 예전 가방 것) → { id, t, c, at, in, b?, grown?, p, bt }
+function penNorm(id, v) {
+  if (!v || !MONSTERS[v.t]) return null;
+  const now = Date.now();
+  return { id: String(id), t: v.t, c: v.c | 0, at: +v.at || now, in: +v.in || +v.at || now, ...(v.b ? { b: +v.b, grown: v.grown ? 1 : 0 } : {}),
+    p: Array.isArray(v.p) ? v.p.slice(0, 2).map(String) : [], bt: +v.bt || 0 };
+}
+// Firebase 에 쓸 모양 (id 는 칸 이름. undefined 가 있으면 안 써져서 빼고)
+const penStore = p => ({ t: p.t, c: p.c | 0, at: p.at, in: p.in, ...(p.b ? { b: p.b, grown: p.grown ? 1 : 0 } : {}), p: p.p || [], bt: p.bt || 0 });
 // 지금 우리 자리 { x, y, w, h } (칸): 처음 우리 칸에서 이어진 우리 칸(STATION) 전체를 감싸는 네모.
 // 넓힌 칸은 방에 남아서 모든 기기가 같다. 아이가 둘레에 친 울타리 안쪽으로 (어느 쪽으로든) 넓어진다
 let penRectCache = null;
@@ -7405,33 +7414,72 @@ const Village = {
   ripe() { return Game.farm.filter(p => p && Date.now() >= p.at + CROPS[p.c].min * 60000).length; },
   // 🐾 우리
   penReady(p) { return penGrow(p) < 1 ? 0 : Math.min(PEN_CAP, Math.floor((Date.now() - p.at) / PEN_MS)); },
-  // 🍼 아기 낳기 + 다 자람 (5초마다, 내 우리만). 게임을 꺼 둔 동안의 시간도 친다 (한 번에 아기 하나씩)
-  breedTick() {
-    if (SERVER_CH || !Town.built('pen') || !Game.pen.length) return;
-    const now = Date.now();
-    let changed = false;
-    for (const p of Game.pen) {
-      if (p.b && !p.grown && penGrow(p) >= 1) {
-        p.grown = 1; p.at = now; changed = true;
-        toast(`🎉 ${MONSTERS[p.t].emoji} ${tr('아기가 다 컸어요!', 'The baby grew up!')}`);
+  // 🐾 공동 우리 (Firebase). 연결이 안 됐으면 null (그때는 맡기기 · 데려가기를 못 한다)
+  penNet() { return Multi.online && Multi.net && Multi.net.penPut ? Multi.net : null; },
+  // 우리가 바뀌었다 (누가 맡기거나 데려가거나, 서버가 아기 · 자람을 적었다). 처음 온 것이 아니면 아기 · 다 큼 알림
+  onPen(val) {
+    const list = Object.entries(val || {}).map(([id, v]) => penNorm(id, v)).filter(Boolean)
+      .sort((a, b) => (a.in - b.in) || (a.id < b.id ? -1 : 1)).slice(0, PEN_MAX * 2);
+    if (this.penSeen && !SERVER_CH && Town.built('pen')) {
+      const old = new Map(Game.pen.map(p => [p.id, p]));
+      for (const p of list) {
+        const o = old.get(p.id);
+        if (!o && p.b && Date.now() - p.b < 60000) {
+          Sfx.success();
+          toast(`🍼 ${MONSTERS[p.t].emoji} ${tr('아기가 태어났어요!', 'A baby was born!')}`);
+          for (const x of Pen.animals) if ((p.p || []).some(id => x.k === `pen:${id}`)) Pen.emote(x, '💕', 2);
+        } else if (o && p.b && !o.grown && p.grown) toast(`🎉 ${MONSTERS[p.t].emoji} ${tr('아기가 다 컸어요!', 'The baby grew up!')}`);
       }
     }
+    Game.pen = list;
+    this.penSeen = true;
+    if (Town.panel) Town.renderPanel();
+  },
+  // 예전 (v173 까지) 내 가방 우리 → 공동 우리로 한 번 옮긴다. 자리가 모자라면 남는 동물은 나를 따라 나온다
+  migratePen() {
+    const net = this.penNet();
+    if (!net || !this.penSeen || !Game.oldPen.length || Game.state !== 'play') return;
+    const have = new Set(Game.pen.map(p => p.id)), out = [];
+    let room = PEN_MAX - Game.pen.length, moved = 0;
+    const put = {};
+    for (const p of Game.oldPen) {
+      if (room <= 0) { out.push(p); continue; }
+      const id = have.has(p.id) ? penId() : p.id;
+      have.add(id); room--; moved++;
+      put[id] = penStore(p);
+    }
+    Game.oldPen = [];
+    if (moved) net.penSet(put).catch(err => console.warn('[Pen] 공동 우리로 옮기기 실패', err));
+    for (const p of out) this.spawnTaken(p);
+    console.log(`[Pen] 내 우리 → 공동 우리 ${moved}마리, 따라 나옴 ${out.length}마리`);
+    if (moved) toast(`🐾 ${tr('내 우리 동물이 모두의 우리로 옮겨 갔어요', 'Your pen animals moved to the shared pen')}`);
+    Game.writeSave();
+  },
+  // 데려간 동물이 내 옆에 나와서 나를 따라온다
+  spawnTaken(p) {
+    const at = { x: Math.floor(Player.x / T), y: Math.floor(Player.y / T) };
+    if (Multi.isGuest) Multi.send('penOut', 'H', p.t, p.c | 0, at.x, at.y); else Monsters.spawnPet(p.t, p.c, at);
+  },
+  // 🍼 아기 낳기 + 다 자람 (5초마다, 🖥️ 서버만: 공동 우리라 한 곳에서). 꺼 둔 동안의 시간도 친다 (한 번에 아기 하나씩)
+  breedTick() {
+    const net = this.penNet();
+    if (!SERVER_CH || !net || !Town.built('pen') || !Game.pen.length) return;
+    const now = Date.now(), put = {};
+    for (const p of Game.pen) if (p.b && !p.grown && penGrow(p) >= 1) { put[`${p.id}/grown`] = 1; put[`${p.id}/at`] = now; }
     if (Game.pen.length < PEN_MAX) {
       const ready = Game.pen.filter(p => penGrow(p) >= 1 && now - (p.grown ? p.at : p.in || p.at || 0) >= PAIR_MS && !(p.bt && now - p.bt < BREED_MS));
       outer: for (const a of ready) for (const b of ready) {
         if (a === b || kinOf(a.t) !== kinOf(b.t)) continue;
         if ((a.p || []).includes(b.id) || (b.p || []).includes(a.id)) continue; // 엄마·아빠와 자식은 아기를 낳지 않는다
-        const baby = { id: penId(), t: Math.random() < 0.5 ? a.t : b.t, at: now, in: now, c: mixAnimalCol(a.c | 0, b.c | 0), b: now, p: [a.id, b.id] };
-        a.bt = b.bt = now;
-        Game.pen.push(baby);
-        changed = true;
-        Sfx.success();
-        toast(`🍼 ${MONSTERS[a.t].emoji} ${tr('아기가 태어났어요!', 'A baby was born!')}`);
-        for (const x of Pen.animals) if (x.k === `${Multi.sid}:${a.id}` || x.k === `${Multi.sid}:${b.id}`) Pen.emote(x, '💕', 2);
+        const baby = { id: penId(), t: Math.random() < 0.5 ? a.t : b.t, at: now, in: now, c: mixAnimalCol(a.c | 0, b.c | 0), b: now, grown: 0, p: [a.id, b.id], bt: 0 };
+        put[baby.id] = penStore(baby);
+        put[`${a.id}/bt`] = now; put[`${b.id}/bt`] = now;
+        a.bt = b.bt = now; // 답이 오기 전에 또 낳지 않게
+        console.log(`[Pen] 아기 ${MONSTERS[baby.t].ko}`);
         break outer;
       }
     }
-    if (changed) { Game.writeSave(); if (Town.panel) Town.renderPanel(); }
+    if (Object.keys(put).length) net.penSet(put).catch(err => console.warn('[Pen] 아기 · 자람 쓰기 실패', err));
   },
   // 🐾 우리 넓히기: 동물이 많으면 (또는 종류가 많으면) 다음 크기로. 칸 바꾸기로 해서 방의 모든 기기가 같다. 막힌 칸이나 사람이 서 있으면 다음에
   growPen() {
@@ -7476,36 +7524,56 @@ const Village = {
       return;
     }
   },
+  // 💕 따라오는 내 동물을 공동 우리에 맡긴다
   penIn(id) {
-    const m = Monsters.list.find(x => x.id === id && x.owner === Multi.sid);
+    const m = Monsters.list.find(x => x.id === id && x.owner === Multi.sid), net = this.penNet();
     if (!m || Game.pen.length >= PEN_MAX) return;
-    Game.pen.push({ id: penId(), t: m.type, at: Date.now(), in: Date.now(), c: m.col | 0 });
-    if (Multi.isGuest) { Multi.send('penIn', 'H', m.id); Monsters.list.splice(Monsters.list.indexOf(m), 1); }
-    else Monsters.list.splice(Monsters.list.indexOf(m), 1);
+    if (!net) { Sfx.soft(); toast(`📴 ${tr('서버에 연결되면 맡길 수 있어요', 'Connect to the server to leave animals')}`); return; }
+    const p = { id: penId(), t: m.type, at: Date.now(), in: Date.now(), c: m.col | 0, p: [], bt: 0 };
+    net.penPut(p.id, penStore(p)).catch(err => console.warn('[Pen] 맡기기 실패', err));
+    if (!Game.pen.some(x => x.id === p.id)) Game.pen.push(p); // 답이 오기 전에도 바로 보이게
+    if (Multi.isGuest) Multi.send('penIn', 'H', m.id);
+    Monsters.list.splice(Monsters.list.indexOf(m), 1);
     Quests.onAct('pen');
     Sfx.pickup();
     toast(`🐾 ${m.def.emoji} ${itemNames(m.def).main}`);
     Game.writeSave();
   },
-  penOut(i) {
-    const p = Game.pen[i];
+  // 공동 우리에서 아무 동물이나 데려간다 (맡긴 사람이 아니어도). 데려간 사람을 따라오고, 모인 재료도 같이 받는다
+  async penOut(i) {
+    const p = Game.pen[i], net = this.penNet();
     if (!p || penGrow(p) < 1) return; // 🍼 아기는 우리에서 자란다
-    this.collect(true);
-    Game.pen.splice(i, 1);
-    const at = { x: Math.floor(Player.x / T), y: Math.floor(Player.y / T) };
-    if (Multi.isGuest) Multi.send('penOut', 'H', p.t, p.c | 0, at.x, at.y); else Monsters.spawnPet(p.t, p.c, at);
+    if (!net) { Sfx.soft(); toast(`📴 ${tr('서버에 연결되면 데려갈 수 있어요', 'Connect to the server to take animals')}`); return; }
+    Game.pen.splice(i, 1); // 답이 오기 전에도 바로 빠지게
+    const got = penNorm(p.id, await net.penTake(p.id).catch(() => null));
+    if (!got) { Sfx.soft(); toast(tr('다른 친구가 먼저 데려갔어요', 'Someone else took it first')); return; }
+    const n = this.penReady(got);
+    if (n) { const k = Object.keys(MONSTERS[got.t].drops)[0]; Game.inventory[k] = (Game.inventory[k] | 0) + n; Game.renderInventory(); }
+    this.spawnTaken(got);
     Sfx.pickup();
     Game.writeSave();
   },
-  collect(quiet) {
+  // 한 마리 재료 받기 (두 사람이 같이 눌러도 한 번만). 받은 수
+  async takeDrops(p) {
+    const net = this.penNet();
+    if (!net) return 0;
+    let n = 0;
+    const res = await net.penTx(p.id, cur => {
+      n = 0;
+      const q = cur && penNorm(p.id, cur);
+      if (!q) return cur;
+      n = this.penReady(q);
+      if (!n) return;
+      return { ...cur, at: n >= PEN_CAP ? Date.now() : q.at + n * PEN_MS };
+    }).catch(() => null);
+    return res && res.committed ? n : 0;
+  },
+  async collect(quiet) {
     const got = {};
-    for (const p of Game.pen) {
-      const n = this.penReady(p);
-      if (!n) continue;
-      const k = Object.keys(MONSTERS[p.t].drops)[0];
-      got[k] = (got[k] || 0) + n;
-      p.at = n >= PEN_CAP ? Date.now() : p.at + n * PEN_MS;
-    }
+    await Promise.all(Game.pen.filter(p => this.penReady(p)).map(async p => {
+      const n = await this.takeDrops(p), k = Object.keys(MONSTERS[p.t].drops)[0];
+      if (n) got[k] = (got[k] || 0) + n;
+    }));
     const keys = Object.keys(got);
     if (!keys.length) return;
     for (const k of keys) Game.inventory[k] = (Game.inventory[k] | 0) + got[k];
@@ -7513,11 +7581,12 @@ const Village = {
     if (!quiet) { Sfx.gain(); toast(keys.map(k => `${iconHtml(ITEMS[k])}+${got[k]}`).join(' ')); }
     Game.writeSave();
   },
-  collectOne(i) {
-    const p = Game.pen[i], n = p && this.penReady(p);
+  async collectOne(i) {
+    const p = Game.pen[i];
+    if (!p || !this.penReady(p)) return;
+    const n = await this.takeDrops(p);
     if (!n) return;
     const k = Object.keys(MONSTERS[p.t].drops)[0];
-    p.at = n >= PEN_CAP ? Date.now() : p.at + n * PEN_MS;
     Game.inventory[k] = (Game.inventory[k] | 0) + n;
     Game.renderInventory();
     Sfx.gain();
@@ -7850,12 +7919,11 @@ const Pen = {
     });
     for (const a of this.animals) a.cell = types.indexOf(kinOf(a.type));
   },
-  // 우리에 있어야 할 동물 (나 + 다른 사람). 바뀌었을 때만 다시 만든다 (있던 동물은 그 자리 그대로)
+  // 우리에 있어야 할 동물 (공동 우리). 바뀌었을 때만 다시 만든다 (있던 동물은 그 자리 그대로)
   sync() {
     const want = [];
     if (Town.built('pen')) {
-      Game.pen.forEach(p => want.push({ k: `${Multi.sid}:${p.id}`, o: Multi.sid, id: p.id, par: p.p || [], t: p.t, c: p.c | 0, g: penGrow(p) }));
-      for (const p of Multi.visiblePeers()) (p.pen || []).forEach((x, i) => want.push({ k: `${p.sid}:${x.id || i}`, o: p.sid, id: x.id || String(i), par: x.par || [], t: x.t, c: x.c, g: x.g }));
+      Game.pen.forEach(p => want.push({ k: `pen:${p.id}`, o: 'pen', id: p.id, par: p.p || [], t: p.t, c: p.c | 0, g: penGrow(p) })); // 🐾 공동 우리: 모든 기기가 같은 동물
     }
     const b = this.building(), dims = b ? Object.values(penRect(b)).join(',') : '';
     const key = want.map(w => `${w.k}/${w.c}/${Math.round(w.g * 40)}`).join(',') + '|' + dims;
@@ -7938,6 +8006,7 @@ const Pen = {
     return d < 3;
   },
   update(dt) {
+    if (Game.oldPen.length && (this.migT = (this.migT || 0) - dt) <= 0) { this.migT = 3; Village.migratePen(); }
     if (!Town.built('pen')) { if (this.animals.length) { this.animals = []; this.key = ''; } return; }
     if ((this.syncT = (this.syncT || 0) - dt) <= 0) { this.syncT = 0.5; this.sync(); }
     if ((this.breedT = (this.breedT || 0) - dt) <= 0) { this.breedT = 5; Village.breedTick(); Village.growPen(); }
@@ -7951,7 +8020,7 @@ const Pen = {
         const k = Math.min(1, dt * 10), [, x, y, hp, mh, face, st, em, hop] = r;
         if (Math.hypot(x - a.x, y - a.y) > T * 3) { a.x = x; a.y = y; } else { a.x += (x - a.x) * k; a.y += (y - a.y) * k; }
         a.faceRight = !!face; a.maxHp = mh / 10 || a.maxHp; a.hp = hp / 10;
-        if (st === 1 && !a.faint && a.o === Multi.sid) toast(`😵 ${a.def.emoji} ${tr('우리 동물이 기절했어요!', 'A pen animal fainted!')}`);
+        if (st === 1 && !a.faint) toast(`😵 ${a.def.emoji} ${tr('우리 동물이 기절했어요!', 'A pen animal fainted!')}`);
         a.faint = st === 1 ? 1 : 0;
         if (em && a.emote !== em) this.emote(a, String(em).slice(0, 4), 1);
         if (hop && !(a.hopT > 0)) a.hopT = 0.3;
@@ -9498,6 +9567,7 @@ const Multi = {
     this.net.onPlayers(all => this.onPlayers(all));
     Town.synced = false;
     if (this.net.onTown) this.net.onTown(v => Town.onRemote(v));
+    if (this.net.onPen) this.net.onPen(v => Village.onPen(v));
     this.net.onTiles((i, v) => (v === null ? this.onTileGone(i) : World.setTile(i, fixLand(i, v))));
   },
 
@@ -9711,7 +9781,7 @@ const Multi = {
       lk: Game.lookIndex,
       g: Game.gender,
       wr: wornList(Game.equip),
-      lv: Game.level, cl: Game.cls, mh: Game.maxHearts, pn: Game.pen.map(p => [p.t, p.c | 0, Math.round(penGrow(p) * 100), p.id, p.p || []]),
+      lv: Game.level, cl: Game.cls, mh: Game.maxHearts,
       st: Game.state,
       bd: Game.bed, // 🛏️ 자고 있는 방 (-1 = 안 잠)
       p: [r(Player.x), r(Player.y), DIRS.indexOf(Player.dir), Player.moving ? 1 : 0,
@@ -9796,7 +9866,6 @@ const Multi = {
     p.wear = Array.isArray(d.wr) ? d.wr.filter(id => ITEMS[id] && ['wear', 'gear'].includes(ITEMS[id].kind)).slice(0, 5) : [];
     p.lv = Math.min(LEVEL_MAX, Math.max(0, d.lv | 0));
     p.cls = CLASSES[d.cl] ? d.cl : null;
-    p.pen = Array.isArray(d.pn) ? d.pn.map(x => (Array.isArray(x) ? { t: x[0], c: x[1] | 0, g: clamp((x[2] ?? 100) / 100, 0, 1), id: String(x[3] || ''), par: Array.isArray(x[4]) ? x[4].map(String) : [] } : { t: x, c: 0, g: 1 })).filter(x => MONSTERS[x.t]).slice(0, PEN_MAX) : [];
     p.mh = Math.min(5000, Math.max(1, d.mh | 0)) || CONFIG.MAX_HEARTS;
     p.st = d.st;
     p.bed = Number.isInteger(d.bd) && d.bd >= 0 && d.bd < INN_BEDS ? d.bd : -1;
@@ -11605,7 +11674,7 @@ const Game = {
   equip: {}, // 입은 옷/방패: 입는 곳 → id (가방 inventory 에는 없다)
   gear: [], // 💎 전리품 장비 (입은 것도 여기 있다, equip 에는 'g:번호')
   level: 1, xp: 0, cls: null, kid: false, mp: MP_MAX,
-  meal: null, farm: [], pen: [], quests: [],
+  meal: null, farm: [], pen: [], oldPen: [], quests: [], // pen: 🐾 공동 우리 (Firebase 에서), oldPen: 옮기기 전 내 가방 우리
   mealOn(id) { return !!this.meal && this.meal.until > Date.now() && (!id || this.meal.id === id); },
   // ❤️ 최대 HP: 레벨마다 늘어난다 (+ 기사 +20, 🥧 파이 +20)
   get maxHearts() { return CONFIG.MAX_HEARTS + (this.level - 1) * CONFIG.HP_PER_LV + ((CLASSES[this.cls] || {}).hearts || 0) * 20 + (this.mealOn('pie') ? 20 : 0); },
@@ -12029,8 +12098,8 @@ const Game = {
     this.kid = !!bag.kid;
     this.meal = bag.meal && MEALS.some(m => m.id === bag.meal.id) ? bag.meal : null;
     this.farm = Array.from({ length: FARM_PLOTS }, (_, i) => { const p = (bag.farm || [])[i]; return p && CROPS[p.c] ? { c: p.c, at: +p.at || 0 } : null; });
-    this.pen = (bag.pen || []).filter(p => p && MONSTERS[p.t]).slice(0, PEN_MAX).map(p => ({ id: p.id || penId(), t: p.t, at: +p.at || Date.now(), in: +p.in || +p.at || Date.now(), c: p.c | 0,
-      ...(p.b ? { b: +p.b, grown: p.grown ? 1 : 0 } : {}), p: Array.isArray(p.p) ? p.p.slice(0, 2) : [], bt: +p.bt || 0 }));
+    // 🐾 예전 (v173 까지) 내 우리: 공동 우리로 옮길 때까지 가방에 둔다 (Village.migratePen)
+    this.oldPen = (bag.pen || []).map(p => penNorm(p && p.id || penId(), p)).filter(Boolean);
     this.quests = (bag.quests || []).filter(q => q && NPCS[q.npc] && q.npc !== 'granny').slice(0, QUEST_MAX);
     for (const r of RECIPES) if (r.unlock > 0 && this.kills >= r.unlock) this.unlockShown.add(r.result);
     this.bagJson = JSON.stringify(this.bagItems());
@@ -12038,7 +12107,7 @@ const Game = {
   },
 
   bagItems() {
-    return { v: BAG_V, gv: 2, inventory: this.inventory, equip: this.equip, gear: this.gear || [], seen: [...this.seen], picked: this.picked, lastWeapon: this.lastWeapon, kills: this.kills, lv: this.level, xp: this.xp, cls: this.cls, kid: this.kid, meal: this.meal, farm: this.farm, pen: this.pen, quests: this.quests };
+    return { v: BAG_V, gv: 2, inventory: this.inventory, equip: this.equip, gear: this.gear || [], seen: [...this.seen], picked: this.picked, lastWeapon: this.lastWeapon, kills: this.kills, lv: this.level, xp: this.xp, cls: this.cls, kid: this.kid, meal: this.meal, farm: this.farm, pen: this.oldPen || [], quests: this.quests };
   },
 
   // 가방 + 누구 것인지(owner: 이름) + 마지막으로 바뀐 때(t). 바뀌었을 때만 t 를 새로
