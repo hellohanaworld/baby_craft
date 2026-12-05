@@ -33,7 +33,7 @@ function Stop-OldTree([int]$id) {
 $killed = $false
 foreach ($ch in $Channels) {
   $old = Get-CimInstance Win32_Process -Filter "name='chrome.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -and $_.CommandLine.Contains(".profile-$ch") -and $_.CommandLine.Contains("server=$ch") }
+    Where-Object { $_.CommandLine -and $_.CommandLine.Contains("profile-$ch`"") } # 크롬이 스스로 업데이트하며 다시 켜지면 주소(server=)가 빠지므로 프로필 폴더로만 찾는다
   foreach ($p in $old) { Write-Host "예전 채널 $ch 서버를 끕니다 (pid $($p.ProcessId))"; Stop-OldTree $p.ProcessId; $killed = $true }
 }
 $oldWeb = Get-CimInstance Win32_Process -Filter "name='python.exe'" -ErrorAction SilentlyContinue |
@@ -50,7 +50,7 @@ Start-Sleep -Seconds 1
 #    (프로필 폴더를 따로 써서 저장소가 섞이지 않게)
 $procs = @()
 $oldMain = Get-CimInstance Win32_Process -Filter "name='chrome.exe'" -ErrorAction SilentlyContinue |
-  Where-Object { $_.CommandLine -and $_.CommandLine.Contains('.profile-main') -and $_.CommandLine.Contains('main=1') }
+  Where-Object { $_.CommandLine -and $_.CommandLine.Contains('.profile-main"') }
 foreach ($p in $oldMain) { Write-Host "예전 메인 서버를 끕니다 (pid $($p.ProcessId))"; Stop-OldTree $p.ProcessId }
 $mprof = Join-Path $Here '.profile-main'
 $margs = @(

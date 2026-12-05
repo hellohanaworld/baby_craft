@@ -173,7 +173,7 @@ const WEAPONS = {
 };
 
 // 제작대 레시피 (1탄 집 안, 2탄 ⛺ 텐트, 3탄 ⚒️ 대장간). unlock: 몬스터를 이만큼 잡아야 열린다.
-// 무기/방패/옷은 한 번만, 블록/음식/물약은 몇 번이든 (count 개씩).
+// 무기/방패/옷은 하나씩 (이미 있어도 또 만들 수 있다: 보통 등급), 블록/음식/물약은 count 개씩.
 // 줄(무기 → 옷 → 블록 → 음식 → 물약) 순서대로 적는다 (키보드로 고르는 번호가 화면 순서와 같게)
 const RECIPES = [
   { result: 'axe',    needs: { wood: 2, stone: 1 },            unlock: 0 },
@@ -510,7 +510,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=34';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 171;
+const GAME_V = 172;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -1907,17 +1907,16 @@ const Craft = {
 
   has(type, n) { return (Game.inventory[type] || 0) >= n; },
   unlocked(r) { return Game.kills >= r.unlock; },
-  // 무기 / 방패는 한 번만
+  // 무기 / 방패 / 옷을 이미 가졌나 (✅ 표시. 또 만들 수는 있다)
   owned(r) {
     const def = baseDef(r.result);
     return !!(def && def.slot) && Game.gear.some(g => g.b === r.result);
   },
   canMake(r) {
-    return this.unlocked(r) && !this.owned(r) &&
-      Object.entries(r.needs).every(([type, n]) => this.has(type, n));
+    return this.unlocked(r) && Object.entries(r.needs).every(([type, n]) => this.has(type, n));
   },
-  // 집 위 🔨 알림은 새 무기(방패)나 옷을 만들 수 있을 때만 (블록은 자주 만들 수 있어서 알림을 띄우지 않는다)
-  canMakeAny(only = CRAFT_AT.forge) { return RECIPES.some(r => only(r) && this.canMake(r)); },
+  // 대장간 위 🔨 알림은 아직 없는 무기(방패)나 옷을 만들 수 있을 때만 (가진 것을 또 만들 수 있다고 늘 튀지 않게)
+  canMakeAny(only = CRAFT_AT.forge) { return RECIPES.some(r => only(r) && this.canMake(r) && !this.owned(r)); },
 
   // place: 위에 보이는 곳 그림 (🏠 집 / ⛺ 텐트 / ⚒️ 대장간)
   show(place = '⚒️', only = CRAFT_AT.forge, extras = []) {
@@ -1955,8 +1954,8 @@ const Craft = {
           const def = ITEMS[type], have = Math.min(Game.inventory[type] || 0, n);
           return `<span class="need${have >= n ? ' ok' : ''}" title="${itemNames(def).main}">${iconHtml(def)}<b>${have}/${n}</b></span>`;
         }).join('');
-      const mark = owned ? '✅' : locked ? '🔒' : ready ? '🔨' : '';
-      return `<div class="recipe${owned ? ' owned' : ''}${ready ? ' ready' : ''}${locked ? ' locked' : ''}" data-recipe="${i}">
+      const mark = locked ? '🔒' : ready ? '🔨' : owned ? '✅' : '';
+      return `<div class="recipe${owned && !ready ? ' owned' : ''}${ready ? ' ready' : ''}${locked ? ' locked' : ''}" data-recipe="${i}">
         <div class="recipe-result"><span class="e">${iconHtml(w)}</span><span class="n">${itemNames(w).main}</span>
           <span class="power">${weapon ? '⭐'.repeat(w.power) : r.count ? `x${r.count}` : ''}</span></div>
         <div class="recipe-needs">${needs}</div>
