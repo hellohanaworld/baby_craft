@@ -510,7 +510,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=34';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 172;
+const GAME_V = 173;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -12231,6 +12231,29 @@ const Game = {
       toast(`📴 ${tr('서버 연결 실패', 'Could not connect')}: ${errText(last)}`);
     }
     await this.begin();
+    if (last) this.retryShared();
+  },
+
+  // 📴 혼자 노는 중 (연결 실패): 10초마다 서버를 찾아보고, 찾으면 저장하고 새로고침해서 그 채널로 (와이파이가 잠깐 끊겼던 것)
+  // 카드 · 제작대 · 창이 열려 있을 때는 기다렸다가 놀고 있을 때만
+  async retryShared() {
+    for (let n = 1; ; n++) {
+      await delay(10000);
+      try {
+        // 처음 불러오기에 실패한 모듈은 브라우저가 실패를 기억할 수 있어서 주소를 바꿔 다시
+        const Net = await import(n === 1 ? NET_URL : `${NET_URL}${NET_URL.includes('?') ? '&' : '?'}r=${n}`);
+        const h = await Promise.race([Net.peek(ONE_ROOM), delay(6000).then(() => null)]);
+        if (!h) continue;
+      } catch (err) { continue; }
+      while (this.state !== 'play') await delay(1000);
+      console.log('[Multi] 서버를 다시 찾음 → 채널로', ONE_ROOM);
+      toast(`🔌 ${tr('서버에 다시 연결해요', 'Reconnecting to the server')} (${ONE_ROOM})`);
+      this.writeSave();
+      Session.set({ mode: 'shared', code: ONE_ROOM });
+      await delay(1500);
+      Session.reload();
+      return;
+    }
   },
 
   async startGuest(code) {
