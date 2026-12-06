@@ -510,7 +510,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=35';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 174;
+const GAME_V = 175;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -2251,7 +2251,10 @@ const FAMILY_KIDS = 2, KID_SIZE = 0.85, KID_GAP_MS = 10 * 60 * 1000;
 const kinOf = t => (MONSTERS[t] && MONSTERS[t].kin) || t; // 같은 동물 (🐰 🐇 은 둘 다 토끼)
 const PAIR_MS = 5 * 60 * 1000, BREED_MS = 30 * 60 * 1000, BABY_SIZE = 0.4, GROW_PER_DAY = 0.05, GAME_DAY_MS = 20 * 60 * 1000;
 const GROW_MS = (1 - BABY_SIZE) / GROW_PER_DAY * GAME_DAY_MS;
-const penSize = p => BABY_SIZE + ((p.sz || (p.b ? KID_SIZE : 1)) - BABY_SIZE) * penGrow(p); // 지금 크기 (아기 0.4 → 0.85, 어른 1)
+const penSize = p => BABY_SIZE + ((p.sz || (p.b && !p.o ? KID_SIZE : 1)) - BABY_SIZE) * penGrow(p); // 지금 크기 (아기 0.4 → 0.85, 엄마·아빠 없는 아기 · 어른 1)
+// 👪 이 동물에게 우리 안 가족이 있나: 아기는 엄마·아빠 중 하나라도 (🍼), 어른은 짝이나 아기가 (💕)
+const penHasKid = (id, list = Game.pen) => list.some(q => q.b && (q.p || []).includes(id));
+const penLove = (p, list = Game.pen) => !p.b && ((p.m && list.some(q => q.id === p.m)) || penHasKid(p.id, list));
 // 🐾 우리 크기 (칸): 동물이 늘면 넓어진다. 4마리부터는 동물마다 칸을 나눈다
 const PEN_DIMS = [[3, 3], [5, 3], [7, 3], [7, 5], [7, 7]];
 const penId = () => Math.random().toString(36).slice(2, 8);
@@ -2261,11 +2264,11 @@ function penNorm(id, v) {
   if (!v || !MONSTERS[v.t]) return null;
   const now = Date.now();
   return { id: String(id), t: v.t, c: v.c | 0, at: +v.at || now, in: +v.in || +v.at || now, ...(v.b ? { b: +v.b, grown: v.grown ? 1 : 0 } : {}),
-    p: Array.isArray(v.p) ? v.p.slice(0, 2).map(String) : [], bt: +v.bt || 0, m: v.m ? String(v.m) : '', k: v.k | 0, ...(+v.sz > 0 && +v.sz < 1 ? { sz: +v.sz } : {}) };
+    p: Array.isArray(v.p) ? v.p.slice(0, 2).map(String) : [], bt: +v.bt || 0, m: v.m ? String(v.m) : '', k: v.k | 0, ...(+v.sz > 0 && +v.sz < 1 ? { sz: +v.sz } : {}), ...(v.b && v.o ? { o: 1 } : {}) };
 }
 // Firebase 에 쓸 모양 (id 는 칸 이름. undefined 가 있으면 안 써져서 빼고)
 const penStore = p => ({ t: p.t, c: p.c | 0, at: p.at, in: p.in, ...(p.b ? { b: p.b, grown: p.grown ? 1 : 0 } : {}), p: p.p || [], bt: p.bt || 0,
-  ...(p.m ? { m: p.m } : {}), ...(p.k ? { k: p.k } : {}), ...(p.sz && p.sz < 1 ? { sz: p.sz } : {}) });
+  ...(p.m ? { m: p.m } : {}), ...(p.k ? { k: p.k } : {}), ...(p.sz && p.sz < 1 ? { sz: p.sz } : {}), ...(p.b && p.o ? { o: 1 } : {}) });
 // 작게 큰 동물 (아기였던 동물): 몬스터로 나올 때 크기
 const szExtra = (type, sz) => (sz > 0 && sz < 1 && MONSTERS[type] ? { sz, def: { ...MONSTERS[type], size: Math.round(MONSTERS[type].size * sz) } } : {});
 // 지금 우리 자리 { x, y, w, h } (칸): 처음 우리 칸에서 이어진 우리 칸(STATION) 전체를 감싸는 네모.
@@ -7357,7 +7360,7 @@ const Village = {
           return `<div class="vg-plot"><span style="${animalCss(p.c)};font-size:${Math.round(28 * penSize(p))}px">${def.emoji}</span><small>🍼 ${size}% · ${tr(`${days}일 남음`, `${days} days`)}</small><div class="vg-grow"><b style="width:${size}%"></b></div></div>`;
         }
         return `<div class="vg-plot"><span style="${animalCss(p.c)}">${def.emoji}</span><small>${ITEMS[drop].emoji} ${this.penReady(p)}/${PEN_CAP}</small><button data-act="penout:${i}">${tr('데려가기', 'Take')}</button></div>`;
-      }).join('') || `<small>${tr('비어 있어요', 'Empty')}</small>`}</div><small>${tr('💞 같은 동물 두 마리가 짝이 되면 아기를 차례로 둘 낳아요 (엄마·아빠 색을 섞어서). 아기 둘이 다 크면 온 가족이 우리 문을 열고 마을로 나들이 가요', '💞 A pair of the same animal has two babies, one after another. When both grow up, the whole family goes out to play in the village')}</small>` +
+      }).join('') || `<small>${tr('비어 있어요', 'Empty')}</small>`}</div><small>${tr('💞 같은 동물 두 마리가 짝이 되면 아기를 차례로 둘 낳아요 (엄마·아빠 색을 섞어서). 아기 둘이 다 크면 온 가족이 우리 문을 열고 마을로 나들이 가요. 🍼 아기 · 💕 엄마·아빠 (엄마·아빠가 아무도 없는 아기는 어른으로 자라서 새 짝을 만나요)', '💞 A pair of the same animal has two babies, one after another. When both grow up, the whole family goes out to play in the village. 🍼 baby · 💕 parent (a baby with no parent grows into an adult)')}</small>` +
         `<button class="tw-all" data-act="collect"${ready ? '' : ' disabled'}>🧺 ${tr('모아 둔 것 받기', 'Collect')} (${ready})</button></div>` +
         `<div class="vg-sec"><b>💕 ${tr('따라오는 동물 맡기기', 'Leave a following animal')}</b><div class="vg-plots">${mine.map(m =>
           `<div class="vg-plot"><span style="${animalCss(m.col)}">${m.def.emoji}</span><button data-act="penin:${m.id}"${Game.pen.length < penCap() ? '' : ' disabled'}>${tr('맡기기', 'Leave')}</button></div>`).join('') ||
@@ -7494,13 +7497,21 @@ const Village = {
     const now = Date.now(), put = {}, byId = new Map(Game.pen.map(p => [p.id, p]));
     const whole = (id, v) => { for (const k of Object.keys(put)) if (k.startsWith(id + '/')) delete put[k]; put[id] = v; }; // 한 마리 통째로 (부분 칸과 겹치면 안 써진다)
     for (const p of Game.pen) if (p.b && !p.grown && penGrow(p) >= 1) { put[`${p.id}/grown`] = 1; put[`${p.id}/at`] = now; p.grown = 1; }
-    // 👪 엄마·아빠마다 아기들. 다 컸으면 온 가족 나들이 (엄마·아빠가 우리에 없으면 다 큰 아기는 어른이 되어 새 짝을 만난다)
+    // 🍼 엄마·아빠가 아무도 우리에 없는 아기: 어른 크기까지 자라서 (100%) 어른이 되고 새 짝을 만난다
     const groups = new Map(), gone = new Set(), fams = {};
-    for (const p of Game.pen) if (p.b && p.p.length) { const k = [...p.p].sort().join('+'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+    const parsOf = p => (p.p || []).map(id => byId.get(id)).filter(q => q && !q.b);
+    for (const p of Game.pen) {
+      if (!p.b || parsOf(p).length) continue;
+      if (!p.o) { put[`${p.id}/o`] = 1; p.o = 1; }
+      if (penGrow(p) >= 1) { whole(p.id, penStore({ ...p, b: 0, o: 0, p: [], m: '', k: 0, sz: 0 })); console.log(`[Pen] 🍼→ 어른 ${MONSTERS[p.t].ko} (엄마·아빠 없이 다 컸다)`); }
+    }
+    // 어른은 다 같은 크기 (예전에 85% 로 어른이 된 동물도)
+    for (const p of Game.pen) if (!p.b && p.sz && p.sz < 1) { put[`${p.id}/sz`] = null; p.sz = 0; }
+    // 👪 엄마·아빠 중 하나라도 있는 아기들: 가족 그대로 (아기는 85% 에서 멈춘다). 다 컸으면 온 가족 나들이
+    for (const p of Game.pen) if (p.b && parsOf(p).length) { const k = [...p.p].sort().join('+'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
     for (const [key, kids] of groups) {
       if (!kids.every(k => penGrow(k) >= 1)) continue;
       const pars = key.split('+').map(id => byId.get(id)).filter(p => p && !p.b);
-      if (!pars.length) { for (const k of kids) whole(k.id, penStore({ ...k, b: 0, p: [], m: '', k: 0, sz: k.sz || KID_SIZE })); continue; }
       if (kids.length < FAMILY_KIDS && pars.length >= 2 && !pars.some(p => (p.k | 0) >= FAMILY_KIDS)) continue; // 아직 둘째가 남았다
       const fid = penId(), m = {};
       for (const p of pars) { m[p.id] = { t: p.t, c: p.c | 0, sz: p.sz || 1, r: 'p' }; whole(p.id, null); gone.add(p.id); }
@@ -7521,6 +7532,7 @@ const Village = {
       }
       if (!born) outer: for (const a of adults) for (const b of adults) {
         if (a === b || a.m || b.m || kinOf(a.t) !== kinOf(b.t)) continue;
+        if (penHasKid(a.id) || penHasKid(b.id)) continue; // 아기를 돌보는 엄마·아빠는 (짝이 없어도) 새 짝을 만나지 않는다
         if ((a.p || []).includes(b.id) || (b.p || []).includes(a.id)) continue; // 엄마·아빠와 자식은 짝이 되지 않는다
         if (now - (a.in || a.at) < PAIR_MS || now - (b.in || b.at) < PAIR_MS) continue;
         const had = Game.pen.filter(p => p.b && p.p.includes(a.id) && p.p.includes(b.id)).length; // 예전 (v173 까지) 우리에서 낳은 아기
@@ -8196,16 +8208,16 @@ const Pen = {
   sync() {
     const want = [];
     if (Town.built('pen')) {
-      Game.pen.forEach(p => want.push({ k: `pen:${p.id}`, o: 'pen', id: p.id, par: p.p || [], t: p.t, c: p.c | 0, g: penGrow(p), s: penSize(p) })); // 🐾 공동 우리: 모든 기기가 같은 동물
+      Game.pen.forEach(p => want.push({ k: `pen:${p.id}`, o: 'pen', id: p.id, par: p.p || [], t: p.t, c: p.c | 0, g: penGrow(p), s: penSize(p), ic: p.b ? '🍼' : penLove(p) ? '💕' : '' })); // 🐾 공동 우리: 모든 기기가 같은 동물
     }
     const b = this.building(), dims = b ? Object.values(penRect(b)).join(',') : '';
-    const key = want.map(w => `${w.k}/${w.c}/${Math.round(w.s * 40)}`).join(',') + '|' + dims;
+    const key = want.map(w => `${w.k}/${w.c}/${Math.round(w.s * 40)}/${w.ic}`).join(',') + '|' + dims;
     if (key === this.key) return;
     this.key = key;
     const bx = this.box(), old = new Map(this.animals.map(a => [a.k, a]));
     this.animals = want.slice(0, 24).map(w => {
       const a = old.get(w.k) || this.make(w, bx);
-      a.col = w.c; a.g = w.g; a.o = w.o; a.pid = w.id; a.par = w.par;
+      a.col = w.c; a.g = w.g; a.o = w.o; a.pid = w.id; a.par = w.par; a.ic = w.ic;
       const mh = Math.max(0.5, Math.round(MONSTERS[w.t].hp * w.s * 10) / 10);
       a.hp = a.maxHp ? a.hp / a.maxHp * mh : mh; a.maxHp = mh;
       a.def.size = Math.max(4, Math.round(MONSTERS[w.t].size * 0.82 * w.s)); // 🍼 아기는 아주 작게 → 자라면서 커진다
@@ -9301,7 +9313,7 @@ const PenView = {
     const gx = (P.w - 40) / cols, gy = (P.h - 90) / rows, k = Math.max(0.7, 4 / cols);
     Game.pen.forEach((p, i) => {
       const r = Math.floor(i / cols), c = i % cols;
-      out.push({ key: `p:${p.id}`, kind: 'pen', p, i, type: p.t, col: p.c | 0, s: Math.round(this.size(p.t, penSize(p)) * k), x: P.x + 20 + gx * (c + 0.5) + (r % 2 ? gx * 0.18 : -gx * 0.1), y: P.y + 80 + gy * (r + 0.6), baby: penGrow(p) < 1, ready: Village.penReady(p), face: c % 2 === 0 });
+      out.push({ key: `p:${p.id}`, kind: 'pen', p, i, type: p.t, col: p.c | 0, s: Math.round(this.size(p.t, penSize(p)) * k), x: P.x + 20 + gx * (c + 0.5) + (r % 2 ? gx * 0.18 : -gx * 0.1), y: P.y + 80 + gy * (r + 0.6), baby: penGrow(p) < 1, kid: !!p.b, love: penLove(p), ready: Village.penReady(p), face: c % 2 === 0 });
     });
     return out;
   },
@@ -9521,24 +9533,12 @@ const PenView = {
     }
     // 나 (풀밭 왼쪽)
     Inn.person(c, 70, 270, Multi.myLook(), wornList(Game.equip), { dir: 'right', moving: false, walkT: 0 }, 2);
-    // 짝: 💕 (아기가 생길 수 있는 두 마리 사이)
-    const pen = list.filter(it => it.kind === 'pen');
-    const shown = new Set();
-    for (const a of pen) for (const b of pen) {
-      if (a === b || shown.has(a.key) || shown.has(b.key) || a.baby || b.baby || kinOf(a.type) !== kinOf(b.type)) continue;
-      if ((a.p.p || []).includes(b.p.id) || (b.p.p || []).includes(a.p.id)) continue;
-      shown.add(a.key); shown.add(b.key);
-      const A = this.sp.get(a.key) || a, B = this.sp.get(b.key) || b;
-      c.font = `${18 + 3 * Math.sin(t * 4)}px ${FONT_EMOJI}`; c.textAlign = 'center';
-      c.fillText('💕', (A.x + B.x) / 2, (A.y + B.y) / 2 - Math.max(a.s, b.s) * 0.8);
-    }
     // 동물 (아래쪽이 앞)
     const sorted = [...list].sort((a, b) => (this.sp.get(a.key) || a).y - (this.sp.get(b.key) || b).y);
     for (const it of sorted) {
       const sp = this.sp.get(it.key) || it;
       if (selIt && selIt.key === it.key) { c.strokeStyle = '#ff7043'; c.lineWidth = 3; c.beginPath(); c.ellipse(sp.x, sp.y + 2, it.s * 0.55, it.s * 0.2, 0, 0, Math.PI * 2); c.stroke(); }
       this.animal(c, it.type, it.col, sp.x, sp.y, it.s, it.face, t, it.key.length, sp.shake);
-      if (it.baby) { c.font = `16px ${FONT_EMOJI}`; c.textAlign = 'center'; c.fillText('🍼', sp.x + it.s * 0.5, sp.y - it.s * 0.6); }
       if (it.kind === 'pen' && it.ready && !sp.j) {
         // 재료 방울 (통통)
         const by = sp.y - it.s - 16 - Math.abs(Math.sin(t * 4 + it.i)) * 4, ic = ITEMS[Object.keys(MONSTERS[it.type].drops)[0]];
@@ -9546,6 +9546,13 @@ const PenView = {
         c.drawImage(itemIcon(ic, 20).canvas, sp.x - 10, by - 10, 20, 20);
         if (it.ready > 1) { c.font = `900 11px ${FONT_UI}`; c.fillStyle = '#e65100'; c.textAlign = 'center'; c.fillText(`×${it.ready}`, sp.x + 16, by + 14); }
       }
+    }
+    // 🍼 아기 · 💕 짝이나 아기가 있는 엄마·아빠 (오른쪽 위). 앞 동물에 가려지지 않게 맨 위에
+    for (const it of sorted) {
+      if (!it.kid && !it.love) continue;
+      const sp = this.sp.get(it.key) || it;
+      c.font = `${it.love ? 15 + 2 * Math.sin(t * 4 + it.i) : 17}px ${FONT_EMOJI}`; c.textAlign = 'center';
+      c.fillText(it.kid ? '🍼' : '💕', sp.x + it.s * 0.55, sp.y - it.s * 0.65);
     }
     // 받은 재료가 날아오른다
     for (const f of this.fx) {
@@ -11237,6 +11244,7 @@ const Render = {
           ctx.fillStyle = m.faint ? '#9e9e9e' : m.hp / m.maxHp > 0.5 ? '#66bb6a' : '#ef5350'; ctx.fillRect(bx0, by0, bw * clamp(m.hp / m.maxHp, 0, 1), 3);
         }
         this.drawMonsterLabel(m, left, w, top + 10, ch, true);
+        if (m.pen && m.ic && !m.faint) { ctx.font = `13px ${FONT_EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText(m.ic, m.x + w / 2 + 4, top + 2); } // 🍼 아기 · 💕 엄마·아빠
         return;
       }
       // 화면 해상도로 또렷하게
