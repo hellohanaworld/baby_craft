@@ -48,41 +48,50 @@ Start-Sleep -Seconds 1
 
 # 2) 🖥️ 메인 서버 (기본 맵을 갖고 있다가 Firebase 에 올리고, 켜진 채널 목록을 본다) + 채널마다 화면 없는 크롬
 #    (프로필 폴더를 따로 써서 저장소가 섞이지 않게)
-$procs = @()
-$oldMain = Get-CimInstance Win32_Process -Filter "name='chrome.exe'" -ErrorAction SilentlyContinue |
-  Where-Object { $_.CommandLine -and $_.CommandLine.Contains('.profile-main"') }
-foreach ($p in $oldMain) { Write-Host "예전 메인 서버를 끕니다 (pid $($p.ProcessId))"; Stop-OldTree $p.ProcessId }
-$mprof = Join-Path $Here '.profile-main'
-$margs = @(
-  '--headless=new', "--user-data-dir=`"$mprof`"", '--no-first-run', '--no-default-browser-check',
-  '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
-  '--disk-cache-size=1', '--enable-logging=stderr', '--v=0', "http://127.0.0.1:$Port/index.html?main=1&t=$(Get-Date -Format yyyyMMddHHmmss)"
-)
-$procs += Start-Process $Chrome -ArgumentList $margs -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $Logs 'main.log')
-Write-Host "메인 서버 켬  (기록: server\logs\main.log)"
-Start-Sleep -Seconds 3 # 기본 맵을 먼저 올리게
-foreach ($ch in $Channels) {
-  if ($ch -notmatch '^\d{4}$') { Write-Warning "채널 번호는 숫자 4자리: $ch"; continue }
-  $prof = Join-Path $Here ".profile-$ch"
-  $url = "http://127.0.0.1:$Port/index.html?server=$ch&t=$(Get-Date -Format yyyyMMddHHmmss)"
-  $cargs = @(
-    '--headless=new', "--user-data-dir=`"$prof`"", '--no-first-run', '--no-default-browser-check',
+# 서버 크롬 하나 켜기. 같은 프로필로 남아 있는 크롬은 먼저 끈다
+#   (크롬이 스스로 업데이트하면 서버 크롬을 다시 켜는데, 그때 주소가 빠져서 빈 화면만 떠 있다 → 끄고 주소를 붙여 다시 켠다)
+function Start-Srv($s) {
+  $left = Get-CimInstance Win32_Process -Filter "name='chrome.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -and $_.CommandLine.Contains("$($s.Prof)`"") }
+  foreach ($p in $left) { Write-Host "남아 있는 $($s.Name) 크롬을 끕니다 (pid $($p.ProcessId))"; Stop-OldTree $p.ProcessId }
+  if ($left) { Start-Sleep -Seconds 2 } # 프로필 폴더와 로그 파일이 풀릴 때까지
+  $url = "http://127.0.0.1:$Port/index.html?$($s.Query)&t=$(Get-Date -Format yyyyMMddHHmmss)"
+  $a = @(
+    '--headless=new', "--user-data-dir=`"$($s.Prof)`"", '--no-first-run', '--no-default-browser-check',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
     '--disk-cache-size=1', '--enable-logging=stderr', '--v=0', $url
   )
-  $procs += Start-Process $Chrome -ArgumentList $cargs -WindowStyle Hidden -PassThru `
-    -RedirectStandardError (Join-Path $Logs "$ch.log")
-  Write-Host "채널 $ch 서버 켬  (기록: server\logs\$ch.log)"
+  $s.Proc = Start-Process $Chrome -ArgumentList $a -WindowStyle Hidden -PassThru -RedirectStandardError $s.Log
+  Write-Host "$($s.Name) 서버 켬  (기록: server\logs\$(Split-Path -Leaf $s.Log))"
+}
+$servers = @()
+$servers += @{ Name = '메인'; Prof = (Join-Path $Here '.profile-main'); Query = 'main=1'; Log = (Join-Path $Logs 'main.log'); Proc = $null }
+foreach ($ch in $Channels) {
+  if ($ch -notmatch '^\d{4}$') { Write-Warning "채널 번호는 숫자 4자리: $ch"; continue }
+  $servers += @{ Name = "채널 $ch"; Prof = (Join-Path $Here ".profile-$ch"); Query = "server=$ch"; Log = (Join-Path $Logs "$ch.log"); Proc = $null }
+}
+$first = $true
+foreach ($s in $servers) {
+  Start-Srv $s
+  if ($first) { Start-Sleep -Seconds 3; $first = $false } # 기본 맵을 먼저 올리게 (메인 다음에 채널)
 }
 
 Write-Host ''
 Write-Host '서버가 돌고 있어요. 이 창을 닫거나 Ctrl+C 를 누르면 꺼져요.'
+Write-Host '크롬 서버가 꺼지면 (크롬 업데이트 등) 저절로 다시 켜요.'
 try {
   while ($true) {
     Start-Sleep -Seconds 5
-    foreach ($p in $procs) { if ($p.HasExited) { Write-Warning "크롬 서버가 꺼졌어요 (pid $($p.Id)). 다시 켜 주세요." } }
+    foreach ($s in $servers) {
+      if ($s.Proc -and $s.Proc.HasExited) {
+        Write-Warning "$(Get-Date -Format HH:mm:ss) $($s.Name) 크롬 서버가 꺼졌어요 (pid $($s.Proc.Id)). 10초 뒤 다시 켜요."
+        Start-Sleep -Seconds 10 # 크롬 업데이트가 끝나고 스스로 다시 켜질 때까지 기다렸다가
+        Start-Srv $s
+      }
+    }
   }
 } finally {
-  foreach ($p in $procs + $web) { if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
+  foreach ($s in $servers) { if ($s.Proc -and -not $s.Proc.HasExited) { Stop-OldTree $s.Proc.Id } }
+  if ($web -and -not $web.HasExited) { Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue }
   Write-Host '서버를 껐어요.'
 }
