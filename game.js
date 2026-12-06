@@ -510,7 +510,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=35';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 175;
+const GAME_V = 176;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -7360,7 +7360,7 @@ const Village = {
           return `<div class="vg-plot"><span style="${animalCss(p.c)};font-size:${Math.round(28 * penSize(p))}px">${def.emoji}</span><small>🍼 ${size}% · ${tr(`${days}일 남음`, `${days} days`)}</small><div class="vg-grow"><b style="width:${size}%"></b></div></div>`;
         }
         return `<div class="vg-plot"><span style="${animalCss(p.c)}">${def.emoji}</span><small>${ITEMS[drop].emoji} ${this.penReady(p)}/${PEN_CAP}</small><button data-act="penout:${i}">${tr('데려가기', 'Take')}</button></div>`;
-      }).join('') || `<small>${tr('비어 있어요', 'Empty')}</small>`}</div><small>${tr('💞 같은 동물 두 마리가 짝이 되면 아기를 차례로 둘 낳아요 (엄마·아빠 색을 섞어서). 아기 둘이 다 크면 온 가족이 우리 문을 열고 마을로 나들이 가요. 🍼 아기 · 💕 엄마·아빠 (엄마·아빠가 아무도 없는 아기는 어른으로 자라서 새 짝을 만나요)', '💞 A pair of the same animal has two babies, one after another. When both grow up, the whole family goes out to play in the village. 🍼 baby · 💕 parent (a baby with no parent grows into an adult)')}</small>` +
+      }).join('') || `<small>${tr('비어 있어요', 'Empty')}</small>`}</div><small>${tr('💞 같은 동물 두 마리가 짝이 되면 아기를 차례로 둘 낳아요 (엄마·아빠 색을 섞어서). 아기 둘이 다 크면 온 가족이 우리 문을 열고 마을로 나들이 가요. 동물을 누르거나 마우스를 올리면 🍼 아기 · 💕 엄마·아빠가 보여요 (엄마·아빠가 아무도 없는 아기는 어른으로 자라서 새 짝을 만나요)', '💞 A pair of the same animal has two babies, one after another. When both grow up, the whole family goes out to play in the village. 🍼 baby · 💕 parent (a baby with no parent grows into an adult)')}</small>` +
         `<button class="tw-all" data-act="collect"${ready ? '' : ' disabled'}>🧺 ${tr('모아 둔 것 받기', 'Collect')} (${ready})</button></div>` +
         `<div class="vg-sec"><b>💕 ${tr('따라오는 동물 맡기기', 'Leave a following animal')}</b><div class="vg-plots">${mine.map(m =>
           `<div class="vg-plot"><span style="${animalCss(m.col)}">${m.def.emoji}</span><button data-act="penin:${m.id}"${Game.pen.length < penCap() ? '' : ' disabled'}>${tr('맡기기', 'Leave')}</button></div>`).join('') ||
@@ -7882,9 +7882,34 @@ const Family = {
       // 앞장: 아기가 뒤처지면 기다린다
       if (fam.some(o => o.kid && Math.hypot(o.x - m.x, o.y - m.y) > 4 * T)) { m.route = null; return { x: 0, y: 0 }; }
       if (Math.random() < dt * 0.06) Monsters.emote(m, ['🎵', '🌼', '😊'][Math.floor(Math.random() * 3)], 1.2);
+      // 🗺️ 마을 여기저기로 나들이: 가고 싶은 곳을 골라 길을 찾아 걷고, 도착하면 잠깐 놀다가 또 다른 곳으로
+      if ((m.stayT = (m.stayT || 0) - dt) > 0) { m.route = null; return Monsters.wander(m, dt, 0.25); }
+      if (!m.trip || (m.tripT = (m.tripT || 0) - dt) <= 0) { m.trip = this.spot(m); m.tripT = 60; m.route = null; }
+      if (m.trip) {
+        if (Math.hypot((m.trip.x + 0.5) * T - m.x, (m.trip.y + 0.5) * T - m.y) < T * 1.2) { m.trip = null; m.stayT = randFloat(5, 12); m.route = null; return { x: 0, y: 0 }; }
+        const v = Monsters.petWalk(m, dt, m.trip);
+        return { x: v.x * 0.45, y: v.y * 0.45 }; // 천천히 (아기가 따라오게)
+      }
     }
     m.route = null;
     return Monsters.wander(m, dt, 0.35);
+  },
+  // 🗺️ 마을에서 갈 곳 하나 (설 수 있는 마을 칸, 지금 자리에서 8칸 넘게 떨어진 곳)
+  spot(m) {
+    if (!this.spots) {
+      const r = Monsters.bodyRadius({ def: {} });
+      this.spots = [];
+      for (let i = 0; i < World.tiles.length; i += 2) {
+        const x = i % World.w, y = Math.floor(i / World.w);
+        if (World.stageAt(x, y) === MAP.VILLAGE && World.region(x, y) === REGION.VILLAGE && World.canStand(x * T + T / 2, y * T + T / 2, r)) this.spots.push({ x, y });
+      }
+    }
+    const mx = m.x / T, my = m.y / T;
+    for (let n = 0; n < 20 && this.spots.length; n++) {
+      const c = this.spots[Math.floor(Math.random() * this.spots.length)];
+      if (Math.hypot(c.x - mx, c.y - my) > 8 && World.canStand(c.x * T + T / 2, c.y * T + T / 2, Monsters.bodyRadius(m))) return c;
+    }
+    return null;
   },
   // o 를 따라간다: near 칸 안이면 서성이고, 멀면 다가가고, 아주 멀면 길을 찾아 서둘러
   follow(m, dt, o, near, far) {
@@ -8254,6 +8279,15 @@ const Pen = {
     };
   },
   emote(a, e, t = 1.2) { a.emote = e; a.emoteT = t; },
+  // 🍼 · 💕 를 볼 동물: 마우스를 올리거나 (0.3초) 누른 (2초) 우리 동물
+  peekAt(e, ms) {
+    const c = Render.canvas;
+    if (!c || !this.animals.length) return;
+    const b = c.getBoundingClientRect(), x = Render.camX + (e.clientX - b.left) / Render.scale, y = Render.camY + (e.clientY - b.top) / Render.scale;
+    let best = null, bd = 1e9;
+    for (const a of this.animals) { const d = Math.hypot(a.x - x, a.y - a.def.size * 0.4 - y); if (d < Math.max(14, a.def.size * 0.7) && d < bd) { bd = d; best = a; } }
+    if (best) this.peek = { k: best.k, t: performance.now() + ms };
+  },
   // 🐾 습격 몹에게 물렸다 (서버/혼자 기기). 0 이 되면 기절 (45초 뒤 깨어난다. 우리 동물은 없어지지 않는다)
   hurt(a, dmg, foe) {
     if (a.faint) return;
@@ -8311,6 +8345,7 @@ const Pen = {
   },
   update(dt) {
     if (Game.oldPen.length && (this.migT = (this.migT || 0) - dt) <= 0) { this.migT = 3; Village.migratePen(); }
+    if (this.hoverE) this.peekAt(this.hoverE, 120); // 마우스가 머문 우리 동물: 🍼 · 💕 (동물이 움직여도)
     if (SERVER_CH && Family.seen && (this.famT = (this.famT || 0) - dt) <= 0) { this.famT = 5; Family.syncMobs(); }
     if (!Town.built('pen')) { if (this.animals.length) { this.animals = []; this.key = ''; } return; }
     if ((this.syncT = (this.syncT || 0) - dt) <= 0) { this.syncT = 0.5; this.sync(); }
@@ -9365,7 +9400,7 @@ const PenView = {
         box.style.width = `min(${Math.round(this.W * 680 / 600)}px, calc(100vw - 32px), calc((100vh - 44px) * ${(this.W / this.H).toFixed(3)} + 20px))`; // 낮은 화면 (가로 폰) 에서도 다 보이게
       };
       this.fitL = null; resize();
-      this.sp = new Map(); this.line = ''; this.lineT = 0;
+      this.sp = new Map(); this.line = ''; this.lineT = 0; this.hover = null;
       let raf = 0, last = performance.now(), sel = 0, drag = null, outFrom = null, closed = false;
       this.say('동물 친구 맡길래?', 'Want to leave a friend here?');
       const finish = () => { if (closed) return; closed = true; cancelAnimationFrame(raf); removeEventListener('keydown', kd, true); ov.remove(); done(); };
@@ -9421,14 +9456,19 @@ const PenView = {
         if (!h) return;
         if (h.sign) { this.upgrade(); return; }
         if (h.bubble) { act(h.it, true); return; }
+        this.peek = { k: h.it.key, t: performance.now() + 2000 }; // 누른 동물: 2초 동안 🍼 · 💕
         drag = { it: h.it, sx: p.x, sy: p.y, x: p.x, y: p.y, moved: false };
         cv.setPointerCapture(e.pointerId);
       });
       cv.addEventListener('pointermove', e => {
-        if (!drag) return;
+        if (!drag) { // 마우스를 올린 동물: 🍼 · 💕
+          if (e.pointerType === 'mouse') this.hover = pos(e);
+          return;
+        }
         const p = pos(e); drag.x = p.x; drag.y = p.y;
         if (Math.hypot(p.x - drag.sx, p.y - drag.sy) > 10) drag.moved = true;
       });
+      cv.addEventListener('pointerleave', () => { this.hover = null; });
       cv.addEventListener('pointerup', e => {
         if (!drag) return;
         const d = drag; drag = null;
@@ -9475,6 +9515,7 @@ const PenView = {
         for (const f of this.fx) f.t += dt;
         this.fx = this.fx.filter(f => f.t < 1);
         resize();
+        if (this.hover) { const h = hitAt(this.hover.x, this.hover.y); if (h && h.it) this.peek = { k: h.it.key, t: performance.now() + 120 }; } // 마우스가 머문 동물 (동물이 움직여도)
         this.draw(c, dpr, list, t, list[sel]);
         raf = requestAnimationFrame(frame);
       };
@@ -9586,9 +9627,10 @@ const PenView = {
         if (it.ready > 1) { c.font = `900 11px ${FONT_UI}`; c.fillStyle = '#e65100'; c.textAlign = 'center'; c.fillText(`×${it.ready}`, sp.x + 16, by + 14); }
       }
     }
-    // 🍼 아기 · 💕 짝이나 아기가 있는 엄마·아빠 (오른쪽 위). 앞 동물에 가려지지 않게 맨 위에
+    // 🍼 아기 · 💕 짝이나 아기가 있는 엄마·아빠 (오른쪽 위): 마우스를 올리거나 누른 동물만. 앞 동물에 가려지지 않게 맨 위에
+    const pk = this.peek && this.peek.t > performance.now() ? this.peek.k : null;
     for (const it of sorted) {
-      if (!it.kid && !it.love) continue;
+      if ((!it.kid && !it.love) || it.key !== pk) continue;
       const sp = this.sp.get(it.key) || it;
       c.font = `${it.love ? 15 + 2 * Math.sin(t * 4 + it.i) : 17}px ${FONT_EMOJI}`; c.textAlign = 'center';
       c.fillText(it.kid ? '🍼' : '💕', sp.x + it.s * 0.55, sp.y - it.s * 0.65);
@@ -10489,6 +10531,9 @@ const Render = {
 
   init() {
     this.canvas = $('#game');
+    this.canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') Pen.hoverE = { clientX: e.clientX, clientY: e.clientY }; }); // 🍼 · 💕 우리 동물 보기
+    this.canvas.addEventListener('pointerleave', () => { Pen.hoverE = null; });
+    this.canvas.addEventListener('pointerdown', e => Pen.peekAt(e, 2000));
     this.ctx = this.canvas.getContext('2d');
     const onResize = () => this.resize();
     addEventListener('resize', onResize);
@@ -11283,7 +11328,7 @@ const Render = {
           ctx.fillStyle = m.faint ? '#9e9e9e' : m.hp / m.maxHp > 0.5 ? '#66bb6a' : '#ef5350'; ctx.fillRect(bx0, by0, bw * clamp(m.hp / m.maxHp, 0, 1), 3);
         }
         this.drawMonsterLabel(m, left, w, top + 10, ch, true);
-        if (m.pen && m.ic && !m.faint) { ctx.font = `13px ${FONT_EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText(m.ic, m.x + w / 2 + 4, top + 2); } // 🍼 아기 · 💕 엄마·아빠
+        if (m.pen && m.ic && !m.faint && Pen.peek && Pen.peek.k === m.k && Pen.peek.t > performance.now()) { ctx.font = `13px ${FONT_EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText(m.ic, m.x + w / 2 + 4, top + 2); } // 🍼 아기 · 💕 엄마·아빠
         return;
       }
       // 화면 해상도로 또렷하게
