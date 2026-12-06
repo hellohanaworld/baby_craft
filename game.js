@@ -510,7 +510,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=35';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 176;
+const GAME_V = 177;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -8283,7 +8283,8 @@ const Pen = {
   peekAt(e, ms) {
     const c = Render.canvas;
     if (!c || !this.animals.length) return;
-    const b = c.getBoundingClientRect(), x = Render.camX + (e.clientX - b.left) / Render.scale, y = Render.camY + (e.clientY - b.top) / Render.scale;
+    const b = this.cvRect || (this.cvRect = c.getBoundingClientRect()); // 화면 자리는 마우스가 들어올 때 · 창 크기가 바뀔 때만 잰다 (장면마다 재면 버벅인다)
+    const x = Render.camX + (e.clientX - b.left) / Render.scale, y = Render.camY + (e.clientY - b.top) / Render.scale;
     let best = null, bd = 1e9;
     for (const a of this.animals) { const d = Math.hypot(a.x - x, a.y - a.def.size * 0.4 - y); if (d < Math.max(14, a.def.size * 0.7) && d < bd) { bd = d; best = a; } }
     if (best) this.peek = { k: best.k, t: performance.now() + ms };
@@ -8345,7 +8346,7 @@ const Pen = {
   },
   update(dt) {
     if (Game.oldPen.length && (this.migT = (this.migT || 0) - dt) <= 0) { this.migT = 3; Village.migratePen(); }
-    if (this.hoverE) this.peekAt(this.hoverE, 120); // 마우스가 머문 우리 동물: 🍼 · 💕 (동물이 움직여도)
+    if (this.hoverE && (this.hoverT = (this.hoverT || 0) - dt) <= 0) { this.hoverT = 0.1; this.peekAt(this.hoverE, 250); } // 마우스가 머문 우리 동물: 🍼 · 💕 (0.1초마다)
     if (SERVER_CH && Family.seen && (this.famT = (this.famT || 0) - dt) <= 0) { this.famT = 5; Family.syncMobs(); }
     if (!Town.built('pen')) { if (this.animals.length) { this.animals = []; this.key = ''; } return; }
     if ((this.syncT = (this.syncT || 0) - dt) <= 0) { this.syncT = 0.5; this.sync(); }
@@ -10533,6 +10534,8 @@ const Render = {
     this.canvas = $('#game');
     this.canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') Pen.hoverE = { clientX: e.clientX, clientY: e.clientY }; }); // 🍼 · 💕 우리 동물 보기
     this.canvas.addEventListener('pointerleave', () => { Pen.hoverE = null; });
+    this.canvas.addEventListener('pointerenter', () => { Pen.cvRect = null; });
+    addEventListener('resize', () => { Pen.cvRect = null; });
     this.canvas.addEventListener('pointerdown', e => Pen.peekAt(e, 2000));
     this.ctx = this.canvas.getContext('2d');
     const onResize = () => this.resize();
