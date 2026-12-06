@@ -7509,15 +7509,33 @@ const Village = {
     for (const p of Game.pen) if (!p.b && p.sz && p.sz < 1) { put[`${p.id}/sz`] = null; p.sz = 0; }
     // 👪 엄마·아빠 중 하나라도 있는 아기들: 가족 그대로 (아기는 85% 에서 멈춘다). 다 컸으면 온 가족 나들이
     for (const p of Game.pen) if (p.b && parsOf(p).length) { const k = [...p.p].sort().join('+'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+    // 🚪 온 가족이 우리 문을 열고 마을로 (아기는 85% 크기로 멈춘다)
+    const release = (pars, kids, why) => {
+      const fid = penId(), m = {};
+      for (const p of pars) { m[p.id] = { t: p.t, c: p.c | 0, sz: 1, r: 'p' }; whole(p.id, null); gone.add(p.id); }
+      for (const k of kids) { m[k.id] = { t: k.t, c: k.c | 0, sz: k.sz || KID_SIZE, r: 'k' }; whole(k.id, null); gone.add(k.id); }
+      fams[fid] = { m };
+      console.log(`[Pen] 🚪 가족 ${why} ${MONSTERS[pars[0].t].ko} (엄마·아빠 ${pars.length} + 아기 ${kids.length})`);
+    };
     for (const [key, kids] of groups) {
       if (!kids.every(k => penGrow(k) >= 1)) continue;
       const pars = key.split('+').map(id => byId.get(id)).filter(p => p && !p.b);
       if (kids.length < FAMILY_KIDS && pars.length >= 2 && !pars.some(p => (p.k | 0) >= FAMILY_KIDS)) continue; // 아직 둘째가 남았다
-      const fid = penId(), m = {};
-      for (const p of pars) { m[p.id] = { t: p.t, c: p.c | 0, sz: p.sz || 1, r: 'p' }; whole(p.id, null); gone.add(p.id); }
-      for (const k of kids) { m[k.id] = { t: k.t, c: k.c | 0, sz: k.sz || KID_SIZE, r: 'k' }; whole(k.id, null); gone.add(k.id); }
-      fams[fid] = { m };
-      console.log(`[Pen] 🚪 가족 나들이 ${MONSTERS[pars[0].t].ko} (엄마·아빠 ${pars.length} + 아기 ${kids.length})`);
+      release(pars, kids, '나들이');
+    }
+    // 🏡 우리가 꽉 차서 아무도 아기를 못 낳는다: 한 가족이 마을로 나가 산다 (아기 둘 → 아기 하나 → 짝만 있는 부부 순서, 같으면 먼저 온 가족)
+    if (Game.pen.length - gone.size >= penCap()) {
+      const seen = new Set(), cand = [];
+      for (const a of Game.pen) {
+        if (a.b || gone.has(a.id) || seen.has(a.id)) continue;
+        const mate = a.m && byId.get(a.m), pars = mate && !mate.b && !gone.has(mate.id) ? [a, mate] : [a];
+        const ids = pars.map(x => x.id), kids = Game.pen.filter(q => q.b && !gone.has(q.id) && (q.p || []).some(id => ids.includes(id)));
+        if (pars.length < 2 && !kids.length) continue; // 혼자인 어른은 가족이 아니다
+        ids.forEach(id => seen.add(id));
+        cand.push({ pars, kids, n: Math.min(kids.length, FAMILY_KIDS), at: Math.min(...pars.map(x => x.in || x.at)) });
+      }
+      cand.sort((x, y) => y.n - x.n || x.at - y.at);
+      if (cand[0]) release(cand[0].pars, cand[0].kids, '이사 (우리가 꽉 찼다)');
     }
     const adults = Game.pen.filter(p => !gone.has(p.id) && !p.b);
     // 짝이 우리에 없다 (누가 데려갔다): 짝을 푼다 (다시 새 짝을 만날 수 있게)
@@ -7590,6 +7608,7 @@ const Village = {
     const n = Pen.animals.length, G = new Set(Pen.animals.map(a => kinOf(a.type))).size;
     let need = n <= 3 ? 0 : n <= 6 ? 1 : n <= 9 ? 2 : n <= 14 ? 3 : 4;
     if (n >= 4) need = Math.max(need, G >= 6 ? 3 : G >= 4 ? 2 : 1);
+    if (n) need = Math.max(need, [0, 2, 3, 4][penLevel()]); // 🔨 모두 같이 넓힌 만큼은 마을 우리도 크게
     const cur = penRect(b);
     const people = [Player, ...Multi.activePeers()];
     const free = t => t === TILE.GRASS || t === TILE.FLOWER;
@@ -9301,16 +9320,27 @@ const Inn = {
 // ============================================================
 const PenView = {
   W: 600, H: 360, PEN: { x: 280, y: 56, w: 300, h: 280 }, GATE: { y0: 160, y1: 240 }, SIGN: { x: 14, y: 272, w: 236, h: 76 }, // SIGN: 🔨 우리 넓히기 팻말
+  // 🔨 우리가 넓어지면 창도 우리도 커진다 (단계마다 오른쪽으로 80 · 아래로 40)
+  fit() {
+    const L = penLevel();
+    if (this.fitL === L) return;
+    this.fitL = L;
+    this.W = 600 + 80 * L; this.H = 360 + 40 * L;
+    this.PEN = { x: 280, y: 56, w: 300 + 80 * L, h: 280 + 40 * L };
+    const gy = this.PEN.y + this.PEN.h / 2; this.GATE = { y0: gy - 40, y1: gy + 40 };
+    this.SIGN = { x: 14, y: this.H - 88, w: 236, h: 76 };
+  },
   sp: new Map(), // 그림 자리 (key → { x, y, j: 뛰기, shake })
   pets() { return Monsters.list.filter(m => m.owner === Multi.sid && m.def && Monsters.tameable(m)); },
   size(type, k = 1) { return Math.round(MONSTERS[type].size * 1.7 * Math.max(0.6, k)); }, // 아기도 누를 수 있게 너무 작지 않게
   // 있어야 할 자리 (풀밭 동물 / 우리 동물)
   layout() {
+    this.fit();
     const out = [];
     this.pets().forEach((m, i) => out.push({ key: `m:${m.id}`, kind: 'pet', m, type: m.type, col: m.col | 0, s: this.size(m.type), x: 140 + (i % 2) * 70, y: 130 + Math.floor(i / 2) * 78, face: true }));
     // 우리가 넓어지면 한 줄에 더 많이 (조금 작게)
-    const P = this.PEN, cap = Math.max(penCap(), Game.pen.length), cols = cap <= 16 ? 4 : cap <= 20 ? 5 : 6, rows = Math.ceil(cap / cols);
-    const gx = (P.w - 40) / cols, gy = (P.h - 90) / rows, k = Math.max(0.7, 4 / cols);
+    const P = this.PEN, cap = Math.max(penCap(), Game.pen.length), cols = Math.max(4, Math.round((P.w - 40) / 66)), rows = Math.ceil(cap / cols);
+    const gx = (P.w - 40) / cols, gy = (P.h - 90) / rows, k = clamp(Math.min(gx / 65, gy / 74), 0.7, 1);
     Game.pen.forEach((p, i) => {
       const r = Math.floor(i / cols), c = i % cols;
       out.push({ key: `p:${p.id}`, kind: 'pen', p, i, type: p.t, col: p.c | 0, s: Math.round(this.size(p.t, penSize(p)) * k), x: P.x + 20 + gx * (c + 0.5) + (r % 2 ? gx * 0.18 : -gx * 0.1), y: P.y + 80 + gy * (r + 0.6), baby: penGrow(p) < 1, kid: !!p.b, love: penLove(p), ready: Village.penReady(p), face: c % 2 === 0 });
@@ -9326,7 +9356,15 @@ const PenView = {
       ov.innerHTML = `<div class="inn-box pen-box"><button class="tw-x pen-x" data-out="1">✕</button><canvas class="inn-cv pen-cv"></canvas></div>`;
       document.body.appendChild(ov);
       const cv = ov.querySelector('canvas'), dpr = Math.min(2, devicePixelRatio || 1), c = cv.getContext('2d');
-      cv.width = this.W * dpr; cv.height = this.H * dpr;
+      const box = ov.querySelector('.pen-box');
+      const resize = () => { // 우리가 넓어지면 (창을 연 채로 넓혀도) 그림판도 커진다
+        this.fit();
+        if (cv.width === this.W * dpr && cv.height === this.H * dpr) return;
+        cv.width = this.W * dpr; cv.height = this.H * dpr;
+        cv.style.aspectRatio = `${this.W} / ${this.H}`;
+        box.style.width = `min(${Math.round(this.W * 680 / 600)}px, calc(100vw - 32px), calc((100vh - 44px) * ${(this.W / this.H).toFixed(3)} + 20px))`; // 낮은 화면 (가로 폰) 에서도 다 보이게
+      };
+      this.fitL = null; resize();
       this.sp = new Map(); this.line = ''; this.lineT = 0;
       let raf = 0, last = performance.now(), sel = 0, drag = null, outFrom = null, closed = false;
       this.say('동물 친구 맡길래?', 'Want to leave a friend here?');
@@ -9436,6 +9474,7 @@ const PenView = {
         this.lineT = Math.max(0, this.lineT - dt); this.lockT = Math.max(0, (this.lockT || 0) - dt);
         for (const f of this.fx) f.t += dt;
         this.fx = this.fx.filter(f => f.t < 1);
+        resize();
         this.draw(c, dpr, list, t, list[sel]);
         raf = requestAnimationFrame(frame);
       };
