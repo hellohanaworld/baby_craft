@@ -510,7 +510,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=35';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 177;
+const GAME_V = 178;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -9734,6 +9734,29 @@ function followRemote(e, dt) {
   e.hitT = Math.max(0, (e.hitT || 0) - dt);
 }
 
+// 🐢 이 기기가 얼마나 빠른지 서버 기록에 (느려지는 기기를 찾으려고): 1분마다 재서 5분마다, 느리면 2분마다 보낸다
+const Perf = {
+  t0: performance.now(), win: 0, n: 0, cost: 0, worst: 0, slow: 0, sentT: 0, rows: [],
+  frame(ts, ms) {
+    this.n++; this.cost += ms; this.worst = Math.max(this.worst, ms);
+    if (ms > 50) this.slow++;
+    if (!this.win) this.win = ts;
+    if (ts - this.win < 60000) return;
+    const fps = Math.round(this.n * 1000 / (ts - this.win)), avg = this.cost / this.n;
+    const mem = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : '?';
+    this.rows.push(`${Math.round((ts - this.t0) / 60000)}분 ${fps}fps 계산${avg.toFixed(1)}ms 최대${Math.round(this.worst)}ms 끊김${this.slow} 메모리${mem}MB 몹${Monsters.list.length} 반짝${Particles.list.length} 사람${Multi.peers.size}${document.hidden ? ' 숨김' : ''}`);
+    if (this.rows.length > 5) this.rows.shift();
+    const bad = !document.hidden && (fps < 30 || avg > 20);
+    const now = performance.now();
+    if (Multi.online && !Multi.isServer && now - this.sentT > (bad ? 120000 : 300000)) {
+      this.sentT = now;
+      const errs = Game.loopErrs ? ` | 오류 ${[...Game.loopErrs].slice(0, 2).join(' / ')}` : '';
+      Multi.report('perf', `${this.rows.join(' · ')} | 화면 ${innerWidth}x${innerHeight}@${devicePixelRatio} 코어${navigator.hardwareConcurrency || '?'}${errs}`);
+    }
+    this.win = ts; this.n = 0; this.cost = 0; this.worst = 0; this.slow = 0;
+  },
+};
+
 const Multi = {
   mode: 'solo', // solo | host | guest
   net: null,
@@ -9845,7 +9868,7 @@ const Multi = {
     this.useRoomWorld(world, kept.tiles);
     this.net = await Net.serve(code, Game.seed, this.sid, this.roomKey(), GAME_V, World.baseHash());
     const beat = () => Net.channelBeat(code, { v: GAME_V, n: this.activePeers().length, bh: World.baseHash() }).catch(() => {});
-    Net.onErr(code, (sid, e) => { if (e && Date.now() - (e.t || 0) < 10 * 60 * 1000) console.log(`[Server] 기기 오류 ${e.n} (v${e.v}, ${e.w}): ${e.e} | ${e.ua}`); }).catch(() => {});
+    Net.onErr(code, (sid, e) => { if (e && Date.now() - (e.t || 0) < 10 * 60 * 1000) console.log(`[Server] 기기 ${e.w === 'perf' ? '속도' : '오류'} ${e.n} (v${e.v}, ${e.w}): ${e.e} | ${e.ua}`); }).catch(() => {});
     beat(); setInterval(beat, 30000);
     this.mode = 'host';
     await this.uploadWorld();
@@ -10018,7 +10041,7 @@ const Multi = {
   // 📴 이 기기의 연결 오류를 서버 기록에 (Firebase 가 아예 안 되면 못 보낸다: 그때는 화면의 빨간 📴 로)
   report(where, err) {
     import(NET_URL).then(Net => Net.reportErr(ONE_ROOM, this.sid, {
-      n: Game.playerName || '?', v: GAME_V, w: where, e: errText(err), ua: navigator.userAgent.slice(0, 100),
+      n: Game.playerName || '?', v: GAME_V, w: where, e: where === 'perf' ? String(err).slice(0, 900) : errText(err), ua: navigator.userAgent.slice(0, 100),
     })).catch(() => {});
   },
 
@@ -12889,6 +12912,7 @@ const Game = {
   loop(ts) {
     // 다음 장면을 먼저 예약한다: 한 장면에서 오류가 나도 게임이 멈추지 않게 (오류는 콘솔에, 같은 것은 한 번만)
     requestAnimationFrame(t => this.loop(t));
+    const t0 = performance.now();
     try {
       this.step(ts);
       Render.draw(ts / 1000);
@@ -12897,6 +12921,7 @@ const Game = {
       const k = String(e && e.message);
       if (!(this.loopErrs || (this.loopErrs = new Set())).has(k)) { this.loopErrs.add(k); console.error('[Loop]', e); }
     }
+    try { Perf.frame(ts, performance.now() - t0); } catch { /* 재기 실패는 게임에 영향 없게 */ }
   },
 
   // 지난 시간만큼 게임을 진행한다. 0.05초씩 나눠서 움직여 벽을 뚫지 않게 한다
