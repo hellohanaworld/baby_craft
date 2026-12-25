@@ -10,7 +10,7 @@
   <title>Baby Craft</title>
   <!-- 시작 화면 로고 글꼴 (로고 글자만 받는다) -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&display=block&text=BABYCRAFT">
-  <link rel="stylesheet" href="style.css?v=78">
+  <link rel="stylesheet" href="style.css?v=79">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -55,9 +55,12 @@
       <b class="vol-num"></b>
     </div>
     <!-- 🗣️ 말풍선 소리로 읽기 ON/OFF -->
-    <button id="btn-voice" class="vol-toggle on" aria-label="read chat aloud">🗣️<span>음성 ON</span></button>
-    <button id="btn-words" class="vol-toggle on" aria-label="word cards on/off">📖<span>단어 ON</span></button>
-    <button id="btn-book" class="vol-toggle on" aria-label="word book">📒<span>단어장</span></button>
+    <div class="vol-btns">
+      <button id="btn-voice" class="vol-toggle on" aria-label="read chat aloud">🗣️<span>음성 ON</span></button>
+      <button id="btn-words" class="vol-toggle on" aria-label="word cards on/off">📖<span>단어 ON</span></button>
+      <button id="btn-kid" class="vol-toggle hidden" aria-label="kid mode">🧒<span>아이 모드</span></button>
+      <button id="btn-book" class="vol-toggle on" aria-label="word book">📒<span>단어장</span></button>
+    </div>
   </div>
 
   <!-- 🏠 를 눌렀을 때 한 번 묻기 -->
@@ -198,6 +201,6 @@
       });
     }
   </script>
-  <script src="game.js?v=189"></script>
+  <script src="game.js?v=190"></script>
 </body>
 </html>

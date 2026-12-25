@@ -726,36 +726,16 @@ body:not(.touch) .pouch-slot i { color: #5d4037; }
 @media (max-width: 700px) { .pouch-slot { width: 54px; height: 54px; } .pouch-slot .tile-icon { width: 36px; height: 36px; } .pouch { gap: 6px; } }
 
 /* ---------- 🎒 가방 ---------- */
-.bag-panel {
-  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 26;
-  width: min(820px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
-  display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 12px;
-  border-radius: 24px; background: #f3e5c8; border: 5px solid #5d4037; box-shadow: 0 8px 0 rgba(0, 0, 0, .3);
-  font-family: var(--font-ui); color: #4e342e;
-}
+
 .bag-head { display: flex; align-items: center; justify-content: space-between; font: 900 22px/1 var(--font-ui); }
 .bag-close { width: 42px; height: 42px; border-radius: 50%; border: 3px solid #5d4037; background: #fff; font-size: 20px; cursor: pointer; }
-.bag-body { display: flex; gap: 12px; min-height: 0; flex: 1; }
-.bag-me { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; border-radius: 18px; background: rgba(255, 255, 255, .5); }
-.bag-look { width: 72px; height: 104px; }
-.bag-wear { display: grid; grid-template-columns: repeat(2, auto); gap: 6px; }
-.bag-stats { display: flex; flex-direction: column; gap: 2px; width: 100%; min-width: 134px; font: 800 13px/1.25 var(--font-ui); color: #8d7b6b; }
-.bag-stats .st { display: flex; align-items: center; gap: 3px; padding: 1px 4px; border-radius: 8px; white-space: nowrap; opacity: .6; }
-.bag-stats .st.on { opacity: 1; color: #3e2723; background: rgba(255, 255, 255, .7); }
-.bag-stats .st span { width: 18px; text-align: center; }
-.bag-stats .st i { font-style: normal; flex: 1; }
-.bag-stats .st b { font-weight: 900; font-size: 14px; }
-.bag-stats .st em { font-style: normal; font-weight: 900; font-size: 12px; }
-.bag-stats .st em.up { color: #2e7d32; } .bag-stats .st em.down { color: #c62828; }
-.bag-stats .st.flash-up { animation: st-up 1.4s ease-out; } .bag-stats .st.flash-down { animation: st-down 1.4s ease-out; }
+
 @keyframes st-up { 0%, 30% { background: #a5d6a7; } 100% { background: rgba(255,255,255,.7); } }
 @keyframes st-down { 0%, 30% { background: #ef9a9a; } 100% { background: rgba(255,255,255,.7); } }
 .bag-items { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
-.bag-group { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 16px; background: rgba(93, 64, 55, .1); }
-.bag-group-label { width: 48px; flex: none; display: flex; flex-direction: column; align-items: center; font: 900 12px/1.2 var(--font-ui); }
-.bag-group-label span { font-size: 22px; }
+
 .bag-cells { display: flex; flex-wrap: wrap; gap: 6px; }
-.bag-none { opacity: .4; font-size: 22px; padding: 0 8px; }
+
 .bag-cell {
   position: relative; width: 64px; height: 64px; padding: 2px 2px 14px; border-radius: 14px;
   border: 3px solid #8d6e63; background: #fff; cursor: pointer; font-size: 30px;
@@ -765,20 +745,12 @@ body:not(.touch) .pouch-slot i { color: #5d4037; }
 .bag-cell i { position: absolute; left: 0; right: 0; bottom: 2px; font: 800 11px/1 var(--font-ui); font-style: normal; color: #5d4037; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bag-cell b { position: absolute; right: 3px; top: 2px; font: 900 13px/1 var(--font-ui); color: #c62828; }
 .bag-cell.sel { border-color: #f9a825; background: #fff59d; box-shadow: 0 0 0 3px #f9a825; }
-.wear-cell.empty { border-style: dashed; background: rgba(255, 255, 255, .4); }
-.wear-cell.on { border-color: #43a047; background: #e8f5e9; }
-.wear-cell.sel { border-color: #f9a825; background: #fff59d; }
-.bag-cell.held { border-color: #1e88e5; background: #e3f2fd; box-shadow: 0 0 0 3px rgba(30, 136, 229, .35); }
-.bag-info { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 8px 12px; border-radius: 18px; background: #fff; }
+
 .bag-info-icon { font-size: 46px; line-height: 1; }
 .bag-info-icon .tile-icon { width: 72px; height: 72px; }
-.bag-info-text { flex: 1; }
-.bag-info-text b { font: 900 22px/1.2 var(--font-ui); }
-.bag-info-text p { margin: 4px 0 0; font: 700 15px/1.3 var(--font-ui); }
-.bag-acts { display: flex; gap: 8px; }
-.bag-act { min-width: 0; padding: 10px 16px; border-radius: 16px; font: 900 18px/1 var(--font-ui); }
+
 .bag-hint { margin: 0; font: 800 17px/1.3 var(--font-ui); opacity: .75; }
-@media (max-width: 700px) { .bag-cell { width: 54px; height: 54px; } .bag-group-label { width: 36px; } .bag-me { padding: 4px; } }
+@media (max-width: 700px) { .bag-cell { width: 54px; height: 54px; } }
 
 /* 단어 카드: 🔊 다시 듣기 버튼은 쓰지 않는다 (아이가 스스로 읽게) */
 #btn-speaker { display: none; }
@@ -882,7 +854,7 @@ body:not(.touch) .pouch-slot i { color: #5d4037; }
 @media (max-width: 900px), (max-height: 500px) { .top-left .buddy-btn { width: 38px; } }
 
 /* 가방에서 끌어 던지기: 손가락을 따라오는 그림, 끄는 동안 가방은 흐리게 (땅이 보이게) */
-.bag-panel.dragging { opacity: .25; transition: opacity .15s; }
+
 /* 끄는 그림: 손가락(마우스) 바로 아래에 붙어서 따라온다 */
 .bag-ghost {
   position: fixed; z-index: 60; pointer-events: none; transform: translate(-50%, -50%);
@@ -892,17 +864,11 @@ body:not(.touch) .pouch-slot i { color: #5d4037; }
 .bag-cell { touch-action: none; }
 
 /* 💎 전리품 장비 등급 (테두리 색 + 빛) */
-.bag-cell.rar0 { border-color: #9e9e9e !important; background: linear-gradient(#ffffff, #eeeeee) !important; }
-.bag-cell.rar1 { border-color: #1e88e5 !important; background: linear-gradient(#e3f2fd, #90caf9) !important; box-shadow: 0 0 0 2px rgba(66,165,245,.35); }
-.bag-cell.rar2 { border-color: #f9a825 !important; background: linear-gradient(#fffde7, #ffe082) !important; box-shadow: 0 0 0 2px rgba(251,192,45,.45); }
-.bag-cell.rar3 { border-color: #ef6c00 !important; background: linear-gradient(#fff3e0, #ffb74d) !important; box-shadow: 0 0 0 2px rgba(251,140,0,.5), 0 0 12px rgba(255,152,0,.6); animation: rar-glow 1.6s ease-in-out infinite; }
-.bag-cell .rb { position: absolute; right: 2px; top: 2px; min-width: 15px; height: 15px; padding: 0 2px; border-radius: 5px; font: 900 10px/15px var(--font-ui); text-decoration: none; color: #fff; text-align: center; }
-.rb0 { background: #9e9e9e; } .rb1 { background: #1e88e5; } .rb2 { background: #f9a825; } .rb3 { background: #ef6c00; }
+
 @keyframes rar-glow { 50% { box-shadow: 0 0 0 3px rgba(251,140,0,.7), 0 0 18px rgba(255,152,0,.9); } }
-.bag-cell em.up { position: absolute; left: 3px; top: 1px; font: 900 15px/1 var(--font-ui); font-style: normal; color: #2e7d32; text-shadow: 0 0 2px #fff, 0 0 3px #fff; }
+
 .rar-name.rar1 { color: #1e88e5; } .rar-name.rar2 { color: #e6a100; } .rar-name.rar3 { color: #ef6c00; }
 .bag-info-icon.rar1 { filter: drop-shadow(0 0 4px #42a5f5); } .bag-info-icon.rar2 { filter: drop-shadow(0 0 5px #fbc02d); } .bag-info-icon.rar3 { filter: drop-shadow(0 0 6px #fb8c00); }
-.bag-cmp { margin-top: 2px !important; font-weight: 800; } .bag-cmp .up { color: #2e7d32; margin-right: 6px; } .bag-cmp .down { color: #c62828; margin-right: 6px; }
 
 /* ⭐ 레벨 + 경험치 + 💧 마나 (하트 아래) */
 .lvbar { display: flex; align-items: center; gap: 6px; margin-top: 4px; pointer-events: none; }
@@ -932,13 +898,6 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
 .class-card .ce { font-size: 40px; line-height: 1; } .class-card b { font-size: 20px; color: #3e2723; } .class-card .tile-icon { width: 36px; height: 36px; }
 .class-card small { font-size: 12px; color: #6d4c41; line-height: 1.3; }
 /* 가방: 직업 / 레벨 / 경험치 / 아이 모드 */
-.bag-lv { display: flex; align-items: center; gap: 6px; font: 900 13px/1 var(--font-ui); color: #3e2723; }
-.bag-cls { border: 2px solid #8d6e63; border-radius: 10px; background: #fff; padding: 3px 6px; font: 900 12px/1 var(--font-ui); cursor: pointer; }
-.bag-xp { position: relative; flex: none; width: 100%; height: 14px; border-radius: 7px; background: rgba(93, 64, 55, .25); overflow: hidden; }
-.bag-xp i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #ce93d8, #8e24aa); }
-.bag-xp span { position: relative; display: block; text-align: center; font: 900 10px/14px var(--font-ui); color: #fff; text-shadow: 0 0 2px #4a148c; }
-.bag-kid { align-self: flex-end; margin-top: 6px; border: 2px solid #8d6e63; border-radius: 12px; background: #fff; padding: 4px 10px; font: 900 13px/1 var(--font-ui); cursor: pointer; }
-.bag-kid.on { background: #c8e6c9; border-color: #2e7d32; }
 
 /* 🏚️ 마을 되살리기 창 */
 .town-panel { display: flex; align-items: center; justify-content: center; z-index: 60; background: rgba(30, 20, 10, .45); }
@@ -1141,45 +1100,29 @@ body:not(.touch) #btn-talk::after { content: 'C'; }
 .volume-pop .vol-toggle { width: auto; height: 42px; padding: 0 12px; border-radius: 14px; }
 /* 주머니 번호: 가방의 묶음 / 물건에도 같은 번호 */
 .pk { display: inline-block; min-width: 17px; height: 17px; border-radius: 6px; background: #f9a825; color: #fff; font: 900 12px/17px var(--font-ui); text-align: center; text-decoration: none; text-shadow: 0 1px 1px rgba(0, 0, 0, .4); }
-.bag-cell .pk { position: absolute; left: 2px; top: 2px; } .bag-group-label .pk { margin-left: 2px; vertical-align: top; } .bag-hint .pk { margin: 0 2px; }
-.bag-group-label span { white-space: nowrap; }
+ .bag-hint .pk { margin: 0 2px; }
+
 .pouch-slot i { min-width: 15px; height: 15px; border-radius: 5px; background: #f9a825; font: 900 11px/15px var(--font-ui); text-align: center; left: 3px; top: 3px; } .pouch-slot i, body:not(.touch) .pouch-slot i { color: #fff; }
 /* 가방 (v182): 왼쪽 가운데 내 모습 + 둘레에 입는 곳, 오른쪽 탭 */
-.bag-head .bag-kid { align-self: center; margin: 0 12px 0 auto; }
-.bag-panel { --cell: 58px; }
-.bag-me { flex: none; overflow-y: auto; gap: 6px; } .bag-me > * { flex: none; }
-.bag-doll { display: grid; grid-template-columns: var(--cell) calc(var(--cell) * 2.15) var(--cell); grid-template-rows: repeat(3, var(--cell)); gap: 5px 0; }
+
 .d-head { grid-area: 1 / 1; } .d-arm { grid-area: 2 / 1; } .d-feet { grid-area: 3 / 1; } .d-acc { grid-area: 1 / 3; } .d-weapon { grid-area: 2 / 3; } .d-body { grid-area: 3 / 3; }
-.doll-body { grid-area: 1 / 2 / 4 / 3; position: relative; }
-.doll-body .bag-look { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; }
-.doll-body svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.doll-body path { fill: none; stroke: rgba(141, 110, 99, .45); stroke-width: 2.5; stroke-dasharray: 3 4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.doll-body path.on { stroke: #43a047; stroke-dasharray: none; } .doll-body path.hot { stroke: #f57c00; stroke-width: 4; stroke-dasharray: none; }
-.bag-doll .bag-cell { width: var(--cell); height: var(--cell); font-size: 24px; } .bag-doll .bag-cell .tile-icon { width: 32px; height: 32px; }
-.bag-cell.go { animation: slot-go .8s ease-in-out infinite; } @keyframes slot-go { 50% { box-shadow: 0 0 0 5px #f57c00; } }
-.bag-cell.dim { opacity: .28; }
-.bag-me .bag-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; }
+
+
 .bag-right { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 .bag-tabs { display: flex; gap: 5px; flex: none; }
 .bag-tab { position: relative; flex: 1; min-width: 0; height: 50px; padding: 0 4px; display: flex; align-items: center; justify-content: center; gap: 5px; border: 3px solid #bcaaa4; border-radius: 14px; background: rgba(255, 255, 255, .55); color: #6d4c41; font-size: 22px; cursor: pointer; touch-action: manipulation; }
 .bag-tab i { font: 900 15px/1 var(--font-ui); font-style: normal; white-space: nowrap; }
 .bag-tab .pk { position: absolute; right: 3px; top: 3px; }
 .bag-tab.on { background: #fff; border-color: #5d4037; color: #3e2723; box-shadow: 0 3px 0 rgba(0, 0, 0, .2); }
-.bag-items { padding: 8px; border-radius: 16px; background: rgba(93, 64, 55, .1); display: block; } .bag-none { font: 800 15px/2 var(--font-ui); }
-.bag-foot { flex: none; font: 800 12px/1.2 var(--font-ui); color: #8d6e63; text-align: right; }
-.bag-quick { flex: none; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 5px 8px; border-radius: 14px; background: #fff8e1; border: 2px solid #f9a825; font: 900 13px/1 var(--font-ui); }
-.bag-quick > span { margin-right: 4px; } .bag-quick small { color: #bcaaa4; }
-.quick-cell { width: 42px; height: 42px; padding: 0; display: flex; align-items: center; justify-content: center; border: 3px solid #9e9e9e; border-radius: 12px; background: #fff; font-size: 22px; cursor: pointer; touch-action: manipulation; } .quick-cell .tile-icon { width: 28px; height: 28px; }
-.quick-cell.rar1 { border-color: #1e88e5; background: #e3f2fd; } .quick-cell.rar2 { border-color: #f9a825; background: #fffde7; } .quick-cell.rar3 { border-color: #ef6c00; background: #fff3e0; }
-.quick-cell.now { box-shadow: 0 0 0 3px #43a047; } .quick-cell.sel { box-shadow: 0 0 0 3px #f57c00; } .quick-cell.off { opacity: .35; border-style: dashed; margin-left: auto; }
+.bag-items { padding: 8px; border-radius: 16px; background: rgba(93, 64, 55, .1); display: block; }
+
 @media (max-height: 500px) {
   #controls { --ax: calc(max(16px, env(safe-area-inset-right)) + 43px); --ay: calc(max(14px, env(safe-area-inset-bottom)) + 43px); --r: 98px; }
   #skills .skill-btn { width: 48px; height: 48px; --h: 24px; }   .dock { bottom: max(8px, env(safe-area-inset-bottom)); gap: 8px; } .dock-btn { width: 44px; height: 44px; font-size: 24px; }
   .act-lab { font-size: 12px; bottom: 9px; }
-  .bag-panel { --cell: 40px; } .bag-me { gap: 3px; padding: 5px 8px; } .bag-doll { gap: 2px 0; } .bag-doll .bag-cell { border-width: 2px; border-radius: 10px; } .bag-doll .bag-cell .tile-icon { width: 23px; height: 23px; } .bag-doll .bag-cell i { font-size: 9px; }
-  .bag-tab { height: 36px; font-size: 17px; } .bag-tab i { font-size: 13px; } .bag-quick { padding: 3px 6px; } .quick-cell { width: 34px; height: 34px; border-width: 2px; } .quick-cell .tile-icon { width: 24px; height: 24px; } .bag-right { gap: 4px; }
-  .bag-stats { font-size: 11px; line-height: 1.05; } .bag-stats .st b { font-size: 12px; }
-  .bag-info { min-height: 58px; padding: 4px 10px; } .bag-info-icon .tile-icon { width: 48px; height: 48px; } .bag-panel { gap: 5px; padding: 6px 12px 8px; }
+
+  .bag-tab { height: 36px; font-size: 17px; } .bag-tab i { font-size: 13px; } .bag-right { gap: 4px; }
+ .bag-info-icon .tile-icon { width: 48px; height: 48px; }
   .bag-close { width: 36px; height: 36px; }
 }
 @media (max-height: 500px) and (max-width: 740px) { .dock { gap: 5px; } .dock .pouch { gap: 4px; } .dock .pouch-slot { width: 44px; height: 44px; } .dock-btn { width: 38px; height: 38px; font-size: 20px; } }
@@ -1188,21 +1131,20 @@ body:not(.touch) #btn-talk::after { content: 'C'; }
   #skills .skill-btn { width: 48px; height: 48px; --h: 24px; }   .dock { bottom: max(10px, env(safe-area-inset-bottom)); gap: 6px; } .dock-btn { width: 44px; height: 44px; font-size: 24px; } .dock .pouch { gap: 5px; }
 }
 @media (max-width: 600px) and (min-height: 501px) {
-  .bag-body { flex-direction: column; overflow-y: auto; } .bag-me { overflow: visible; } .bag-right { flex: none; } .bag-items { max-height: none; } .bag-tab { flex-direction: column; gap: 2px; font-size: 18px; } .bag-tab i { font-size: 12px; } .bag-info { flex-wrap: wrap; }
+ .bag-right { flex: none; } .bag-items { max-height: none; } .bag-tab { flex-direction: column; gap: 2px; font-size: 18px; } .bag-tab i { font-size: 12px; }
 }
-.bag-act { min-height: 52px; } .bag-cell i.long { font-size: 9px; letter-spacing: -.6px; }
+
 @media (max-height: 500px) {
-  .bag-act { min-height: 40px; padding: 6px 12px; font-size: 15px; } .bag-info { min-height: 62px; max-height: 76px; flex: none; overflow-y: auto; } .bag-info-text b { font-size: 16px; } .bag-info-text p { margin: 1px 0 0; font-size: 12px; line-height: 1.2; }
-  .bag-info-icon .tile-icon { width: 38px; height: 38px; } .bag-me .bag-stats { gap: 1px 5px; }
+
+  .bag-info-icon .tile-icon { width: 38px; height: 38px; }
 }
 @media (max-width: 600px) and (min-height: 501px) {
-  .bag-panel { --cell: 48px; } .bag-act { min-height: 42px; padding: 6px 12px; font-size: 15px; } .bag-info-text { min-width: 200px; } .bag-info-text p { font-size: 13px; } .bag-info-icon .tile-icon { width: 44px; height: 44px; } .bag-info { flex: none; gap: 6px 10px; } .bag-me .bag-stats { grid-template-columns: 1fr 1fr 1fr; min-width: 0; } .bag-me .bag-stats .st i { display: none; } .bag-tab { height: 44px; }
+ .bag-info-icon .tile-icon { width: 44px; height: 44px; } .bag-tab { height: 44px; }
 }
 
 /* ---------- v183: 가방 크기 고정 · 서류철 탭 · 빈칸 · 자동 단추 · 새 스킬 판 ---------- */
 .tile-icon.blk { box-sizing: border-box; padding: 2px; border: 1.5px dashed rgba(93, 64, 55, .45); border-radius: 5px; }
-.bag-panel { width: min(900px, calc(100vw - 24px)); height: min(570px, calc(100vh - 24px)); }
-.bag-info { box-sizing: border-box; height: 92px; flex: none; overflow-y: auto; }
+
 /* 탭마다 색 하나: 탭과 속지가 한 장으로 이어진다 */
 .t-gear { --tc: #ef6c00; --tb: #fff0dc; } .t-block { --tc: #a1503a; --tb: #fbe6df; } .t-food { --tc: #43a047; --tb: #e8f6e4; } .t-potion { --tc: #8e44ad; --tb: #f5e8fa; } .t-material { --tc: #8d6e3f; --tb: #f7efd9; }
 .bag-right { gap: 0; }
@@ -1211,26 +1153,26 @@ body:not(.touch) #btn-talk::after { content: 'C'; }
 .bag-tab.on { height: 48px; margin-bottom: -3px; padding-bottom: 3px; z-index: 1; filter: none; background: var(--tb); border-color: var(--tc); color: #3e2723; box-shadow: 0 -2px 6px rgba(0, 0, 0, .12); } .bag-tab.on i { font-size: 17px; }
 .bag-folder { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 3px solid var(--tc); border-radius: 14px; background: var(--tb); }
 .bag-folder .bag-items { padding: 3px; background: none; border-radius: 0; }
-.bag-foot { text-align: left; font-size: 13px; color: #6d4c41; } .bag-foot b { color: var(--tc); }
-.bag-cells { display: grid; gap: 6px; } .bag-cells.g-gear { grid-template-columns: repeat(10, minmax(0, 1fr)); grid-auto-rows: 70px; } .bag-cells.g-item { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: 112px; }
-.bag-cells .bag-cell { width: 100%; height: 100%; } .g-gear .bag-cell { padding: 2px 0 12px; border-width: 2px; border-radius: 11px; } .g-gear .bag-cell .tile-icon { width: 30px; height: 30px; } .g-gear .bag-cell i { font-size: 10px; }
-.g-item .bag-cell .tile-icon { width: 48px; height: 48px; } .g-item .bag-cell i { font-size: 13px; bottom: 4px; } .g-item .bag-cell b { font-size: 16px; } .g-item .bag-cell i.long { font-size: 12px; }
+
+.bag-cells { display: grid; gap: 6px; }
+.bag-cells .bag-cell { width: 100%; height: 100%; }
+
 .bag-empty { box-sizing: border-box; border: 2px dashed rgba(93, 64, 55, .32); border-radius: 11px; background: rgba(93, 64, 55, .06); }
 .bag-auto { border: 2px solid #6a1b9a; border-radius: 12px; background: linear-gradient(#f3e5f5, #ce93d8); color: #4a148c; padding: 7px 12px; font: 900 14px/1 var(--font-ui); white-space: nowrap; cursor: pointer; box-shadow: 0 2px 0 #6a1b9a; touch-action: manipulation; } .bag-auto:active { transform: translateY(2px); box-shadow: none; }
-.bag-quick .bag-auto { margin-left: auto; } .quick-cell.off { margin-left: 6px; }
+
 #skill-news { position: fixed; z-index: 40; left: 50%; top: 92px; transform: translateX(-50%); box-sizing: border-box; width: min(480px, calc(100vw - 24px)); display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 4px solid #f9a825; border-radius: 20px; background: #fffde7; color: #3e2723; font-family: var(--font-ui); box-shadow: 0 6px 18px rgba(0, 0, 0, .35); cursor: pointer; animation: sn-in .35s ease-out; }
 @keyframes sn-in { from { transform: translateX(-50%) scale(.7); opacity: 0; } }
 #skill-news .sn-ico { font-size: 50px; line-height: 1; } #skill-news div { flex: 1; min-width: 0; } #skill-news small { display: block; font: 900 13px/1.2 var(--font-ui); color: #ef6c00; } #skill-news b { font: 900 24px/1.2 var(--font-ui); } #skill-news p { word-break: keep-all; margin: 2px 0 4px; font: 800 16px/1.35 var(--font-ui); } #skill-news em { font: 800 13px/1.2 var(--font-ui); font-style: normal; color: #1565c0; } #skill-news button { border: 0; background: none; font-size: 30px; cursor: pointer; }
 #skills .skill-btn.fresh { animation: sk-fresh .7s ease-in-out infinite; } @keyframes sk-fresh { 50% { transform: scale(1.18); box-shadow: 0 0 0 6px rgba(249, 168, 37, .7); } }
 .help-skills { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin-top: 6px; text-align: left; font: 700 13px/1.35 var(--font-ui); } .help-skills .no { opacity: .5; } .help-skills small { color: #1565c0; font-weight: 900; }
 @media (max-height: 500px) {
-  .bag-info { height: 60px; min-height: 0; max-height: none; } .bag-panel { --cell: 39px; } .bag-me { padding: 3px 8px; gap: 2px; } .bag-tab { height: 28px; } .bag-tab.on { height: 34px; } .bag-tab.on i { font-size: 14px; } .bag-folder { padding: 4px 6px; gap: 3px; } .bag-quick { padding: 2px 6px; } .bag-quick .quick-cell { width: 30px; height: 30px; }
-  .bag-cells { gap: 4px; } .bag-cells.g-gear { grid-auto-rows: 36px; } .g-gear .bag-cell { padding: 2px 0; } .g-gear .bag-cell i { display: none; } .g-gear .bag-cell .tile-icon { width: 24px; height: 24px; } .bag-cells.g-item { grid-auto-rows: 66px; } .g-item .bag-cell .tile-icon { width: 34px; height: 34px; } .g-item .bag-cell i { font-size: 11px; bottom: 2px; } .g-item .bag-cell i.long { font-size: 9px; }
-  .bag-foot { font-size: 11px; } .bag-auto { padding: 5px 9px; font-size: 12px; } #skill-news { top: 74px; padding: 6px 12px; } #skill-news .sn-ico { font-size: 38px; } #skill-news b { font-size: 19px; } #skill-news p { font-size: 14px; }
+ .bag-tab { height: 28px; } .bag-tab.on { height: 34px; } .bag-tab.on i { font-size: 14px; } .bag-folder { padding: 4px 6px; gap: 3px; }
+  .bag-cells { gap: 4px; }
+ .bag-auto { padding: 5px 9px; font-size: 12px; } #skill-news { top: 74px; padding: 6px 12px; } #skill-news .sn-ico { font-size: 38px; } #skill-news b { font-size: 19px; } #skill-news p { font-size: 14px; }
 }
 @media (max-width: 600px) and (min-height: 501px) {
-  .bag-panel { height: calc(100vh - 24px); } .bag-info { height: 128px; } .bag-right { flex: 0 0 412px; } .bag-quick > span { font-size: 0; margin-right: 0; } .bag-quick > span .pk { font-size: 12px; } .bag-quick small { display: none; } .bag-quick .quick-cell { width: 34px; height: 34px; } .bag-quick .quick-cell .tile-icon { width: 24px; height: 24px; } .bag-tabs { padding: 0 4px; } .bag-tab { height: 40px; } .bag-tab.on { height: 48px; } .bag-tab.on i { font-size: 13px; }
-  .bag-cells.g-gear { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: 46px; } .g-gear .bag-cell i { display: none; } .g-gear .bag-cell { padding: 2px 0; } .g-gear .bag-cell .tile-icon { width: 26px; height: 26px; } .bag-cells.g-item { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 72px; } .g-item .bag-cell .tile-icon { width: 36px; height: 36px; } .g-item .bag-cell i { font-size: 11px; } .g-item .bag-cell i.long { font-size: 9px; }
+ .bag-right { flex: 0 0 412px; } .bag-tabs { padding: 0 4px; } .bag-tab { height: 40px; } .bag-tab.on { height: 48px; } .bag-tab.on i { font-size: 13px; }
+
   #skill-news { top: 210px; }
 }
 
@@ -1262,8 +1204,8 @@ body:not(.touch) #btn-jump.side-btn::after { left: auto; right: -4px; bottom: -6
 .forge-panel .bag-right { flex: 1; } .forge-panel .bag-items { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .fg-more { margin: 0 12px 0 auto; padding: 8px 14px; border: 3px solid #6d4c41; border-radius: 14px; background: #fff8e1; font: 900 15px/1 var(--font-ui); color: #4e342e; cursor: pointer; }
 .fg-guide { flex: none; display: flex; align-items: center; height: 36px; font: 900 18px/1 var(--font-ui); color: var(--tc); } .fg-guide .bag-auto { margin-left: auto; }
-.forge-panel .bag-cell em { position: absolute; left: 1px; top: 1px; font: 900 10px/1 var(--font-ui); font-style: normal; } .forge-panel .g-gear .bag-cell em { padding: 2px 3px; border-radius: 6px; background: #2e7d32; color: #fff; }
-.forge-panel .bag-cells.g-gear { grid-auto-rows: 62px; }
+.forge-panel .bag-cell em { position: absolute; left: 1px; top: 1px; font: 900 10px/1 var(--font-ui); font-style: normal; }
+
 .bag-cells.g-make { grid-template-columns: 58px repeat(7, minmax(0, 1fr)); grid-auto-rows: 118px; gap: 8px; }
 .fg-kind { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 900 15px/1 var(--font-ui); color: var(--tc); } .fg-kind span { font-size: 30px; }
 .g-make .bag-cell .tile-icon { width: 54px; height: 54px; } .g-make .bag-cell i { font-size: 13px; bottom: 6px; } .g-make .bag-cell em { left: auto; right: 3px; top: 3px; font-size: 19px; }
@@ -1283,7 +1225,7 @@ body:not(.touch) #btn-jump.side-btn::after { left: auto; right: -4px; bottom: -6
 .fg-mats.done { border-style: solid; border-color: #7a4bb0; background: #fff; } .done .fg-mat { opacity: 1; border: 2px solid #7a4bb0; animation: fg-pop .5s cubic-bezier(.2, 1.8, .4, 1) backwards; } .done .fg-mat:nth-child(2) { animation-delay: .1s; } .done .fg-mat:nth-child(3) { animation-delay: .2s; } .done .fg-mat:nth-child(n+4) { animation-delay: .3s; } @keyframes fg-pop { from { transform: scale(0); } }
 @media (max-height: 500px) {
   .forge-panel { gap: 3px; padding: 5px 12px 7px; } .fg-more { padding: 5px 10px; font-size: 12px; border-width: 2px; } .fg-guide { height: 24px; font-size: 14px; } .fg-guide .bag-auto { padding: 4px 9px; }
-  .forge-panel .bag-cells.g-gear { grid-auto-rows: 38px; } .bag-cells.g-make { grid-auto-rows: 72px; gap: 5px; } .g-make .bag-cell .tile-icon { width: 34px; height: 34px; } .g-make .bag-cell i { font-size: 11px; bottom: 3px; } .g-make .bag-cell em { font-size: 14px; } .fg-kind { font-size: 12px; } .fg-kind span { font-size: 22px; }
+ .bag-cells.g-make { grid-auto-rows: 72px; gap: 5px; } .g-make .bag-cell .tile-icon { width: 34px; height: 34px; } .g-make .bag-cell i { font-size: 11px; bottom: 3px; } .g-make .bag-cell em { font-size: 14px; } .fg-kind { font-size: 12px; } .fg-kind span { font-size: 22px; }
   .fg-info { height: 84px; padding: 4px 10px; gap: 10px; } .fg-text > b { font-size: 16px; } .fg-text p { margin: 1px 0 3px; font-size: 12px; } .fg-needs span { padding: 1px 7px 1px 3px; font-size: 11px; } .fg-needs .tile-icon { width: 18px; height: 18px; } .fg-go { height: 42px; padding: 0 16px 2px; font-size: 16px; border-radius: 15px; } .fg-side { gap: 5px; } .fg-side small { font-size: 11px; }
   .fg-go.wide { height: 34px; } .fg-mats { display: flex; align-items: center; gap: 8px; padding: 3px 8px; } .fg-mats > b { width: 92px; margin: 0; } .fg-mats > b small { display: block; margin: 4px 0 0; font-size: 10px; line-height: 1.2; } .fg-mats > div { flex: 1; grid-auto-rows: 44px; } .fg-mat .tile-icon { width: 24px; height: 24px; margin-bottom: 11px; } .fg-mat i { font-size: 9px; bottom: 2px; } .fg-mat b { font-size: 12px; top: 2px; }
 }
@@ -1309,3 +1251,66 @@ body:not(.touch) #btn-jump.side-btn::after { left: auto; right: -4px; bottom: -6
 
 /* ---------- v189: Canva 아이템 그림 (여백이 적어서 살짝만) ---------- */
 .vg-ic .tile-icon { width: 38px; height: 38px; }
+
+/* ---------- v190: 가방 (창 두 개: 내 몸 / 가방) · 글씨 없는 정사각형 칸 ---------- */
+.bag-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 26; width: min(900px, calc(100vw - 24px)); height: min(570px, calc(100vh - 24px)); display: flex; justify-content: flex-end; gap: 10px; pointer-events: none; font-family: var(--font-ui); color: #4e342e; }
+.bag-panel.dragging { opacity: .25; transition: opacity .15s; }
+.bag-me, .bag-win { pointer-events: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 24px; background: #f3e5c8; border: 5px solid #5d4037; box-shadow: 0 8px 0 rgba(0, 0, 0, .3); }
+.bag-win { flex: 0 0 calc(100% - 274px); min-width: 0; } .bag-me { flex: 0 0 264px; min-width: 0; --cell: 60px; }
+/* 내 몸: 가운데 내 모습, 둘레에 입는 곳 6칸 (빈칸에는 흐린 그림자) */
+.bag-doll { flex: 1; min-height: 0; display: grid; grid-template: repeat(3, minmax(0, 1fr)) / var(--cell) minmax(0, 1fr) var(--cell); align-items: center; }
+.d-head { grid-area: 1 / 1; } .d-arm { grid-area: 2 / 1; } .d-feet { grid-area: 3 / 1; } .d-acc { grid-area: 1 / 3; } .d-weapon { grid-area: 2 / 3; } .d-body { grid-area: 3 / 3; }
+.doll-body { grid-area: 1 / 2 / 4 / 3; align-self: stretch; position: relative; } .bag-look { position: absolute; left: -10px; top: 0; width: calc(100% + 20px); height: 100%; object-fit: contain; pointer-events: none; }
+.bag-doll .bag-cell { width: var(--cell); height: var(--cell); z-index: 1; }
+.wear-cell.empty { border-style: dashed; background: rgba(255, 255, 255, .45); } .wear-cell .shade { display: contents; } .bag-panel .shade .tile-icon { filter: grayscale(1); opacity: .3; }
+.bag-lv { flex: none; display: flex; align-items: center; gap: 6px; }
+.bag-cls { flex: none; width: 42px; height: 42px; padding: 0; border: 3px solid #8d6e63; border-radius: 13px; background: #fff; font-size: 23px; cursor: pointer; }
+.bag-xp { position: relative; flex: 1; height: 24px; border-radius: 12px; background: rgba(93, 64, 55, .3); overflow: hidden; } .bag-xp i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #ce93d8, #8e24aa); } .bag-xp span { position: relative; display: block; text-align: center; font: 900 15px/24px var(--font-ui); color: #fff; text-shadow: 0 0 3px #4a148c, 0 0 2px #4a148c; }
+.bag-stats { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; min-height: 92px; align-content: start; } .vol-btns { display: flex; flex-wrap: wrap; gap: 8px; max-width: 360px; }
+.bag-stats .st { display: flex; align-items: center; gap: 4px; height: 28px; box-sizing: border-box; padding: 0 6px; border-radius: 9px; background: rgba(255, 255, 255, .7); white-space: nowrap; font: 900 16px/1 var(--font-ui); color: #3e2723; } .bag-stats .st em { font-style: normal; font-size: 12px; } .bag-stats .up, .bag-cmp .up { color: #2e7d32; } .bag-stats .down, .bag-cmp .down { color: #c62828; }
+.bag-stats .st.flash-up { animation: st-up 1.4s ease-out; } .bag-stats .st.flash-down { animation: st-down 1.4s ease-out; }
+/* 가방: 탭은 그림만, 닫기는 같은 줄 */
+.bag-win { gap: 0; } .bag-top { flex: none; display: flex; align-items: flex-end; gap: 6px; } .bag-top .bag-tabs { flex: 1; } .bag-top .bag-close { flex: none; align-self: center; }
+.bag-win .bag-tab { font-size: 26px; } .bag-win .bag-tab .tile-icon { width: 30px; height: 30px; } .bag-win .bag-tab.on .tile-icon { width: 38px; height: 38px; }
+.bag-tab .full { position: absolute; left: 6px; top: 5px; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fff; background: #e53935; }
+.bag-quick { flex: none; display: flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 14px; background: #fff8e1; border: 2px solid #f9a825; } .bag-quick > .pk { min-width: 24px; height: 24px; line-height: 24px; font-size: 16px; } .bag-quick small { color: #bcaaa4; }
+.quick-cell { box-sizing: border-box; width: 42px; height: 42px; padding: 0; display: flex; align-items: center; justify-content: center; border: 3px solid #9e9e9e; border-radius: 12px; background: #fff; font-size: 22px; cursor: pointer; touch-action: manipulation; } .quick-cell .tile-icon { width: 30px; height: 30px; }
+.quick-cell.now { box-shadow: 0 0 0 3px #43a047; } .quick-cell.sel { box-shadow: 0 0 0 3px #3e2723; } .quick-cell.off { opacity: .35; border-style: dashed; margin-left: 6px; }
+.bag-quick .bag-auto { margin-left: auto; } .bag-win .bag-auto, .bag-me .bag-auto { flex: none; width: 46px; height: 40px; padding: 0; font-size: 21px; }
+/* 정사각형 칸: 가로 세로에 다 들어가는 가장 큰 크기로 (--n 열, --m 줄) */
+.sq { --n: 8; --m: 4; --g: 6px; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--g); justify-content: center; } .sq > * { aspect-ratio: 1; } .sq.g-item { --n: 6; --m: 3; } .forge-panel .sq { --n: 12; --m: 3; }
+@supports (container-type: size) {
+  .bag-items { container-type: size; }
+  .sq { --c: min(calc((100cqw - (var(--n) - 1) * var(--g)) / var(--n)), calc((100cqh - (var(--m) - 1) * var(--g)) / var(--m))); grid-template-columns: repeat(var(--n), var(--c)); grid-auto-rows: var(--c); }
+}
+.sq .bag-cell, .bag-doll .bag-cell { box-sizing: border-box; padding: 0; border-width: 2px; border-radius: 12px; border-color: #c9b8a6; font-size: 30px; } .sq .bag-cell .tile-icon, .wear-cell .tile-icon { width: 76%; height: 76%; object-fit: contain; }
+.sq .bag-cell b, .wear-cell b { right: 4px; top: auto; bottom: 3px; font-size: 16px; color: #3e2723; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff; } .g-item .bag-cell b { font-size: 20px; }
+.sq .pk, .wear-cell .pk { position: absolute; left: 3px; bottom: 3px; } .worn { position: absolute; left: 2px; bottom: 2px; font-size: 15px; line-height: 1; text-decoration: none; }
+.sq em.up { position: absolute; left: 4px; top: 4px; width: 16px; height: 14px; background: #fff; clip-path: polygon(50% 0, 100% 100%, 0 100%); } .sq em.up::after { content: ''; position: absolute; left: 3px; right: 3px; top: 3.5px; bottom: 2px; background: #2e9e36; clip-path: inherit; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+/* 등급은 바탕색으로만: 보통 회색 · 마법 파랑 · 희귀 노랑 · 전설 주황 */
+.rar0 { --r1: #f4f4f4; --r2: #cfcfcf; --rb: #9a9a9a; } .rar1 { --r1: #a9d8ff; --r2: #4aa3f0; --rb: #1b6fc0; } .rar2 { --r1: #fff3a0; --r2: #ffd21f; --rb: #c99700; } .rar3 { --r1: #ffb27a; --r2: #f4631e; --rb: #b83a00; }
+.sq .bag-cell[class*=rar], .bag-doll .bag-cell[class*=rar], .quick-cell[class*=rar], .bag-win .bag-info-icon[class*=rar] { border-color: var(--rb); background: radial-gradient(circle at 50% 42%, var(--r1), var(--r2) 85%); }
+.sq .bag-cell.sel, .bag-doll .bag-cell.sel { border-color: #3e2723; box-shadow: 0 0 0 3px #3e2723; } .sq .bag-cell.sel:not([class*=rar]) { background: #fff59d; }
+.bag-cell.go { animation: slot-go .8s ease-in-out infinite; } @keyframes slot-go { 50% { box-shadow: 0 0 0 5px #f57c00; } } .bag-cell.dim { opacity: .28; }
+/* 누른 것만 아래에 글씨로 */
+.bag-info { flex: none; box-sizing: border-box; height: 84px; margin-top: 8px; display: flex; align-items: center; gap: 12px; padding: 6px 10px; border-radius: 16px; background: #fff; } .bag-info:empty { background: rgba(255, 255, 255, .4); }
+.bag-win .bag-info-icon { flex: none; box-sizing: border-box; width: 68px; height: 68px; display: flex; align-items: center; justify-content: center; border: 2px solid transparent; border-radius: 14px; filter: none; } .bag-win .bag-info-icon .tile-icon { width: 54px; height: 54px; }
+.bag-info-text { flex: 1; min-width: 0; } .bag-info-text b { font: 900 20px/1.2 var(--font-ui); } .bag-info-text p { margin: 2px 0 0; font: 800 14px/1.25 var(--font-ui); word-break: keep-all; } .bag-info-text p span { margin-right: 6px; white-space: nowrap; font-weight: 900; } .bag-info-text .bag-cmp span { font-size: 15px; }
+.bag-acts { flex: none; display: flex; gap: 8px; } .bag-act { min-width: 72px; min-height: 0; height: 66px; padding: 0 6px; border-radius: 16px; font: 900 13px/1 var(--font-ui); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; } .bag-act span { font-size: 28px; line-height: 1; }
+/* 낮은 화면 (휴대폰 가로) */
+@media (max-height: 500px) {
+  .bag-me, .bag-win { padding: 5px 6px; border-width: 4px; border-radius: 18px; gap: 4px; } .bag-win { gap: 0; flex-basis: calc(100% - 196px); } .bag-me { flex-basis: 190px; --cell: 44px; } .bag-panel { gap: 6px; }
+  .bag-cls { width: 32px; height: 32px; font-size: 18px; border-width: 2px; } .bag-xp { height: 18px; } .bag-xp span { font-size: 12px; line-height: 18px; } .bag-win .bag-auto, .bag-me .bag-auto { width: 36px; height: 30px; font-size: 16px; }
+  .bag-stats { gap: 2px 3px; min-height: 64px; } .bag-stats .st { height: 20px; padding: 0 3px; gap: 1px; font-size: 12px; } .bag-stats .st em { font-size: 10px; }
+  .bag-win .bag-tab { font-size: 19px; } .bag-win .bag-tab .tile-icon { width: 21px; height: 21px; } .bag-win .bag-tab.on .tile-icon { width: 26px; height: 26px; } .bag-top .bag-close { width: 32px; height: 32px; font-size: 16px; }
+  .bag-quick { padding: 2px 6px; } .quick-cell { width: 32px; height: 32px; border-width: 2px; border-radius: 9px; } .quick-cell .tile-icon { width: 24px; height: 24px; } .bag-quick > .pk { min-width: 19px; height: 19px; line-height: 19px; font-size: 13px; }
+  .sq { --n: 10; --m: 3; --g: 4px; } .sq.g-item { --n: 6; --m: 3; } .sq .bag-cell b, .wear-cell b { font-size: 12px; right: 2px; bottom: 1px; } .g-item .bag-cell b { font-size: 16px; right: 4px; } .sq .pk, .wear-cell .pk { left: 1px; bottom: 1px; min-width: 14px; height: 14px; font-size: 10px; line-height: 14px; } .sq em.up { left: 2px; top: 2px; width: 13px; height: 12px; } .worn { font-size: 11px; }
+  .bag-info { height: 54px; margin-top: 4px; padding: 3px 7px; gap: 8px; } .bag-win .bag-info-icon { width: 46px; height: 46px; } .bag-win .bag-info-icon .tile-icon { width: 36px; height: 36px; } .bag-info-text b { font-size: 15px; } .bag-info-text p { margin: 0; font-size: 11px; line-height: 1.15; } .bag-info-text p span { margin-right: 4px; } .bag-info-text .bag-cmp span { font-size: 12px; }
+  .bag-acts { gap: 5px; } .bag-act { min-width: 54px; height: 46px; border-width: 3px; font-size: 11px; gap: 2px; border-radius: 12px; } .bag-act span { font-size: 20px; }
+}
+@media (max-height: 500px) and (max-width: 700px) { .bag-win .sq.g-gear { --n: 8; --m: 4; --g: 3px; } }
+/* 세로로 긴 좁은 창 */
+@media (max-width: 600px) and (min-height: 501px) {
+  .bag-panel { height: min(720px, calc(100vh - 24px)); flex-direction: column; justify-content: flex-end; } .bag-me { flex: 0 0 270px; --cell: 46px; } .bag-win { flex: 0 0 calc(100% - 280px); } .bag-stats { grid-template-columns: repeat(3, 1fr); min-height: 60px; } .bag-info { height: 96px; }
+  .sq, .forge-panel .sq { --n: 8; --m: 4; --g: 4px; } .sq.g-item { --n: 5; --m: 4; } .bag-act { min-width: 54px; } .bag-info-text b { font-size: 16px; } .bag-info-text p { font-size: 12px; }
+}

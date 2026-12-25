@@ -520,7 +520,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 189;
+const GAME_V = 190;
 const ART_V = 184; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -1252,7 +1252,7 @@ const Sfx = {
     };
     const set = (k, v) => { put(k, v); show(); test(k); };
     btn.addEventListener('pointerdown', e => e.stopPropagation()); // 다시 누르면 닫힌다
-    btn.addEventListener('click', e => { e.stopPropagation(); this.click(); pop.classList.toggle('hidden'); });
+    btn.addEventListener('click', e => { e.stopPropagation(); this.click(); Game.showKid(); pop.classList.toggle('hidden'); });
     pop.querySelectorAll('.vol-row').forEach(r => {
       const k = r.dataset.k, bar = r.querySelector('.vol-bar');
       r.querySelector('.vol-down').addEventListener('click', e => { e.stopPropagation(); set(k, get(k) - 0.1); });
@@ -2123,7 +2123,7 @@ const Forge = {
   },
   gearCell(g, kind, on, extra = '') {
     const def = gearDef(`g:${g.u}`), id = `g:${g.u}`;
-    return `<button class="bag-cell rar${g.r}${on ? ` ${kind === 'pick' ? 'pick' : 'sel'}` : ''}" data-k="${kind}:${g.u}">${iconHtml(def)}${rarBadge(g.r)}${kind === 'pick' && Game.quickIds().includes(id) ? '<u class="pk">1</u>' : ''}${extra}<i>${itemNames(def).main}</i></button>`;
+    return `<button class="bag-cell rar${g.r}${on ? ` ${kind === 'pick' ? 'pick' : 'sel'}` : ''}" data-k="${kind}:${g.u}" aria-label="${itemNames(def).main}">${iconHtml(def)}${enhBadge(g)}${kind === 'pick' && Game.quickIds().includes(id) ? '<u class="pk">1</u>' : ''}${extra}</button>`;
   },
   empty(n) { return '<span class="bag-empty"></span>'.repeat(Math.max(0, n)); },
 
@@ -2158,7 +2158,7 @@ const Forge = {
         ${max ? '<span class="fg-max">MAX</span>' : `<div class="fg-side"><small>${this.enhRes === 'ok' ? tr('🎉 성공했어요!', '🎉 Success!') : this.enhRes === 'no' ? tr('💨 아쉬워요!', '💨 So close!') : tr(`성공 ${pct}%`, `${pct}% chance`)}</small><button class="fg-go" data-k="enh"${Village.hasAll(cost) ? '' : ' disabled'}>⚒️ +${e + 1} ${tr('강화', 'Upgrade')}</button><small>${tr('실패해도 그대로', 'Gear is safe')}</small></div>`}`;
     }
     return `<div class="fg-guide">👆 ${tr('강화할 장비를 선택하세요', 'Choose gear to upgrade')}</div>` +
-      this.cells('g-gear', list.map(x => this.gearCell(x, 'gear', x.u === this.gear, on.includes(`g:${x.u}`) ? `<em>${tr('입음', 'On')}</em>` : '')).join('') + this.empty(Math.max(GEAR_MAX, Math.ceil(list.length / 10) * 10) - list.length)) + `<div class="fg-info">${info}</div>`;
+      this.cells('sq g-gear', list.map(x => this.gearCell(x, 'gear', x.u === this.gear, on.includes(`g:${x.u}`) ? '<u class="worn">👕</u>' : '')).join('') + this.empty(Math.max(36, Math.ceil(list.length / 12) * 12) - list.length)) + `<div class="fg-info">${info}</div>`;
   },
 
   // 💠 분해: 위에 가방 장비 (여러 개 고르기), 아래에 재료, 맨 아래 분해 단추
@@ -2166,7 +2166,7 @@ const Forge = {
     const list = Game.looseGear().slice().sort((a, b) => a.r - b.r), picked = this.picked(), easy = Village.salvEasy();
     const out = this.got || (picked.length ? Game.salvOut(picked) : {}), done = !!this.got, keys = Object.keys(out);
     return `<div class="fg-guide">👆 ${tr('해체할 장비를 선택하세요', 'Choose gear to take apart')}${easy.length ? `<button class="bag-auto" data-k="easy">${easy.every(g => this.picks.has(g.u)) ? tr('고르기 취소', 'Clear') : tr(`보통 장비 모두 (${easy.length})`, `All common (${easy.length})`)}</button>` : ''}</div>` +
-      this.cells('g-gear', list.map(g => this.gearCell(g, 'pick', this.picks.has(g.u))).join('') + this.empty(GEAR_MAX - list.length)) +
+      this.cells('sq g-gear', list.map(g => this.gearCell(g, 'pick', this.picks.has(g.u))).join('') + this.empty(GEAR_MAX - list.length)) +
       `<div class="fg-mats${done ? ' done' : ''}"><b>🪵 ${tr('재료', 'Materials')}<small>${done ? tr('나왔어요! 가방에 넣었어요', 'Got these! They are in your bag') : keys.length ? tr('분해하면 이만큼 나와요', 'You will get these') : tr('분해하면 여기에 나와요', 'Materials appear here')}</small></b>
         <div>${keys.map(k => `<span class="fg-mat">${iconHtml(ITEMS[k])}<b>+${out[k]}</b><i>${itemNames(ITEMS[k]).main}</i></span>`).join('')}${this.empty(8 - keys.length)}</div></div>
       <button class="fg-go wide${this.ask ? ' ask' : ''}" data-k="salv"${picked.length ? '' : ' disabled'}>${this.ask ? `❗ ${tr('좋은 장비가 있어요. 정말 분해할까요?', 'Good gear inside. Really salvage?')}` : `💠 ${tr('분해', 'Salvage')}${picked.length ? ` (${picked.length})` : ''}`}</button>`;
@@ -2298,12 +2298,12 @@ function itemDesc(id) {
 const holdable = id => !!WEAPONS[id] || !!(ITEMS[id] && (ITEMS[id].tile || ['food', 'potion'].includes(ITEMS[id].kind)));
 // 옷 입는 곳 (Q 고르는 칸 맨 위 줄). 입은 옷은 가방에서 빠지고, 벗으면 가방으로 돌아간다
 const WEAR_SLOTS = [
-  { slot: 'weapon', ko: '무기', en: 'Weapon' },
-  { slot: 'head', ko: '머리', en: 'Head' },
-  { slot: 'body', ko: '몸통', en: 'Body' },
-  { slot: 'feet', ko: '다리', en: 'Legs' },
-  { slot: 'arm', ko: '방패', en: 'Shield' },
-  { slot: 'acc', ko: '장신구', en: 'Charm' },
+  { slot: 'weapon', ko: '무기', en: 'Weapon', pic: 'SWORD' },
+  { slot: 'head', ko: '머리', en: 'Head', pic: 'HAT' },
+  { slot: 'body', ko: '몸통', en: 'Body', pic: 'VEST' },
+  { slot: 'feet', ko: '다리', en: 'Legs', pic: 'BOOTS' },
+  { slot: 'arm', ko: '방패', en: 'Shield', pic: 'SHIELD' },
+  { slot: 'acc', ko: '장신구', en: 'Charm', pic: 'AMULET' },
 ];
 // ⭐ 레벨 (2-1): 몹을 잡으면 경험치. 레벨이 오르면 최대 HP + 공격, 새 스킬
 const LEVEL_MAX = 30;
@@ -2563,10 +2563,10 @@ const baseDef = b => ITEMS[b] || (b !== 'hand' && WEAPONS[b]) || null;
 const AFFIX = { atk: [5, 12], block: [4, 9], spd: [4, 9], crit: [3, 7], vamp: [5, 12] }; // 덧붙는 능력치 [최소, 최대] × 등급 배수
 const AFFIX_NAME = { atk: ['힘센', 'Mighty'], block: ['튼튼한', 'Sturdy'], spd: ['날쌘', 'Swift'], crit: ['날카로운', 'Keen'], vamp: ['생명의', 'Living'] };
 const GEAR_MAX = 30; // 가방에 든 장비 최대 (입은 것은 빼고)
-const BAG_CELLS = 12; // 가방 재료 · 블록 · 음식 · 물약 칸 수 (종류마다 한 칸. 종류가 더 많아지면 한 줄씩 는다)
+const BAG_CELLS = 18; // 가방 재료 · 블록 · 음식 · 물약 칸 수 (종류마다 한 칸. 종류가 더 많아지면 한 줄씩 는다)
 const SALVAGE = [{ pstone1: 1 }, { pstone1: 2 }, { pstone2: 1 }, { pstone3: 1 }]; // 🔨 대장간에서 분해하면 나오는 소중한돌 (보통 파랑 1 · 마법 파랑 2 · 희귀 노랑 · 전설 주황)
 const QUICK_MAX = 6; // 1번으로 번갈아 드는 무기 최대 (맨손 포함)
-const rarBadge = r => `<span class="rb rb${r}">${tr(RARITY[r].ko[0], RARITY[r].en[0])}</span>`; // 칸 오른쪽 위 등급 글자 (보/마/희/전)
+const enhBadge = g => (g && g.e ? `<b>+${g.e}</b>` : ''); // 칸 오른쪽 아래: 강화 숫자 (등급은 바탕색으로만)
 const isGear = id => typeof id === 'string' && id.startsWith('g:');
 const gearOf = id => isGear(id) && typeof Game !== 'undefined' ? (Game.gear || []).find(g => `g:${g.u}` === id) || null : null;
 // 무작위 장비 하나 (rar: 등급 0~3)
@@ -12664,7 +12664,14 @@ const Game = {
     this.kid = !this.kid;
     Sfx.click();
     toast(this.kid ? tr('🧒 아이 모드 켬', '🧒 Kid mode on') : tr('🧑 아이 모드 끔', '🧑 Kid mode off'));
-    this.renderBag();
+    this.showKid();
+  },
+  // ⚙️ 설정 창의 아이 모드 단추 (놀고 있을 때만 보인다)
+  showKid() {
+    const b = $('#btn-kid');
+    b.classList.toggle('hidden', this.state !== 'play');
+    b.classList.toggle('on', !!this.kid);
+    b.innerHTML = `🧒<span>${tr('아이 모드', 'Kid mode')} ${this.kid ? 'ON' : 'OFF'}</span>`;
   },
 
   // ✨ 스킬 단추 (✋ 둘레). 아이 모드는 2개만 크게
@@ -14534,17 +14541,17 @@ const Game = {
     const fl = this.statFlash && performance.now() - this.statFlash.at < 1500 ? this.statFlash.before : null;
     const fmt = (k, v) => (k === 'atk' ? `${v}` : `${v}%`);
     return STATS.map(x => {
-      const v = cur[x.key], label = x.key === 'atk' ? tr('공격력', 'Attack') : tr(x.ko, x.en);
+      const v = cur[x.key];
       let tail = '', cls = v ? 'on' : '';
       if (next && next[x.key] !== v) {
         const up = next[x.key] > v;
-        tail = `<em class="${up ? 'up' : 'down'}">${up ? '⬆' : '⬇'}${fmt(x.key, next[x.key])}</em>`;
+        tail = `<em class="${up ? 'up' : 'down'}">${up ? '▲' : '▼'}${fmt(x.key, next[x.key])}</em>`;
       } else if (fl && fl[x.key] !== v) {
         const d = v - fl[x.key];
         cls += d > 0 ? ' flash-up' : ' flash-down';
         tail = `<em class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : ''}${d}</em>`;
       }
-      return `<div class="st ${cls}"><span>${x.icon}</span><i>${label}</i><b>${v || x.key === 'atk' ? fmt(x.key, v) : '·'}</b>${tail}</div>`;
+      return v || tail || x.key === 'atk' ? `<div class="st ${cls}" title="${tr(x.ko, x.en)}"><span>${x.icon}</span><b>${fmt(x.key, v)}</b>${tail}</div>` : ''; // 없는 능력치는 안 보인다
     }).join('');
   },
   // 입은 것 바꾸기 전 능력치를 기억 (바꾼 뒤 가방 표에서 차이가 반짝, 알림에도 차이)
@@ -14638,18 +14645,20 @@ const Game = {
     const has = t => this.inventory[t] > 0, of = kind => Object.keys(ITEMS).filter(t => ITEMS[t].kind === kind && !ITEMS[t].tile && has(t));
     const gears = this.looseGear().map(g => `g:${g.u}`), quick = this.quickIds();
     // 탭 하나에 한 종류씩. pk: 아래 주머니 1~4 와 같은 번호
+    const pic = (icon, emoji) => iconHtml({ icon, emoji });
     const tabs = [
-      { key: 'gear', icon: '🛡️', ko: '장비', en: 'Gear', pk: 'weapon', ids: gears },
-      { key: 'block', icon: '🧱', ko: '블록', en: 'Blocks', pk: 'block', ids: Object.keys(ITEMS).filter(t => ITEMS[t].tile && has(t)) },
-      { key: 'food', icon: '🍎', ko: '음식', en: 'Food', pk: 'food', ids: of('food') },
-      { key: 'potion', icon: '⚗️', ko: '물약', en: 'Potions', pk: 'potion', ids: of('potion') },
-      { key: 'material', icon: '🪵', ko: '재료', en: 'Items', ids: of('material') },
+      { key: 'gear', icon: pic('SHIELD', '🛡️'), ko: '장비', en: 'Gear', pk: 'weapon', ids: gears },
+      { key: 'block', icon: iconHtml(ITEMS.brick), ko: '블록', en: 'Blocks', pk: 'block', ids: Object.keys(ITEMS).filter(t => ITEMS[t].tile && has(t)) },
+      { key: 'food', icon: pic('APPLE', '🍎'), ko: '음식', en: 'Food', pk: 'food', ids: of('food') },
+      { key: 'potion', icon: pic('POTION_R', '⚗️'), ko: '물약', en: 'Potions', pk: 'potion', ids: of('potion') },
+      { key: 'material', icon: pic('LOG', '🪵'), ko: '재료', en: 'Items', ids: of('material') },
     ];
     this.bagTabs = tabs.map(t => t.key);
     const tab = tabs.find(t => t.key === this.bagTab) || tabs[0];
     this.bagTab = tab.key;
     const num = k => POUCH.findIndex(p => p.key === k) + 1, tag = k => `<u class="pk">${num(k)}</u>`;
-    this.bagCells = [...new Set([...WEAR_SLOTS.map(w => `slot:${w.slot}`), ...(tab.key === 'gear' ? ['hand'] : []), ...tab.ids])];
+    const gearTab = tab.key === 'gear';
+    this.bagCells = [...new Set([...(gearTab ? [...WEAR_SLOTS.map(w => `slot:${w.slot}`), 'hand'] : []), ...tab.ids])];
     if (!this.bagCells.includes(this.bagSel)) this.bagSel = null;
     // 입는 곳을 누르면 거기 맞는 장비만 또렷하게, 장비를 누르면 들어갈 자리가 반짝
     const selSlot = this.bagSel && this.bagSel.startsWith('slot:') ? this.bagSel.slice(5) : null, goSlot = isGear(this.bagSel) ? (itemDef(this.bagSel) || {}).slot : null;
@@ -14657,49 +14666,47 @@ const Game = {
       const sel = id === this.bagSel ? ' sel' : '';
       if (id.startsWith('slot:')) {
         const w = WEAR_SLOTS.find(x => x.slot === id.slice(5)), on = this.equip[w.slot], od = on && itemDef(on);
-        return `<button class="bag-cell wear-cell d-${w.slot}${on ? ' on' : ' empty'}${od && od.gear ? ` rar${od.rar}` : ''}${sel}${goSlot === w.slot ? ' go' : ''}" data-cell="${id}">${od ? iconHtml(od) : ''}${od && od.gear ? rarBadge(od.rar) : ''}<i>${tr(w.ko, w.en)}</i>${w.slot === 'weapon' && quick.includes(on) ? tag('weapon') : ''}</button>`;
+        return `<button class="bag-cell wear-cell d-${w.slot}${on ? ' on' : ' empty'}${od && od.gear ? ` rar${od.rar}` : ''}${sel}${goSlot === w.slot ? ' go' : ''}" data-cell="${id}" aria-label="${tr(w.ko, w.en)}">${od ? iconHtml(od) + enhBadge(gearOf(on)) : `<span class="shade">${pic(w.pic, '')}</span>`}${w.slot === 'weapon' && quick.includes(on) ? tag('weapon') : ''}</button>`;
       }
-      const def = itemDef(id);
-      if (def.gear) return `<button class="bag-cell rar${def.rar}${sel}${selSlot && def.slot !== selSlot ? ' dim' : ''}" data-cell="${id}">${iconHtml(def)}${rarBadge(def.rar)}${quick.includes(id) ? tag('weapon') : ''}${this.better(id) ? '<em class="up">⬆</em>' : ''}<i>${itemNames(def).main}</i></button>`;
-      return `<button class="bag-cell${sel}" data-cell="${id}">${iconHtml(def)}${ITEMS[id] ? `<b>${this.inventory[id]}</b>` : ''}<i${itemNames(def).main.length > 6 ? ' class="long"' : ''}>${itemNames(def).main}</i>${id !== 'hand' && pouchOf(id) && this.pouchShow(pouchOf(id)) === id ? tag(pouchOf(id)) : ''}</button>`;
+      // 칸에는 글씨가 없다: 등급은 바탕색, 왼쪽 위 ▲ 더 좋은 것, 왼쪽 아래 주머니 번호, 오른쪽 아래 개수 / 강화
+      const def = itemDef(id), name = itemNames(def).main;
+      if (def.gear) return `<button class="bag-cell rar${def.rar}${sel}${selSlot && def.slot !== selSlot ? ' dim' : ''}" data-cell="${id}" aria-label="${name}">${iconHtml(def)}${enhBadge(gearOf(id))}${quick.includes(id) ? tag('weapon') : ''}${this.better(id) ? '<em class="up"></em>' : ''}</button>`;
+      return `<button class="bag-cell${sel}" data-cell="${id}" aria-label="${name}">${iconHtml(def)}<b>${this.inventory[id]}</b>${pouchOf(id) && this.pouchShow(pouchOf(id)) === id ? tag(pouchOf(id)) : ''}</button>`;
     };
     // 1번으로 번갈아 드는 무기 줄 (차례대로. 누르면 고르고 아래에서 넣기 / 빼기)
     const now = this.weapon === 'hand' ? 'hand' : this.equip.weapon;
-    const quickRow = tab.key !== 'gear' ? '' : `<div class="bag-quick"><span>${tag('weapon')} ${tr('번으로 바꿔 들기', 'quick swap')}</span>${quick.map(id => {
+    const quickRow = !gearTab ? '' : `<div class="bag-quick">${tag('weapon')}${quick.map(id => {
       const d = itemDef(id), c = id === this.equip.weapon ? 'slot:weapon' : id;
       return `<button class="quick-cell${d.gear ? ` rar${d.rar}` : ''}${id === now ? ' now' : ''}${this.bagSel === c ? ' sel' : ''}" data-cell="${c}">${iconHtml(d)}</button>`;
-    }).join('<small>▸</small>')}${quick.includes('hand') ? '' : `<button class="quick-cell off${this.bagSel === 'hand' ? ' sel' : ''}" data-cell="hand">${iconHtml(WEAPONS.hand)}</button>`}<button class="bag-auto" data-x="quick">✨ ${tr('자동', 'Auto')}</button></div>`;
+    }).join('<small>▸</small>')}${quick.includes('hand') ? '' : `<button class="quick-cell off${this.bagSel === 'hand' ? ' sel' : ''}" data-cell="hand">${iconHtml(WEAPONS.hand)}</button>`}<button class="bag-auto" data-x="quick" aria-label="${tr('자동으로 고르기', 'Auto pick')}">✨</button></div>`;
     // 칸 수는 늘 같다: 남은 자리는 빈칸으로 보인다
-    const total = tab.key === 'gear' ? GEAR_MAX : Math.max(BAG_CELLS, Math.ceil(tab.ids.length / 6) * 6), free = Math.max(0, total - tab.ids.length);
+    const total = gearTab ? GEAR_MAX : Math.max(BAG_CELLS, Math.ceil(tab.ids.length / 6) * 6), free = Math.max(0, total - tab.ids.length);
     const oldList = panel.querySelector('.bag-items'), keep = oldList && oldList.dataset.tab === tab.key ? oldList.scrollTop : 0;
-    // 입는 곳에서 몸으로 가는 줄 (어디에 입는지)
-    const wire = (d, slot) => `<path class="${this.equip[slot] ? 'on' : ''}${goSlot === slot || selSlot === slot ? ' hot' : ''}" d="${d}"/>`;
-    panel.innerHTML = `<div class="bag-head"><span>🎒 ${tr('가방', 'Bag')}</span><button class="bag-kid${this.kid ? ' on' : ''}" data-x="kid">🧒 ${tr('아이 모드', 'Kid mode')} ${this.kid ? 'ON' : 'OFF'}</button><button class="bag-close" aria-label="close">✖</button></div>
-      <div class="bag-body">
-        <div class="bag-me">
-          <div class="bag-doll">${WEAR_SLOTS.map(w => cell(`slot:${w.slot}`)).join('')}<div class="doll-body"><canvas class="bag-look"></canvas>
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none">${wire('M0 16 L34 16', 'head')}${wire('M0 50 L26 66', 'arm')}${wire('M0 84 L40 88', 'feet')}${wire('M100 16 L56 60', 'acc')}${wire('M100 50 L76 66', 'weapon')}${wire('M100 84 L58 72', 'body')}</svg></div></div>
-          <div class="bag-lv"><button class="bag-cls" data-x="cls">${CLASSES[this.cls] ? `${CLASSES[this.cls].emoji} ${tr(CLASSES[this.cls].ko, CLASSES[this.cls].en)}` : '❔'} 🔁</button><b>Lv ${this.level}</b><button class="bag-auto" data-x="wear">✨ ${tr('자동장착', 'Auto-equip')}</button></div>
-          <div class="bag-xp"><i style="width:${this.level >= LEVEL_MAX ? 100 : Math.round(this.xp / xpNeed(this.level) * 100)}%"></i><span>${this.level >= LEVEL_MAX ? 'MAX' : `${this.xp}/${xpNeed(this.level)} XP`}</span></div>
-          <div class="bag-stats">${this.statRows()}</div></div>
-        <div class="bag-right t-${tab.key}"><div class="bag-tabs">${tabs.map(t => `<button class="bag-tab t-${t.key}${t === tab ? ' on' : ''}" data-tab="${t.key}"><span>${t.icon}</span><i>${tr(t.ko, t.en)}</i>${t.pk ? tag(t.pk) : ''}</button>`).join('')}</div>
-          <div class="bag-folder">${quickRow}<div class="bag-items" data-tab="${tab.key}"><div class="bag-cells g-${tab.key === 'gear' ? 'gear' : 'item'}">${tab.ids.map(cell).join('')}${'<span class="bag-empty"></span>'.repeat(free)}</div></div>
-          <div class="bag-foot"><b>${tab.icon} ${tr(`${tab.ko} 칸`, tab.en)} ${tab.ids.length}/${total}</b> · ${free ? tr(`빈칸 ${free}개`, `${free} empty`) : tr('꽉 찼어요!', 'Full!')}${tab.key === 'gear' ? ` · 🔨 ${tr('분해는 ⚒️ 대장간에서', 'Salvage at the ⚒️ forge')}` : ''}</div></div></div>
-      </div>
-      <div class="bag-info">${this.bagInfo()}</div>`;
+    // 창 두 개: 왼쪽 내 몸 (장비 탭에서만), 오른쪽 가방 (크기와 자리는 늘 같다)
+    const me = !gearTab ? '' : `<div class="bag-me">
+        <div class="bag-doll">${WEAR_SLOTS.map(w => cell(`slot:${w.slot}`)).join('')}<div class="doll-body"><canvas class="bag-look"></canvas></div></div>
+        <div class="bag-lv"><button class="bag-cls" data-x="cls" aria-label="${tr('직업 바꾸기', 'Change class')}">${CLASSES[this.cls] ? CLASSES[this.cls].emoji : '❔'}</button>
+          <div class="bag-xp"><i style="width:${this.level >= LEVEL_MAX ? 100 : Math.round(this.xp / xpNeed(this.level) * 100)}%"></i><span>Lv ${this.level}</span></div>
+          <button class="bag-auto" data-x="wear" aria-label="${tr('자동 장착', 'Auto-equip')}">✨</button></div>
+        <div class="bag-stats">${this.statRows()}</div></div>`;
+    panel.innerHTML = `${me}<div class="bag-win t-${tab.key}">
+        <div class="bag-top"><div class="bag-tabs">${tabs.map(t => `<button class="bag-tab t-${t.key}${t === tab ? ' on' : ''}" data-tab="${t.key}" aria-label="${tr(t.ko, t.en)}">${t.icon}${t.pk ? tag(t.pk) : ''}${t.key === 'gear' && gears.length >= GEAR_MAX ? '<em class="full"></em>' : ''}</button>`).join('')}</div><button class="bag-close" aria-label="close">✖</button></div>
+        <div class="bag-folder">${quickRow}<div class="bag-items" data-tab="${tab.key}"><div class="bag-cells sq g-${gearTab ? 'gear' : 'item'}">${tab.ids.map(cell).join('')}${'<span class="bag-empty"></span>'.repeat(free)}</div></div></div>
+        <div class="bag-info">${this.bagInfo()}</div></div>`;
     panel.querySelector('.bag-items').scrollTop = keep;
     panel.querySelectorAll('[data-tab]:not(.bag-items)').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.setBagTab(b.dataset.tab); }));
     panel.querySelectorAll('[data-cell]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.bagPress(b, e); }));
     panel.querySelectorAll('[data-act]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.bagAct(b.dataset.act); }));
     panel.querySelector('.bag-close').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.closeBag(); });
-    panel.querySelectorAll('[data-x]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); const x = b.dataset.x; if (x === 'kid') this.toggleKid(); else if (x === 'cls') this.changeClass(); else { if (x === 'quick') this.autoQuick(); else this.autoWear(); this.renderInventory(); } }));
+    panel.querySelectorAll('[data-x]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); const x = b.dataset.x; if (x === 'cls') this.changeClass(); else { if (x === 'quick') this.autoQuick(); else this.autoWear(); this.renderInventory(); } }));
     // 내 모습 (입은 옷, 손에 든 것까지)
+    if (!gearTab) return;
     const c = panel.querySelector('.bag-look'), dpr = Math.min(window.devicePixelRatio || 1, 2), saved = Render.ctx;
     c.width = 130 * dpr;
-    c.height = 188 * dpr;
+    c.height = 208 * dpr; // 왕관까지 들어가게
     Render.ctx = c.getContext('2d');
     Render.ctx.setTransform(130 / 30 * dpr, 0, 0, 130 / 30 * dpr, 0, 0);
-    Render.drawCharacter({ x: 15, y: 34, dir: 'down', moving: false, walkT: 0, swingT: 0 }, Multi.myLook(), this.held, '', false, null, wornList(this.equip));
+    Render.drawCharacter({ x: 15, y: 39, dir: 'down', moving: false, walkT: 0, swingT: 0 }, Multi.myLook(), this.held, '', false, null, wornList(this.equip));
     Render.ctx = saved;
   },
 
@@ -14722,10 +14729,10 @@ const Game = {
   // 아래 설명 줄: 큰 그림 + 이름 + 하는 일 + 버튼 (입기 / 벗기 / 들기 / 먹기 / 마시기)
   bagInfo() {
     const sel = this.bagSel, id = this.bagItem();
-    if (!sel) return `<p class="bag-hint">${tr('👆 눌러 보세요. <u class="pk">1</u><u class="pk">2</u><u class="pk">3</u><u class="pk">4</u> 는 아래 주머니 칸이에요', '👆 Tap an item. <u class="pk">1</u>-<u class="pk">4</u> are your pockets')}</p>`;
+    if (!sel) return '';
     if (!id) {
       const w = WEAR_SLOTS.find(x => x.slot === sel.slice(5));
-      return `<p class="bag-hint">${tr(`${w.ko}: 비어 있어요. 옷을 누르고 👕 입기`, `${w.en}: empty. Tap clothes, then 👕 Put on`)}</p>`;
+      return `<span class="bag-info-icon shade">${iconHtml({ icon: w.pic, emoji: '' })}</span><div class="bag-info-text"><b>${tr(w.ko, w.en)}</b></div>`;
     }
     const def = itemDef(id), { main, sub } = itemNames(def), acts = [];
     if (sel.startsWith('slot:')) acts.push(['off', '👕', '벗기', 'Take off']);
@@ -14735,15 +14742,15 @@ const Game = {
       if (!sel.startsWith('slot:')) {
         for (const x of STATS) {
           const d = (def.stats[x.key] || 0) - ((wd && wd.stats && wd.stats[x.key]) || 0);
-          if (d) cmp.push(`<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '⬆' : '⬇'}${x.icon}${d > 0 ? '+' : ''}${d}</span>`);
+          if (d) cmp.push(`<span class="${d > 0 ? 'up' : 'down'}">${x.icon}${d > 0 ? '▲' : '▼'}${Math.abs(d)}</span>`);
         }
         acts.push(def.slot === 'weapon' ? ['wear', '✋', '들기', 'Hold'] : ['wear', '👕', '입기', 'Put on']);
       }
       if (def.slot === 'weapon') acts.push(this.quickAct(id));
       const R = RARITY[def.rar];
       return `<span class="bag-info-icon rar${def.rar}">${iconHtml(def)}</span>
-      <div class="bag-info-text"><b class="rar-name rar${def.rar}">${main}</b> <small>${tr(R.ko, R.en)}</small><p>${def.power ? `${tr('힘', 'Power')} ${'⭐'.repeat(def.power)} · ` : ''}${statText(def.stats)}</p>${cmp.length ? `<p class="bag-cmp">${tr(wd ? '입은 것보다' : '지금보다', wd ? 'vs worn' : 'vs now')} ${cmp.join(' ')}</p>` : ''}</div>
-      <div class="bag-acts">${acts.map(([act, icon, ko, en]) => `<button class="big-btn bag-act" data-act="${act}">${icon} ${tr(ko, en)}</button>`).join('')}</div>`;
+      <div class="bag-info-text"><b class="rar-name rar${def.rar}">${main}</b> <small>${tr(R.ko, R.en)}</small><p>${def.power ? `${'⭐'.repeat(def.power)} ` : ''}${STATS.filter(x => def.stats[x.key]).map(x => `<span>${x.icon}+${def.stats[x.key]}%</span>`).join(' ')}</p>${cmp.length ? `<p class="bag-cmp">${cmp.join(' ')}</p>` : ''}</div>
+      <div class="bag-acts">${acts.map(([act, icon, ko, en]) => `<button class="big-btn bag-act" data-act="${act}"><span>${icon}</span>${tr(ko, en)}</button>`).join('')}</div>`;
     }
     else if (def.slot) acts.push(['wear', def.kind === 'gear' ? '🛡️' : '👕', def.kind === 'gear' ? '끼우기' : '입기', 'Put on']);
     if (!sel.startsWith('slot:') && pouchOf(id)) { const n = POUCH.findIndex(p => p.key === pouchOf(id)) + 1; acts.push(['hold', '✋', `${n}번에 들기`, `Hold (${n})`]); }
@@ -14752,7 +14759,7 @@ const Game = {
     if (def.kind === 'potion') acts.push(['drink', '🧪', '마시기', 'Drink']);
     return `<span class="bag-info-icon">${iconHtml(def)}</span>
       <div class="bag-info-text"><b>${main}</b>${sub ? ` <small>${sub}</small>` : ''}<p>${itemDesc(id)}</p></div>
-      <div class="bag-acts">${acts.map(([act, icon, ko, en]) => `<button class="big-btn bag-act" data-act="${act}">${icon} ${tr(ko, en)}</button>`).join('')}</div>`;
+      <div class="bag-acts">${acts.map(([act, icon, ko, en]) => `<button class="big-btn bag-act" data-act="${act}"><span>${icon}</span>${tr(ko, en)}</button>`).join('')}</div>`;
   },
 
   // 가방 칸을 눌렀다: 그대로 떼면 고르기, 끌면 그림이 손가락 아래에 붙어 따라온다 (가방은 흐려진다)
@@ -14763,7 +14770,7 @@ const Game = {
     const x0 = e.clientX, y0 = e.clientY, panel = $('#bag-panel');
     let ghost = null;
     try { b.setPointerCapture(e.pointerId); } catch { /* 미지원 */ }
-    const inPanel = (x, y) => { const r = panel.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+    const inPanel = (x, y) => [...panel.children].some(w => { const r = w.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
     const far = (x, y) => Math.hypot(x - x0, y - y0) > 90;
     const move = ev => {
       if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 12) return;
@@ -14800,6 +14807,7 @@ const Game = {
 
   // 가방에서 하나 눌렀다: 고르고 이름을 읽어 준다
   bagSelect(id) {
+    if (id === this.bagSel && isGear(id)) { this.bagAct('wear'); return; } // 고른 장비를 한 번 더 누르면 바로 입는다
     if (id.startsWith('slot:')) this.bagTab = 'gear'; // 입는 곳을 누르면 갈아입을 장비를 보여 준다
     this.bagSel = id;
     Sfx.click();
@@ -14818,9 +14826,7 @@ const Game = {
       this.markStats();
       if (act === 'off') { if (this.takeOff(this.bagSel.slice(5))) this.bagSel = id; }
       else { this.wear(id); this.bagSel = `slot:${itemDef(id).slot}`; }
-      const diff = this.statDiffText(this.statFlash.before);
-      if (diff) toast(`${iconHtml(itemDef(id))} ${diff}`);
-    }
+    } // 바뀐 능력치는 왼쪽 내 몸 창에서 반짝인다 (알림은 칸을 가려서 안 띄운다)
     else if (act === 'quick') this.toggleQuick(id);
     else if (act === 'hold') { Sfx.click(); this.setWeapon(id); return; }
     else if (act === 'drink') this.drink(id);
@@ -15003,6 +15009,7 @@ const Social = {
   wordsOn: (TabStore.get('bc.words', null) ?? Store.get('bc.words', true)) !== false,
 
   initWords() {
+    $('#btn-kid').addEventListener('click', () => Game.toggleKid());
     $('#btn-book').addEventListener('click', () => { $('#volume-pop').classList.add('hidden'); Game.setBook(!Game.bookOpen); });
     $('#book-panel').addEventListener('click', e => {
       if (e.target.closest('#btn-book-dl')) { Book.download(); return; }
