@@ -516,7 +516,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=35';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 179;
+const GAME_V = 181;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -1222,14 +1222,14 @@ const Sfx = {
     if (this.voice === 0) window.speechSynthesis?.cancel();
   },
 
-  // 🔉 소리 크기 단추: 누르면 아래에 🔔 효과음 / 🗣️ 목소리 두 줄 (- 막대 +)
+  // ⚙️ 설정 단추 (소리 · 단어 카드 · 단어장): 누르면 아래에 🔔 효과음 / 🗣️ 목소리 두 줄 (- 막대 +)
   initVolume() {
     const btn = $('#btn-volume'), pop = $('#volume-pop');
-    const icon = () => (this.vol === 0 && this.voice === 0 ? '🔇' : this.vol < 0.4 ? '🔈' : this.vol < 0.75 ? '🔉' : '🔊');
     const get = k => (k === 'voice' ? this.voice : this.vol);
     const put = (k, v) => (k === 'voice' ? this.setVoice(v) : this.setVolume(v));
     const show = () => {
-      btn.innerHTML = `${icon()}<span>${tr('소리', 'Sound')}</span>`;
+      btn.innerHTML = this.vol === 0 && this.voice === 0 ? '🔇' : '⚙️';
+      pop.querySelector('.vol-title').innerHTML = `⚙️ <b>${tr('설정', 'Settings')}</b>`;
       pop.querySelectorAll('.vol-row').forEach(r => {
         const v = get(r.dataset.k);
         r.querySelector('.vol-fill').style.width = `${v * 100}%`;
@@ -1245,6 +1245,7 @@ const Sfx = {
       sayT = setTimeout(() => (Store.settings.lang === 'en' ? Speech.speak('Hello!', 'en') : Speech.speak('안녕!', 'ko')), 250);
     };
     const set = (k, v) => { put(k, v); show(); test(k); };
+    btn.addEventListener('pointerdown', e => e.stopPropagation()); // 다시 누르면 닫힌다
     btn.addEventListener('click', e => { e.stopPropagation(); this.click(); pop.classList.toggle('hidden'); });
     pop.querySelectorAll('.vol-row').forEach(r => {
       const k = r.dataset.k, bar = r.querySelector('.vol-bar');
@@ -2120,6 +2121,7 @@ const WEAR_SLOTS = [
 ];
 // ⭐ 레벨 (2-1): 몹을 잡으면 경험치. 레벨이 오르면 최대 HP + 공격, 새 스킬
 const LEVEL_MAX = 30;
+const ATK_PER_LV = 4;                               // 레벨마다 공격 +4%
 const xpNeed = lv => 20 + lv * 15;                 // 다음 레벨까지 경험치
 // 🗺️ 맵 (World.stageAt 이 돌려주는 번호). 맵마다 따로 테두리가 있고, 테두리의 🚪 문(TILE.PORTAL)으로 이어진다.
 // 위 줄(STAGE_H 위)은 아래 MAP_RECTS 자리에, 미로 4개는 예전 3탄~6탄 자리 그대로
@@ -2143,6 +2145,14 @@ const BASE_SEED = 20261129;
 const STAGE_LV = [1, 1, 5, 10, 15, 10, 15, 20, 25, 1];  // 맵마다 추천 레벨
 const stageMul = st => 1 + 0.07 * ((STAGE_LV[st] || 1) - 1); // 추천 레벨이 높은 맵일수록 몹 체력 (Lv1 1배 ~ Lv25 2.7배)
 const mobMaxHp = (def, x, y) => (def.boss || x == null ? def.hp : Math.max(1, Math.round(def.hp * stageMul(World.stageAtPx(x, y)))));
+// ⭐ 몹 레벨: 맵 추천 레벨 + 몸집 (토끼 +0 ~ 호랑이 +3), 보스 +5. 이름표에 보인다. 0 = 레벨 없음 (🌙 습격 몹은 따로 세진다)
+const mobLv = m => (!m.def || !m.def.hp || m.raid ? 0 : (STAGE_LV[World.stageAtPx(m.x, m.y)] || 1) + (m.def.boss ? 5 : Math.max(0, Math.round(m.def.hp / 2) - 1)));
+// 사람이 때릴 때만 몹이 이만큼 질기다 (피해를 나눈다). 동물끼리 · 덫 · 가시 · 망루는 그대로
+const TOUGH = { mob: 3.5, mobKid: 2.2, boss: 8, bossKid: 5, raid: 1.25 };
+// 레벨 차이 (내 레벨 - 몹 레벨) 1마다 주는 피해 ±6%, 받는 피해 ∓4%
+const lvEdge = m => { const l = mobLv(m); return l ? clamp(1 + 0.06 * (Game.level - l), Game.kid ? 0.7 : 0.45, 1.8) : 1; };
+const lvGuard = m => { const l = mobLv(m); return l ? clamp(1 - 0.04 * (Game.level - l), 0.5, Game.kid ? 1 : 1.6) : 1; };
+const toughOf = m => (m.raid ? TOUGH.raid : m.def.boss ? (Game.kid ? TOUGH.bossKid : TOUGH.boss) : Game.kid ? TOUGH.mobKid : TOUGH.mob);
 // 🛡️🏹🔮 직업 (2-2): 처음에 고르고, 집 앞에서 바꾼다. 자기 직업 무기가 아니면 힘이 60%
 const CLASSES = {
   knight: { emoji: '🛡️', ko: '기사',   en: 'Knight', weapons: ['sword', 'axe'], start: 'sword', stats: { block: 15 }, hearts: 1,
@@ -4853,7 +4863,7 @@ const World = {
     this.mazes = [];
     // 3탄: 보물 상자는 그대로, 다음 탄 문은 왼쪽 벽 맨 아래 줄 (상자를 찾으면 그 앞으로 데려다준다)
     const g3y = SH + 4 * 14 + 1;
-    this.mazes.push({ stage: MAP.MAZE, goal: this.mazeGoal, start: this.mazeStart, gate: 2, back: { x: SW + 3, y: g3y } });
+    this.mazes.push({ stage: MAP.MAZE, goal: this.mazeGoal, start: this.mazeStart, gate: 2, walkTo: { x: SW + 1, y: g3y } }); // walkTo: 상자에서 멀어서 ✨ 길로 안내할 다음 문 앞
 
     // ---- 4탄 🌴 정글: 0~118 x 90~148 (오른쪽 119 줄, 아래 149 줄이 테두리). 방 3x3, 3탄보다 길이 길다
     fill(0, SH, SW, MY, TILE.JUNGLE, REGION.JUNGLE);
@@ -6922,8 +6932,8 @@ const Monsters = {
 
   // 내가 몬스터를 때림. 손님 기기는 방장에게 알리고, 맞는 모습만 먼저 보여준다
   damage(m, power) {
-    const { dmg, crit } = this.roll(power);
-    this.dmgText(m, dmg, crit);
+    const { dmg: raw, crit } = this.roll(power * lvEdge(m)), dmg = raw / toughOf(m);
+    this.dmgText(m, raw, crit); // 숫자는 내 공격력대로 보인다
     Game.mp = Math.min(MP_MAX, Game.mp + 3);
     // 멈칫 (치명타는 조금 더) + 화면 살짝 흔들림
     Game.hitStop(crit ? 0.09 : 0.05);
@@ -10641,7 +10651,6 @@ const Input = {
     zone.addEventListener('lostpointercapture', end);
 
     $('#btn-action').addEventListener('pointerdown', e => { e.preventDefault(); Game.onAction(); });
-    $('#btn-weapon').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (Game.state === 'play') Game.pouchTap(0); }); // 무기 바꾸기 (주머니 1번과 같다)
     $('#btn-jump').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); Social.jump(); });
     $('#btn-talk').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); Game.toggleTalk(); });
     $('#chat-box').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!Game.talkOpen) Game.toggleTalk(); });
@@ -10921,6 +10930,7 @@ const Render = {
         this.later(ctx => this.mapSign(ctx, (g.x + 0.5) * T + (g.side === 'W' ? T * 1.6 : 0), g.y * T + (g.side === 'N' ? T * 1.7 : 0), '🚧', tr('준비 중', 'Coming soon'), '#757575'));
       }
     }
+    if (Game.guide) drawables.push({ y: -1, draw: () => this.hd(c => this.drawGuide(c, time)) });
     if (Game.fish) drawables.push({ y: Player.y + 1, draw: () => this.hd(c => this.drawFishing(c, time)) });
     for (const tw of World.towers || []) {
       if (Math.abs(tw.x * T - this.camX - viewW / 2) < viewW && Math.abs(tw.y * T - this.camY - viewH / 2) < viewH) {
@@ -11362,6 +11372,17 @@ const Render = {
     const [, ko, en] = MAP_INFO[p.toMap];
     this.later(ctx => this.mapSign(ctx, x, y - 42, '⛵', tr(ko, en), '#0277bd'));
   },
+  // ✨ 다음 문까지 바닥에 반짝이는 길 (문 쪽으로 빛이 흘러간다)
+  drawGuide(c, time) {
+    c.save();
+    Game.guide.path.forEach((p, i) => {
+      const k = 0.5 + 0.5 * Math.sin(time * 5 - i * 0.8), x = (p.x + 0.5) * T, y = (p.y + 0.5) * T;
+      c.globalAlpha = (0.45 + k * 0.5) * (1 - i / 18);
+      c.fillStyle = '#fff59d'; c.strokeStyle = '#ffa000'; c.lineWidth = 1.2;
+      c.beginPath(); c.arc(x, y, 4 + k * 2.5, 0, Math.PI * 2); c.fill(); c.stroke();
+    });
+    c.restore();
+  },
   // 🎣 낚싯대 + 줄 + 찌 (물었으면 ❗)
   drawFishing(c, time) {
     const f = Game.fish, side = Math.sign(f.x - Player.x) || 1, tx = Player.x + side * 11, ty = Player.y - 26, bob = f.bite ? Math.sin(time * 30) * 2.5 : Math.sin(time * 3) * 1.2;
@@ -11582,14 +11603,15 @@ const Render = {
     }
 
     // 이름표
-    const { main, sub } = itemNames(m.def);
+    const { main: name, sub } = itemNames(m.def), lv = m.owner ? 0 : mobLv(m), gap = lv - Game.level;
+    const main = lv ? `Lv${lv} ${name}` : name; // ⭐ 나보다 많이 세면 빨강, 많이 약하면 회색
     const ny = m.y + s * 0.45 + 6;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(255,255,255,.95)';
-    ctx.fillStyle = m.def.boss ? '#b71c1c' : '#222';
+    ctx.fillStyle = lv && gap >= 4 ? '#d50000' : lv && gap <= -5 ? '#757575' : m.def.boss ? '#b71c1c' : '#222';
     ctx.font = `800 ${m.def.boss ? 13 : 10}px ${FONT_UI}`;
     ctx.strokeText(main, m.x, ny);
     ctx.fillText(main, m.x, ny);
@@ -12299,11 +12321,11 @@ const Game = {
   mealOn(id) { return !!this.meal && this.meal.until > Date.now() && (!id || this.meal.id === id); },
   // ❤️ 최대 HP: 레벨마다 늘어난다 (+ 기사 +20, 🥧 파이 +20)
   get maxHearts() { return CONFIG.MAX_HEARTS + (this.level - 1) * CONFIG.HP_PER_LV + ((CLASSES[this.cls] || {}).hearts || 0) * 20 + (this.mealOn('pie') ? 20 : 0); },
-  // 능력치: 장비 + 직업 + 레벨(공격 +2%씩) + 스킬 버프
+  // 능력치: 장비 + 직업 + 레벨(공격 +4%씩) + 스킬 버프
   statsFor(equip) {
     const st = gearStats(equip), c = CLASSES[this.cls], now = performance.now();
     if (c) for (const [k, v] of Object.entries(c.stats)) st[k] += v;
-    st.atk += (this.level - 1) * 2;
+    st.atk += (this.level - 1) * ATK_PER_LV;
     if (this.mealOn('stew')) st.atk += 20;
     if (this.mealOn('salad')) st.spd += 15;
     const wall = (this.buffs.wall || 0) > now, hawk = (this.buffs.hawk || 0) > now;
@@ -12334,7 +12356,7 @@ const Game = {
     Render.shake(0.25, 2);
     for (let i = 0; i < 12; i++) Floaters.add(Player.x + randFloat(-28, 28), Player.y - randFloat(0, 46), i % 2 ? '⭐' : '✨', 18);
     Floaters.add(Player.x, Player.y - 56, `LEVEL UP! ${this.level}`, 20, { num: true, color: '#ffd54f', life: 1.8, vx: 0 });
-    Floaters.add(Player.x, Player.y - 36, `HP ${this.maxHearts} (+${CONFIG.HP_PER_LV})`, 15, { num: true, color: '#ff8a80', life: 1.8, vx: 0 });
+    Floaters.add(Player.x, Player.y - 36, `HP +${CONFIG.HP_PER_LV} · ${tr('공격', 'ATK')} +${ATK_PER_LV}%`, 15, { num: true, color: '#ff8a80', life: 1.8, vx: 0 });
     const sk = (SKILLS[this.cls] || []).find(k => k.lv === this.level);
     toast(`⭐ ${tr('레벨 업!', 'Level up!')} Lv ${this.level}${sk ? ` · ${tr('새 스킬', 'New skill')} ${sk.icon} ${tr(sk.ko, sk.en)}` : ''}`);
     if (Store.settings.lang === 'en') Speech.speak(`Level up! Level ${this.level}!`, 'en'); else Speech.speak(`레벨 업! ${this.level} 레벨!`, 'ko');
@@ -13182,7 +13204,7 @@ const Game = {
     this.checkMaze();
     this.updateFish(dt);
     this.checkStation();
-    Town.check();
+    Town.check(); this.renderAction();
     Monsters.touch();
     if (this.state !== 'play') return; // 다쳐서 기절했을 수 있다
     const onDoor = World.tileAtPx(Player.x, Player.y) === TILE.DOOR;
@@ -13458,10 +13480,12 @@ const Game = {
   },
 
   // 미로 탄(3~6탄): 지나온 칸에 발자국 (큰 지도에 하늘색으로), 끝의 🎁 보물 상자 옆에 가면 💎 보석 + 축하 + 다음 탄 🔒 나무가 ✨ 황금 나무로.
-  // 3탄은 상자와 다음 문이 멀어서 잠시 뒤 문 앞으로, 6탄(마지막)은 입구로 데려다준다. 상자에서 떨어졌다가 다시 오면 또 열 수 있다
+  // 순간이동은 없다 (CLAUDE.md 규칙 1): 3탄은 다음 문이 멀어서 바닥에 반짝이는 길로 안내하고, 6탄(마지막)은 ⛵ 배. 이 둘은 입구부터 걸어온 사람만 상자를 연다
   checkMaze() {
     const tx = Math.floor(Player.x / T), ty = Math.floor(Player.y / T), mz = World.mazeIn(World.stageAt(tx, ty));
+    if (this.guide && (!mz || mz.stage !== this.guide.stage)) this.guide = null;
     if (!mz) return;
+    this.updateGuide(tx, ty);
     if (!World.trail) {
       World.trail = document.createElement('canvas');
       World.trail.width = World.w;
@@ -13470,7 +13494,7 @@ const Game = {
     const tg = World.trail.getContext('2d');
     tg.fillStyle = '#29b6f6';
     tg.fillRect(tx, ty, 1, 1);
-    if (mz.stage === MAP.SEA && Math.hypot(tx - mz.start.x, ty - mz.start.y) < 8) this.seaRun = true; // 입구부터 걸어왔다
+    if (Math.hypot(tx - mz.start.x, ty - mz.start.y) < 8) this.mazeRun = mz.stage; // 이 미로를 입구부터 걸어왔다
     const goal = mz.goal, d = Math.hypot(Player.x - (goal.x * T + T / 2), Player.y - (goal.y * T + T / 2));
     if (d > T * 3) this.mazeNear = false;
     if (d > T * 1.4 || this.mazeNear || this.mazeDone) return;
@@ -13479,15 +13503,18 @@ const Game = {
     if (last) {
       // ⛵ 배로 되돌아온 사람은 상자를 또 열 수 없다 (미로를 입구부터 지나온 사람만)
       if (!Town.boat()) { Player.boatHold = true; Town.findBoat(); } // 서 있다가 저절로 출발하지 않게
-      if (!this.seaRun) return;
-      this.seaRun = false;
     }
+    if (last || mz.walkTo) {
+      if (this.mazeRun !== mz.stage) return;
+      this.mazeRun = null;
+    }
+    if (mz.walkTo && !Buddy.on) this.guide = { stage: mz.stage, to: mz.walkTo, path: [], at: 0 };
     this.mazeDone = true;
     Sfx.success();
     for (let i = 0; i < 8; i++) Floaters.add(goal.x * T + T / 2 + randFloat(-24, 24), goal.y * T - randFloat(0, 30), i % 2 ? '✨' : '💎', 18);
     toast(last ? tr('🏆 6탄까지 모두 탈출! 🎉', '🏆 You beat every maze! 🎉') : tr(`🎁 ${n}탄 미로 탈출! 🎉`, `🎁 Maze ${n} solved! 🎉`));
-    if (Store.settings.lang === 'en') Speech.speak(last ? 'You solved every maze! Take the boat to the island!' : 'You found the treasure! The next gate is open!', 'en');
-    else Speech.speak(last ? '마지막 바다 미로까지 탈출! 배를 타면 섬마을로 가요!' : '보물을 찾았어요! 다음 탄 문이 열렸어요!', 'ko');
+    if (Store.settings.lang === 'en') Speech.speak(last ? 'You solved every maze! Take the boat to the island!' : mz.walkTo ? 'You found the treasure! Follow the sparkling path to the next gate!' : 'You found the treasure! The next gate is open!', 'en');
+    else Speech.speak(last ? '마지막 바다 미로까지 탈출! 배를 타면 섬마을로 가요!' : mz.walkTo ? '보물을 찾았어요! 반짝이는 길을 따라가면 다음 문이 나와요!' : '보물을 찾았어요! 다음 탄 문이 열렸어요!', 'ko');
     for (let i = 0; i < (last ? 3 : 1); i++) this.addItem('gem');
     Loot.chest(goal.x * T + T / 2, goal.y * T + T, last ? 3 : 1);
     Quests.onAct('chest');
@@ -13499,14 +13526,19 @@ const Game = {
     if (g && World.tile(g.x, g.y) === TILE.LOCK_TREE) Multi.editTile(g.y * World.w + g.x, TILE.LOCK_TREE, TILE.GOLD_TREE);
     setTimeout(() => {
       this.mazeDone = false;
-      if (last) { World.trail.getContext('2d').clearRect(0, 0, World.w, World.h); return; } // ⛵ 배를 타고 섬마을로 (입구로 옮기지 않는다)
-      const to = mz.back;
-      if (!to || this.state !== 'play' || World.stageAtPx(Player.x, Player.y) !== mz.stage) return;
-      Player.x = to.x * T + T / 2;
-      Player.y = to.y * T + T / 2;
-      this.mazeNear = false;
-      for (let i = 0; i < 5; i++) Floaters.add(Player.x + randFloat(-16, 16), Player.y - randFloat(0, 24), '✨', 16);
+      if (last) World.trail.getContext('2d').clearRect(0, 0, World.w, World.h); // ⛵ 배를 타고 섬마을로
     }, 3500);
+  },
+
+  // ✨ 다음 문까지 반짝이는 길 (내 화면에만). 1초마다 길을 다시 찾고, 문 앞에 오면 끝
+  guide: null, // { stage, to, path, at }
+  updateGuide(tx, ty) {
+    const g = this.guide, now = performance.now();
+    if (!g) return;
+    if (Math.hypot(tx - g.to.x, ty - g.to.y) < 2.5) { this.guide = null; return; }
+    if (now - g.at < 1000) return;
+    g.at = now;
+    g.path = Buddy.findPath(tx, ty, g.to.x, g.to.y).slice(0, 14);
   },
 
   // 2탄 ⛺ 텐트 / 3탄 ⚒️ 대장간에 몸이 닿으면 제작대 (한 번 열면 떨어졌다가 다시 와야 또 열린다)
@@ -13673,7 +13705,8 @@ const Game = {
       return;
     }
     // ❤️ HP: 몹은 높은 맵일수록 세게 (어른만. 아이 모드와 사람끼리는 늘 같은 만큼)
-    const dmg = this.kid || m.isPlayer || !m.def || m.def.calm ? CONFIG.HP_HIT : Math.round(CONFIG.HP_HIT * stageMul(World.stageAtPx(m.x, m.y)));
+    const wild = !m.isPlayer && m.def && !m.def.calm;
+    const dmg = Math.round(CONFIG.HP_HIT * (wild && !this.kid ? stageMul(World.stageAtPx(m.x, m.y)) : 1) * (wild ? lvGuard(m) : 1)); // ⭐ 내 레벨이 높을수록 덜 아프다
     this.hearts = Math.max(0, this.hearts - dmg);
     Player.invulnT = CONFIG.INVULN_SEC;
     Player.hitT = CONFIG.HIT_FLASH_SEC;
@@ -13955,7 +13988,8 @@ const Game = {
         ['✨', '스킬 (직업마다 4개, 💧 마나)', 'Skills (4 per class, 💧 mana)', 'Z / X / V / R', '✋ 둘레 동그란 단추', 'Round buttons around ✋'],
         ['🦘', '점프', 'Jump', 'J', '🦘 버튼', '🦘 button'],
         ['💬', '말하기 (✏️ 쓰기, 표정, 먹기, 주기)', 'Talk (write, faces, eat, give)', 'C / Enter', '💬 버튼', '💬 button'],
-        ['🎒', '가방 (옷 입고 벗기, 아이템 보기)', 'Bag (wear clothes, see items)', 'B', '체력 옆 🎒', '🎒 next to HP'],
+        ['🎒', '가방 (옷 입고 벗기, 1~4 칸에 넣을 것 고르기)', 'Bag (wear clothes, choose what goes in 1-4)', 'B', '주머니 오른쪽 🎒', '🎒 right of the pockets'],
+        ['⚙️', '소리 · 단어 카드 · 단어장', 'Sound · word cards · word book', '-', '왼쪽 위 ⚙️', '⚙️ top left'],
         ['🗺️', '지도 크게 보기 · 작게', 'Big map', 'M', '오른쪽 위 지도 누르기', 'Tap the map'],
         ['📖', '카드 다 읽었어요', 'Card done', 'Space / Enter', '✅ 버튼', '✅ button'],
         ['🚪', '가방 · 말하기 칸 닫기', 'Close a panel', 'Esc', '바깥 누르기', 'Tap outside'],
@@ -14183,7 +14217,7 @@ const Game = {
     toast(`${iconHtml(def)} ${itemNames(def).main}`);
   },
 
-  // ---------- 🎒 가방 (B / 하트 옆 🎒): 왼쪽 내 모습 + 입는 곳, 오른쪽 쓰임별 아이템. 누르면 아래에 설명과 버튼 하나 ----------
+  // ---------- 🎒 가방 (B / 주머니 옆 🎒): 왼쪽 내 모습 + 입는 곳, 오른쪽 쓰임별 아이템. 누르면 아래에 설명과 버튼 하나 ----------
   get bagOpen() { return !$('#bag-panel').classList.contains('hidden'); },
 
   setBag(open) {
@@ -14213,34 +14247,35 @@ const Game = {
       // 장비: 입는 것 (옷, 방패). 누르고 👕 입기 → 왼쪽 입는 곳으로
       { icon: '🛡️', ko: `장비 ${this.gear.length}/${GEAR_MAX}`, en: `Gear ${this.gear.length}/${GEAR_MAX}`, ids: this.looseGear().map(g => `g:${g.u}`) },
       { icon: '🪵', ko: '재료', en: 'Materials', ids: of('material') },
-      { icon: '🧱', ko: '블록', en: 'Blocks', ids: Object.keys(ITEMS).filter(t => ITEMS[t].tile && has(t)) },
-      { icon: '🍎', ko: '음식', en: 'Food', ids: of('food') },
-      { icon: '⚗️', ko: '물약', en: 'Potions', ids: of('potion') },
+      { icon: '🧱', ko: '블록', en: 'Blocks', pk: 'block', ids: Object.keys(ITEMS).filter(t => ITEMS[t].tile && has(t)) },
+      { icon: '🍎', ko: '음식', en: 'Food', pk: 'food', ids: of('food') },
+      { icon: '⚗️', ko: '물약', en: 'Potions', pk: 'potion', ids: of('potion') },
     ];
+    // 아래 주머니 1~4 와 같은 번호: 묶음 이름 옆, 지금 그 칸에 들어 있는 것 위에
+    const num = k => POUCH.findIndex(p => p.key === k) + 1, tag = k => `<u class="pk">${num(k)}</u>`;
     this.bagCells = [...WEAR_SLOTS.map(w => `slot:${w.slot}`), ...groups.flatMap(g => g.ids)];
     if (!this.bagCells.includes(this.bagSel)) this.bagSel = null;
     const cell = id => {
       const sel = id === this.bagSel ? ' sel' : '';
       if (id.startsWith('slot:')) {
         const w = WEAR_SLOTS.find(x => x.slot === id.slice(5)), on = this.equip[w.slot], od = on && itemDef(on);
-        return `<button class="bag-cell wear-cell${on ? ' on' : ' empty'}${od && od.gear ? ` rar${od.rar}` : ''}${sel}" data-cell="${id}">${od ? iconHtml(od) : ''}${od && od.gear ? rarBadge(od.rar) : ''}<i>${tr(w.ko, w.en)}</i></button>`;
+        return `<button class="bag-cell wear-cell${on ? ' on' : ' empty'}${od && od.gear ? ` rar${od.rar}` : ''}${sel}" data-cell="${id}">${od ? iconHtml(od) : ''}${od && od.gear ? rarBadge(od.rar) : ''}<i>${tr(w.ko, w.en)}</i>${w.slot === 'weapon' ? tag('weapon') : ''}</button>`;
       }
       const def = itemDef(id), held = WEAPONS[id] && this.held === id ? ' held' : '';
       if (def.gear) return `<button class="bag-cell rar${def.rar}${sel}" data-cell="${id}">${iconHtml(def)}${rarBadge(def.rar)}${this.better(id) ? '<em class="up">⬆</em>' : ''}<i>${itemNames(def).main}</i></button>`;
-      return `<button class="bag-cell${sel}${held}" data-cell="${id}">${iconHtml(def)}${ITEMS[id] ? `<b>${this.inventory[id]}</b>` : ''}<i>${itemNames(def).main}</i></button>`;
+      return `<button class="bag-cell${sel}${held}" data-cell="${id}">${iconHtml(def)}${ITEMS[id] ? `<b>${this.inventory[id]}</b>` : ''}<i>${itemNames(def).main}</i>${pouchOf(id) && this.pouchShow(pouchOf(id)) === id ? tag(pouchOf(id)) : ''}</button>`;
     };
-    panel.innerHTML = `<div class="bag-head"><span>🎒 ${tr('가방', 'Bag')}</span><button class="bag-close" aria-label="close">✖</button></div>
+    panel.innerHTML = `<div class="bag-head"><span>🎒 ${tr('가방', 'Bag')}</span><button class="bag-kid${this.kid ? ' on' : ''}" data-x="kid">🧒 ${tr('아이 모드', 'Kid mode')} ${this.kid ? 'ON' : 'OFF'}</button><button class="bag-close" aria-label="close">✖</button></div>
       <div class="bag-body">
         <div class="bag-me"><canvas class="bag-look"></canvas>
           <div class="bag-lv"><button class="bag-cls" data-x="cls">${CLASSES[this.cls] ? `${CLASSES[this.cls].emoji} ${tr(CLASSES[this.cls].ko, CLASSES[this.cls].en)}` : '❔'} 🔁</button><b>Lv ${this.level}</b></div>
           <div class="bag-xp"><i style="width:${this.level >= LEVEL_MAX ? 100 : Math.round(this.xp / xpNeed(this.level) * 100)}%"></i><span>${this.level >= LEVEL_MAX ? 'MAX' : `${this.xp}/${xpNeed(this.level)} XP`}</span></div>
           <div class="bag-stats">${this.statRows()}</div>
           <div class="bag-wear">${WEAR_SLOTS.map(w => cell(`slot:${w.slot}`)).join('')}</div></div>
-        <div class="bag-items">${groups.map(g => `<div class="bag-group"><div class="bag-group-label"><span>${g.icon}</span>${tr(g.ko, g.en)}</div>` +
+        <div class="bag-items">${groups.map(g => `<div class="bag-group"><div class="bag-group-label"><span>${g.icon}${g.pk ? tag(g.pk) : ''}</span>${tr(g.ko, g.en)}</div>` +
           `<div class="bag-cells">${g.ids.length ? g.ids.map(cell).join('') : '<span class="bag-none">·</span>'}</div></div>`).join('')}</div>
       </div>
-      <div class="bag-info">${this.bagInfo()}</div>
-      <button class="bag-kid${this.kid ? ' on' : ''}" data-x="kid">🧒 ${tr('아이 모드', 'Kid mode')} ${this.kid ? 'ON' : 'OFF'}</button>`;
+      <div class="bag-info">${this.bagInfo()}</div>`;
     panel.querySelectorAll('[data-cell]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.bagPress(b, e); }));
     panel.querySelectorAll('[data-act]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.bagAct(b.dataset.act); }));
     panel.querySelector('.bag-close').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.closeBag(); });
@@ -14264,7 +14299,7 @@ const Game = {
   // 아래 설명 줄: 큰 그림 + 이름 + 하는 일 + 버튼 (입기 / 벗기 / 들기 / 먹기 / 마시기)
   bagInfo() {
     const sel = this.bagSel, id = this.bagItem();
-    if (!sel) return `<p class="bag-hint">${tr('👆 아이템을 눌러 보세요', '👆 Tap an item')}</p>`;
+    if (!sel) return `<p class="bag-hint">${tr('👆 눌러 보세요. <u class="pk">1</u><u class="pk">2</u><u class="pk">3</u><u class="pk">4</u> 는 아래 주머니 칸이에요', '👆 Tap an item. <u class="pk">1</u>-<u class="pk">4</u> are your pockets')}</p>`;
     if (!id) {
       const w = WEAR_SLOTS.find(x => x.slot === sel.slice(5));
       return `<p class="bag-hint">${tr(`${w.ko}: 비어 있어요. 옷을 누르고 👕 입기`, `${w.en}: empty. Tap clothes, then 👕 Put on`)}</p>`;
@@ -14287,7 +14322,7 @@ const Game = {
       <div class="bag-acts">${acts.map(([act, icon, ko, en]) => `<button class="big-btn bag-act" data-act="${act}">${icon} ${tr(ko, en)}</button>`).join('')}</div>`;
     }
     else if (def.slot) acts.push(['wear', def.kind === 'gear' ? '🛡️' : '👕', def.kind === 'gear' ? '끼우기' : '입기', 'Put on']);
-    if (!sel.startsWith('slot:') && pouchOf(id)) acts.push(['hold', '✋', '들기', 'Hold']);
+    if (!sel.startsWith('slot:') && pouchOf(id)) { const n = POUCH.findIndex(p => p.key === pouchOf(id)) + 1; acts.push(['hold', '✋', `${n}번에 들기`, `Hold (${n})`]); }
     if (def.kind === 'food') acts.push(['eat', '😋', '먹기', 'Eat']);
     if (def.kind === 'potion') acts.push(['drink', '🧪', '마시기', 'Drink']);
     return `<span class="bag-info-icon">${iconHtml(def)}</span>
@@ -14440,11 +14475,18 @@ const Game = {
   // 손에 든 것이 바뀌거나 가방이 바뀌면: ✋ 버튼 그림, 아래 주머니 4칸, (열려 있으면) 가방
   renderInventory(bumpType) {
     if (this.quests && this.quests.some(q => q.k === 'bring' || q.k === 'build')) Quests.render();
-    $('#btn-action').innerHTML = iconHtml(WEAPONS[this.held] || ITEMS[this.held]);
-    const w = this.pouchShow('weapon'), wb = $('#btn-weapon');
-    if (wb) { wb.innerHTML = w ? iconHtml(WEAPONS[w]) : uiIcon('weapon'); wb.classList.toggle('on', pouchOf(this.held) === 'weapon'); }
+    this.renderAction();
     this.renderPouch(bumpType);
     if (this.bagOpen) this.renderBag();
+  },
+
+  // 큰 단추: 손에 든 것 + 누르면 하는 일 (때리기 / 놓기 / 던지기 / 마시기, 마을 사람 옆에서는 열기)
+  renderAction() {
+    const town = Town.near && !Monsters.anyInFront(), k = town ? 'town' : pouchOf(this.held) || 'weapon', key = `${k}|${this.held}|${Store.settings.lang}`;
+    if (key === this.actionKey) return;
+    this.actionKey = key;
+    const [ko, en] = { town: ['열기', 'Open'], weapon: ['때리기', 'Hit'], block: ['놓기', 'Place'], food: ['던지기', 'Throw'], potion: ['마시기', 'Drink'] }[k];
+    $('#btn-action').innerHTML = `${town ? '💬' : iconHtml(WEAPONS[this.held] || ITEMS[this.held])}<em class="act-lab">${tr(ko, en)}</em>`;
   },
 
   renderPouch(bump) {
@@ -14500,6 +14542,8 @@ const Chat = {
   render() {
     const box = $('#chat-box');
     if (box) box.replaceChildren(...this.log.slice(-3).map(m => this.line(m)));
+    // 새 말이 오면 12초만 보이고 사라진다 (지난 말은 💬 에서)
+    if (box && this.log.length) { box.classList.add('show'); clearTimeout(this.hideT); this.hideT = setTimeout(() => box.classList.remove('show'), 12000); }
     const full = document.querySelector('#talk-panel .talk-log');
     if (full) {
       full.replaceChildren(...this.log.map(m => { const d = this.line(m); d.querySelector('b').style.color = m.mine ? '#1565c0' : '#c62828'; return d; }));
@@ -14531,7 +14575,7 @@ const Social = {
   wordsOn: (TabStore.get('bc.words', null) ?? Store.get('bc.words', true)) !== false,
 
   initWords() {
-    $('#btn-book').addEventListener('click', () => Game.setBook(!Game.bookOpen));
+    $('#btn-book').addEventListener('click', () => { $('#volume-pop').classList.add('hidden'); Game.setBook(!Game.bookOpen); });
     $('#book-panel').addEventListener('click', e => {
       if (e.target.closest('#btn-book-dl')) { Book.download(); return; }
       if (e.target.id === 'book-panel' || e.target.closest('#btn-book-close')) Game.setBook(false);

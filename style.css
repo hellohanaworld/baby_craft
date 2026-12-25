@@ -128,14 +128,12 @@ body:not(.touch) .bag-btn::after {
 body.playing #controls { display: block; }
 body:not(.touch) #joystick-zone { display: none; }
 /* PC: 버튼 아래에 키 이름 */
-body:not(.touch) #btn-action::after, body:not(.touch) #btn-weapon::after, body:not(.touch) .side-btn::after {
+body:not(.touch) #btn-action::after, body:not(.touch) .side-btn::after {
   position: absolute; left: 50%; bottom: -24px; transform: translateX(-50%);
   font: 900 14px/1 var(--font-ui); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); white-space: nowrap;
 }
 body:not(.touch) #btn-action::after { content: 'Space'; }
-body:not(.touch) #btn-weapon::after { content: 'Q'; }
 body:not(.touch) #btn-jump::after { content: 'J'; }
-body:not(.touch) #btn-talk::after { content: 'C'; }
 /* 🦘 점프, 💬 말풍선: ✋ 왼쪽 */
 .side-btn {
   position: absolute;
@@ -147,7 +145,6 @@ body:not(.touch) #btn-talk::after { content: 'C'; }
   pointer-events: auto;
 }
 #btn-jump { bottom: max(40px, env(safe-area-inset-bottom)); background: #e3f2fd; border-color: #1e88e5; }
-#btn-talk { background: #fce4ec; border-color: #d81b60; }
 /* 💬 대화 줄: 아래 가운데 (주머니 위). 최근 3줄, 누르면 넓은 대화 창 */
 .chat-bar {
   position: absolute; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 84px); transform: translateX(-50%);
@@ -161,7 +158,6 @@ body:not(.touch) #btn-talk::after { content: 'C'; }
 .chat-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
 .chat-line b { margin-right: 6px; }
 .chat-line.far { opacity: .75; }
-.chat-bar #btn-talk { position: static; flex: none; width: 54px; height: 54px; font-size: 28px; }
 @media (max-width: 700px) { .chat-bar { width: calc(100vw - 380px); min-width: 200px; } .chat-box { font-size: 13px; line-height: 18px; height: 60px; } }
 /* 💬 말풍선 칸: 고르는 칸과 같은 모양, 버튼 왼쪽에 */
 #talk-panel { left: 50%; right: auto; transform: translateX(-50%); width: min(720px, calc(100vw - 24px)); max-width: none;
@@ -207,18 +203,6 @@ body:not(.touch) #btn-talk::after { content: 'C'; }
   width: 120px; height: 120px;
   border-radius: 50%;
   font-size: 56px;
-  pointer-events: auto;
-}
-#btn-weapon {
-  position: absolute;
-  right: max(52px, env(safe-area-inset-right));
-  bottom: max(176px, env(safe-area-inset-bottom));
-  width: 72px; height: 72px;
-  min-width: 0; min-height: 0;
-  border-radius: 50%;
-  border-color: #f9a825;
-  background: #fff8e1;
-  font-size: 36px;
   pointer-events: auto;
 }
 .weapon-picker {
@@ -954,14 +938,9 @@ body:not(.touch) .pouch-slot i { color: #5d4037; }
 .home-btn { width: 46px; height: 46px; font-size: 24px; }
 .voice-btn { width: auto; }
 .voice-btn span { font-size: 15px; }
-.bag-btn { width: 44px; height: 44px; font-size: 24px; }
 .hearts { font-size: 24px; }
 #btn-action { width: 104px; height: 104px; font-size: 48px; }
-#btn-weapon { right: max(50px, env(safe-area-inset-right)); bottom: calc(max(36px, env(safe-area-inset-bottom)) + 118px); width: 60px; height: 60px; font-size: 30px; }
-#btn-weapon.on { background: #fff59d; }
-body:not(.touch) #btn-weapon::after { content: '1'; }
 .side-btn { right: max(146px, env(safe-area-inset-right)); width: 56px; height: 56px; font-size: 28px; }
-.chat-bar #btn-talk { width: 50px; height: 50px; font-size: 26px; }
 .pouch-slot { width: 60px; height: 60px; font-size: 30px; border-radius: 16px; }
 .pouch-slot .tile-icon { width: 42px; height: 42px; }
 .vol-btn { background: #fff8e1; border-color: #f9a825; }
@@ -987,7 +966,6 @@ body:not(.touch) #btn-weapon::after { content: '1'; }
   .voice-btn { width: 38px; padding: 0; justify-content: center; }
   .voice-btn span { display: none; }
   .room-badge { padding: 3px 8px; font-size: 18px; border-width: 2px; }
-  .bag-btn { width: 38px; height: 38px; font-size: 20px; border-radius: 12px; }
   .hearts { font-size: 18px; letter-spacing: 0; }
   #hud { align-items: flex-end; padding-right: calc(max(10px, env(safe-area-inset-right)) + 132px); }
   .volume-pop { top: calc(max(10px, env(safe-area-inset-top)) + 46px); }
@@ -999,7 +977,6 @@ body:not(.touch) #btn-weapon::after { content: '1'; }
   #joy-base { width: 116px; height: 116px; left: max(16px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); }
   #joy-knob { width: 54px; height: 54px; }
   #btn-action { width: 86px; height: 86px; font-size: 40px; right: max(16px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); }
-  #btn-weapon { width: 50px; height: 50px; font-size: 24px; right: calc(max(16px, env(safe-area-inset-right)) + 18px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 96px); }
   .side-btn { width: 48px; height: 48px; font-size: 24px; right: calc(max(16px, env(safe-area-inset-right)) + 96px); }
   #btn-jump { bottom: max(16px, env(safe-area-inset-bottom)); }
   .pouch { bottom: max(8px, env(safe-area-inset-bottom)); gap: 6px; }
@@ -1010,7 +987,6 @@ body:not(.touch) #btn-weapon::after { content: '1'; }
   .pouch-slot i { font-size: 10px; }
   .chat-bar { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 62px); width: calc(100vw - 420px); min-width: 170px; }
   .chat-box { height: 46px; font-size: 12px; line-height: 15px; }
-  .chat-bar #btn-talk { width: 42px; height: 42px; font-size: 22px; }
   #talk-panel { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 62px); }
 }
 
@@ -1028,12 +1004,10 @@ body:not(.touch) #btn-weapon::after { content: '1'; }
   #joy-base { width: 112px; height: 112px; left: max(14px, env(safe-area-inset-left)); bottom: 6px; }
   #joy-knob { width: 52px; height: 52px; }
   #btn-action { width: 84px; height: 84px; font-size: 38px; right: max(14px, env(safe-area-inset-right)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 66px); }
-  #btn-weapon { width: 50px; height: 50px; font-size: 24px; right: calc(max(14px, env(safe-area-inset-right)) + 17px); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 162px); }
   .side-btn { width: 48px; height: 48px; font-size: 24px; right: calc(max(14px, env(safe-area-inset-right)) + 94px); }
   #btn-jump { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 70px); }
   .chat-bar { top: calc(max(10px, env(safe-area-inset-top)) + 104px); bottom: auto; left: max(10px, env(safe-area-inset-left)); transform: none; width: calc(100vw - 70px); min-width: 0; }
   .chat-box { height: 46px; font-size: 12px; line-height: 15px; }
-  .chat-bar #btn-talk { width: 42px; height: 42px; font-size: 22px; }
 }
 
 /* 하트 + 가방: 위 가운데 대신 작은 지도 왼쪽 (왼쪽 위 단추들과 겹치지 않게) */
@@ -1098,9 +1072,9 @@ body:not(.touch) #btn-weapon::after { content: '1'; }
 body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; top: 1px; left: 50%; transform: translateX(-50%); font: 900 9px/1 var(--font-ui); color: #5d4037; z-index: 3; background: none; border: 0; }
 #skills .skill-btn.locked { filter: grayscale(1); opacity: .6; }
 #skills .skill-btn.low { filter: saturate(.3) brightness(.85); }
-#skills .s0 { right: 119px; bottom: 155px; } #skills .s1 { right: 156px; bottom: 110px; } #skills .s2 { right: 147px; bottom: 223px; } #skills .s3 { right: 211px; bottom: 172px; }
-#skills.kid .skill-btn { width: 64px; height: 64px; } #skills.kid .skill-btn .si { font-size: 32px; }
-#skills.kid .s0 { right: 112px; bottom: 150px; } #skills.kid .s1 { right: 150px; bottom: 98px; }
+#skills .s0 { --c: -.934; --s: .358; } #skills .s1 { --c: -.643; --s: .766; } #skills .s2 { --c: -.191; --s: .982; } #skills .s3 { --c: .309; --s: .951; }
+#skills.kid .skill-btn { width: 64px; height: 64px; --h: 32px; } #skills.kid .skill-btn .si { font-size: 32px; }
+#skills.kid .s0 { --c: -.866; --s: .5; } #skills.kid .s1 { --c: -.342; --s: .94; }
 /* 🛡️🏹🔮 직업 고르기 */
 .class-pick { display: flex; align-items: center; justify-content: center; z-index: 60; background: rgba(30, 20, 10, .55); }
 .class-box { background: #fff8e1; border: 4px solid #5d4037; border-radius: 22px; padding: 16px; max-width: 94vw; text-align: center; }
@@ -1303,3 +1277,48 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
 .bk-chip i { color: #f9a825; font-style: normal; font-size: 13px; letter-spacing: -1px; } .bk-chip.all { border-color: #f9a825; background: #fff8e1; }
 .bk-btns { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
 .bk-btns button { padding: 8px 16px; border: 3px solid #5d4037; border-radius: 14px; background: #ffe0b2; font: 900 16px/1 var(--font-ui); color: #3e2723; cursor: pointer; }
+
+/* ---------- v181: 단추 정리. 아래 한 줄 = 💬 · 주머니 1~4 · 🎒 / 큰 단추 둘레 한 줄 호 = 🦘 + 스킬 ---------- */
+#controls { --ax: calc(max(28px, env(safe-area-inset-right)) + 52px); --ay: calc(max(36px, env(safe-area-inset-bottom)) + 52px); --r: 112px; }
+#skills .skill-btn { --h: 26px; right: calc(var(--ax) - var(--r) * var(--c) - var(--h)); bottom: calc(var(--ay) + var(--r) * var(--s) - var(--h)); }
+#btn-jump.side-btn { right: calc(var(--ax) + var(--r) * .99 - 28px); bottom: calc(var(--ay) - var(--r) * .139 - 28px); }
+.dock { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; pointer-events: none; }
+.dock .pouch { position: static; transform: none; }
+.dock-btn { position: relative; width: 52px; height: 52px; padding: 0; border-radius: 50%; border: 3px solid #5d4037; background: rgba(255, 255, 255, .92); font-size: 28px; line-height: 1; cursor: pointer; pointer-events: auto; box-shadow: 0 3px 0 rgba(0, 0, 0, .25); touch-action: manipulation; }
+#btn-talk { background: #fce4ec; border-color: #d81b60; }
+#btn-bag { background: #fff3e0; border-color: #ef6c00; } #btn-bag.on { background: #fff59d; }
+body:not(.touch) .dock-btn::after { position: absolute; right: -4px; bottom: -6px; font: 900 12px/1 var(--font-ui); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); }
+body:not(.touch) #btn-talk::after { content: 'C'; }
+.chat-box { opacity: 0; pointer-events: none; transition: opacity .4s; } .chat-box.show { opacity: 1; pointer-events: auto; }
+#btn-action { line-height: 1; padding: 0 0 12px; }
+.act-lab { position: absolute; left: 0; right: 0; bottom: 11px; text-align: center; font: 900 14px/1 var(--font-ui); font-style: normal; color: #5d4037; }
+.volume-pop .vol-toggle { width: auto; height: 42px; padding: 0 12px; border-radius: 14px; }
+/* 주머니 번호: 가방의 묶음 / 물건에도 같은 번호 */
+.pk { display: inline-block; min-width: 17px; height: 17px; border-radius: 6px; background: #f9a825; color: #fff; font: 900 12px/17px var(--font-ui); text-align: center; text-decoration: none; text-shadow: 0 1px 1px rgba(0, 0, 0, .4); }
+.bag-cell .pk { position: absolute; left: 2px; top: 2px; } .bag-group-label .pk { margin-left: 2px; vertical-align: top; } .bag-hint .pk { margin: 0 2px; }
+.bag-group-label span { white-space: nowrap; }
+.pouch-slot i { min-width: 15px; height: 15px; border-radius: 5px; background: #f9a825; font: 900 11px/15px var(--font-ui); text-align: center; left: 3px; top: 3px; } .pouch-slot i, body:not(.touch) .pouch-slot i { color: #fff; }
+/* 가방: 입는 곳 6칸을 3칸씩 두 줄 (설명 줄 위로 넘치지 않게) */
+.bag-head .bag-kid { align-self: center; margin: 0 12px 0 auto; }
+.bag-me { display: grid; grid-template-columns: auto 1fr; align-content: start; align-items: center; justify-items: center; gap: 6px; overflow-y: auto; overflow-x: hidden; }
+.bag-me .bag-look { grid-area: 1 / 1; } .bag-me .bag-stats { grid-area: 1 / 2; min-width: 116px; } .bag-me .bag-lv, .bag-me .bag-xp, .bag-me .bag-wear { grid-column: 1 / 3; }
+.bag-wear { grid-template-columns: repeat(3, auto); gap: 5px; }
+.bag-wear .bag-cell { width: 62px; height: 58px; border-width: 2px; border-radius: 11px; font-size: 22px; padding-bottom: 12px; } .bag-wear .bag-cell .tile-icon { width: 34px; height: 34px; } .bag-wear .bag-cell i { font-size: 10px; }
+@media (max-height: 500px) {
+  #controls { --ax: calc(max(16px, env(safe-area-inset-right)) + 43px); --ay: calc(max(14px, env(safe-area-inset-bottom)) + 43px); --r: 98px; }
+  #btn-jump.side-btn { right: calc(var(--ax) + var(--r) * .99 - 24px); bottom: calc(var(--ay) - var(--r) * .139 - 24px); }
+  #skills .skill-btn { width: 48px; height: 48px; --h: 24px; } #skills.kid .skill-btn { width: 58px; height: 58px; --h: 29px; }
+  .dock { bottom: max(8px, env(safe-area-inset-bottom)); gap: 8px; } .dock-btn { width: 44px; height: 44px; font-size: 24px; }
+  .act-lab { font-size: 12px; bottom: 9px; }
+  .bag-me { gap: 4px; padding: 5px 8px; } .bag-wear { gap: 4px; } .bag-wear .bag-cell { width: 58px; height: 42px; font-size: 18px; } .bag-wear .bag-cell .tile-icon { width: 24px; height: 24px; }
+  .bag-look { width: 44px; height: 64px; } .bag-stats { font-size: 11px; line-height: 1.05; } .bag-stats .st b { font-size: 12px; }
+  .bag-info { min-height: 58px; padding: 4px 10px; } .bag-info-icon .tile-icon { width: 48px; height: 48px; } .bag-panel { gap: 5px; padding: 6px 12px 8px; }
+  .bag-close { width: 36px; height: 36px; }
+}
+@media (max-height: 500px) and (max-width: 740px) { .dock { gap: 5px; } .dock .pouch { gap: 4px; } .dock .pouch-slot { width: 44px; height: 44px; } .dock-btn { width: 38px; height: 38px; font-size: 20px; } }
+@media (max-width: 600px) and (min-height: 501px) {
+  #controls { --ax: calc(max(14px, env(safe-area-inset-right)) + 42px); --ay: calc(max(10px, env(safe-area-inset-bottom)) + 108px); --r: 96px; }
+  #btn-jump.side-btn { right: calc(var(--ax) + var(--r) * .99 - 24px); bottom: calc(var(--ay) - var(--r) * .139 - 24px); }
+  #skills .skill-btn { width: 48px; height: 48px; --h: 24px; } #skills.kid .skill-btn { width: 58px; height: 58px; --h: 29px; }
+  .dock { bottom: max(10px, env(safe-area-inset-bottom)); gap: 6px; } .dock-btn { width: 44px; height: 44px; font-size: 24px; } .dock .pouch { gap: 5px; }
+}
