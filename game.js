@@ -520,7 +520,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 187;
+const GAME_V = 188;
 const ART_V = 184; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -10099,7 +10099,9 @@ const Multi = {
     if (!b || !this.badgeCode) return;
     const n = this.visiblePeers().length + 1;
     const off = this.roomGone || this.fbOn === false;
-    b.textContent = off ? `📴 ${this.badgeCode}` : `👥 ${this.badgeCode} · ${n}`;
+    // 서버 번호 한 칸, 사람 수 한 칸
+    const box = (cls, label, v) => { const e = document.createElement('span'); e.className = cls; if (label) { const s = document.createElement('small'); s.textContent = label; e.append(s); } e.append(v); return e; };
+    b.replaceChildren(...(off ? [box('rb-srv', '📴', this.badgeCode)] : [box('rb-srv', tr('서버', 'Server'), this.badgeCode), box('rb-n', '👥', tr(`${n}명`, `${n}`))]));
     b.classList.toggle('off', !!off);
   },
 
