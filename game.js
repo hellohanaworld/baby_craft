@@ -520,7 +520,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 188;
+const GAME_V = 189;
 const ART_V = 184; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -2434,10 +2434,10 @@ const QUEST_MAX = 3;
 // 🍲 화덕 요리 (3-3): 하나만, 30분
 const MEAL_MS = 30 * 60 * 1000;
 const MEALS = [
-  { id: 'stew',  icon: '🍲', ko: '고기 스튜',   en: 'Meat stew',    needs: { meat: 2, carrot: 2 }, desc: ['공격 +20%', 'Attack +20%'] },
-  { id: 'pie',   icon: '🥧', ko: '사과 파이',   en: 'Apple pie',    needs: { apple: 3, honey: 1 }, desc: ['HP +20', 'HP +20'] },
-  { id: 'grill', icon: '🍢', ko: '생선 구이',   en: 'Grilled fish', needs: { fish: 2, wood: 1 },   desc: ['마나 2배 빨리', 'Mana 2x faster'] },
-  { id: 'salad', icon: '🥗', ko: '당근 샐러드', en: 'Carrot salad', needs: { carrot: 3, flower: 1 }, desc: ['빠르기 +15%', 'Speed +15%'] },
+  { id: 'stew',  icon: '🍲', pic: 'MEAL_STEW', ko: '고기 스튜',   en: 'Meat stew',    needs: { meat: 2, carrot: 2 }, desc: ['공격 +20%', 'Attack +20%'] },
+  { id: 'pie',   icon: '🥧', pic: 'MEAL_PIE', ko: '사과 파이',   en: 'Apple pie',    needs: { apple: 3, honey: 1 }, desc: ['HP +20', 'HP +20'] },
+  { id: 'grill', icon: '🍢', pic: 'MEAL_GRILL', ko: '생선 구이',   en: 'Grilled fish', needs: { fish: 2, wood: 1 },   desc: ['마나 2배 빨리', 'Mana 2x faster'] },
+  { id: 'salad', icon: '🥗', pic: 'MEAL_SALAD', ko: '당근 샐러드', en: 'Carrot salad', needs: { carrot: 3, flower: 1 }, desc: ['빠르기 +15%', 'Speed +15%'] },
 ];
 // 🥕 밭: 내 밭 4칸 (이름마다). 심고 기다리면 3개
 const FARM_PLOTS = 4;
@@ -3284,8 +3284,28 @@ function hdPotion({ g, L, B, P, ell, rr, shine }, l, m, dk) {
   P(ell(13.4, 15.4, 0.7, 0.7), 'rgba(255,255,255,.55)', { base: null });
 }
 
+// 🎨 Canva 로 그린 아이템 그림 (sprites/items/이름.png, 144px). 못 받으면 위의 HD_ICONS 로 그린다 (받는 동안은 비워 둔다)
+const ITEM_PICS = {};
+for (const n of ['HAT', 'CROWN', 'VEST', 'BOOTS', 'RING', 'AMULET', 'SHELLNECK', 'SHIELD', 'AXE', 'BOW', 'SWORD', 'STAFF',
+  'APPLE', 'CARROT', 'MEAT', 'FISH', 'HONEY', 'CAKE', 'POTION_R', 'POTION_B', 'POTION_Y',
+  'LOG', 'STONE', 'SPOOL', 'LEATHER', 'THORN', 'LUCKY', 'GEM', 'SHELL', 'PSTONE_B', 'PSTONE_Y', 'PSTONE_O', 'HEART', 'TOWER', 'SNARE',
+  'MEAL_STEW', 'MEAL_PIE', 'MEAL_GRILL', 'MEAL_SALAD']) ITEM_PICS[n] = null;
+function itemPic(name) {
+  let e = ITEM_PICS[name];
+  if (!e) {
+    const canvas = document.createElement('canvas'), img = new Image();
+    canvas.width = canvas.height = 144;
+    e = ITEM_PICS[name] = { canvas, img, url: `sprites/items/${name}.png?v=${ART_V}`, hd: true, ok: false, bad: false };
+    img.onload = () => { canvas.getContext('2d').drawImage(img, 0, 0, 144, 144); e.ok = true; };
+    img.onerror = () => { e.bad = true; };
+    img.src = e.url;
+  }
+  return e;
+}
+
 const hdIcons = {};
 function hdIcon(name, px = 96) {
+  if (name in ITEM_PICS) { const p = itemPic(name); if (!p.bad || !HD_ICONS[name]) return p; }
   const key = `${name}|${px}`;
   if (!hdIcons[key]) {
     const c = document.createElement('canvas');
@@ -3316,7 +3336,7 @@ function blockArt(tileName, px = 96) {
 }
 
 function itemIcon(def, size = 24) {
-  if (def.icon && HD_ICONS[def.icon]) return hdIcon(def.icon);
+  if (def.icon && (def.icon in ITEM_PICS || HD_ICONS[def.icon])) return hdIcon(def.icon);
   if (def.icon) return tileIcon(def.icon, size);
   if (def.tile) return blockArt(def.tile);
   return tileIcon(ICON_ART[`BLOCK_${def.tile}`] ? `BLOCK_${def.tile}` : `TILE:${def.tile}`, size);
@@ -3346,7 +3366,8 @@ const giftDef = type => (ITEMS[type] && ITEMS[type].kind !== 'heart' ? ITEMS[typ
 const uiIcon = id => `<img class="ui-ico" src="sprites/ui/${id}.png?v=${ART_V}" alt="">`;
 function iconHtml(def) {
   if (def.ui) return uiIcon(def.ui);
-  if (def.tile || def.icon) return `<img class="tile-icon${def.tile || HD_ICONS[def.icon] ? ' hd' : ''}${def.tile === 'FLOWER' || def.tile === 'SAPLING' ? ' blk' : ''}" src="${itemIcon(def).url}" alt="">`;
+  if (def.icon in ITEM_PICS && !HD_ICONS[def.icon] && itemPic(def.icon).bad) return def.emoji; // 그림을 못 받은 요리
+  if (def.tile || def.icon) return `<img class="tile-icon${def.tile || def.icon in ITEM_PICS || HD_ICONS[def.icon] ? ' hd' : ''}${def.tile === 'FLOWER' || def.tile === 'SAPLING' ? ' blk' : ''}" src="${itemIcon(def).url}" alt="">`;
   return def.fix ? `<span class="emo-${def.fix}">${def.emoji}</span>` : def.emoji;
 }
 
@@ -3421,18 +3442,18 @@ const CRITTERS = {
   rat:      { plan: 'quad', c: '#a9a9b3', belly: '#e6e6ea', ear: 'big', earIn: '#f8bbd0', snout: 'tinynose', tail: 'long', tailColor: '#f4a7b9', low: true, sheet: 'sprites/critters/rat.png', sh: 27 },
   monkey:   { plan: 'quad', c: '#8d5a3b', face: '#f2d0a9', ear: 'side', snout: 'none', tail: 'curlLong', sheet: 'sprites/critters/monkey.png', sh: 28 },
   leopard:  { plan: 'quad', c: '#f3c76f', belly: '#fff7e6', ear: 'pointy', snout: 'muzzle', tail: 'thin', spots: '#6d4c2f', sheet: 'sprites/critters/leopard.png', sh: 29 },
-  goat:     { plan: 'quad', c: '#f3ede3', ear: 'floppy', snout: 'tinynose', tail: 'pom', horns: 'goat', beard: true, slim: true },
-  ram:      { plan: 'quad', c: '#f7f1e6', face: '#e9d3bd', ear: 'floppy', snout: 'none', tail: 'pom', wool: true, horns: 'ram', legs: '#6d5a4b' },
+  goat:     { plan: 'quad', c: '#f3ede3', ear: 'floppy', snout: 'tinynose', tail: 'pom', horns: 'goat', beard: true, slim: true, sheet: 'sprites/critters/goat.png', sh: 31 },
+  ram:      { plan: 'quad', c: '#f7f1e6', face: '#e9d3bd', ear: 'floppy', snout: 'none', tail: 'pom', wool: true, horns: 'ram', legs: '#6d5a4b', sheet: 'sprites/critters/ram.png', sh: 30 },
   dragon:   { plan: 'quad', c: '#5fc06c', belly: '#f7e7a6', ear: 'none', snout: 'dragon', tail: 'dragon', horns: 'dragon', wings: '#7fd08a', backSpikes: '#f9a825', sheet: 'sprites/critters/dragon.png', sh: 34 },
   chicken:  { plan: 'bird', c: '#ffffff', wing: '#f2f2f2', comb: '#e53935', beak: '#ffa726', feet: '#ffa726', sheet: 'sprites/critters/chicken.png', sh: 28 },
   parrot:   { plan: 'bird', c: '#4caf50', head: '#e53935', wing: '#1e88e5', crest: '#ffeb3b', beak: '#fff3c4', feet: '#8d6e63', tailLong: '#1e88e5', sheet: 'sprites/critters/parrot.png', anim: 'fly', sh: 27 },
   eagle:    { plan: 'bird', c: '#8a5a33', head: '#ffffff', wing: '#6d4426', beak: '#ffc107', feet: '#ffc107', big: true, sheet: 'sprites/critters/eagle.png', anim: 'fly', sh: 32 },
   bat:      { plan: 'fly', c: '#7a5aa6', wing: '#4a3570', ear: 'pointy', sheet: 'sprites/critters/bat.png', anim: 'fly', sh: 28 },
-  cavebat:  { plan: 'fly', c: '#5b4b6e', wing: '#3a2f48', ear: 'pointy' },
+  cavebat:  { plan: 'fly', c: '#5b4b6e', wing: '#3a2f48', ear: 'pointy', sheet: 'sprites/critters/cavebat.png', anim: 'fly', sh: 33 },
   bee:      { plan: 'fly', c: '#ffd54f', wing: 'rgba(255,255,255,.75)', stripes: '#3e2723', antenna: true, stinger: true, sheet: 'sprites/critters/bee.png', anim: 'fly', sh: 27 },
   fish:     { plan: 'fish', c: '#4fc3f7', fin: '#0288d1', sheet: 'sprites/critters/fish.png', anim: 'swim', sh: 22 },
   blowfish: { plan: 'fish', c: '#ffd180', fin: '#ffb74d', puff: true, sheet: 'sprites/critters/blowfish.png', anim: 'swim', sh: 24 },
-  shark:    { plan: 'fish', c: '#9fb3bf', belly: '#ffffff', fin: '#78909c', shark: true },
+  shark:    { plan: 'fish', c: '#9fb3bf', belly: '#ffffff', fin: '#78909c', shark: true, sheet: 'sprites/critters/shark.png', anim: 'swim', sh: 25 },
   spider:   { plan: 'bug', c: '#6c5a96', legs: 8, kind: 'spider', sheet: 'sprites/critters/spider.png', sh: 26 },
   scorpion: { plan: 'bug', c: '#d9a64e', legs: 6, kind: 'scorpion', sheet: 'sprites/critters/scorpion.png', sh: 30 },
   ant:      { plan: 'bug', c: '#a1453a', legs: 6, kind: 'ant', sheet: 'sprites/critters/ant.png', sh: 28 },
@@ -3440,8 +3461,8 @@ const CRITTERS = {
   snake:    { plan: 'snake', c: '#86c25a', belly: '#e4f2d0', sheet: 'sprites/critters/snake.png', sh: 27 },
   lizard:   { plan: 'snake', c: '#4fb8ac', belly: '#d6f2ee', legs: true, sheet: 'sprites/critters/lizard.png', sh: 26 },
   snail:    { plan: 'snail', c: '#f2dfc4', shell: '#d79a5b', sheet: 'sprites/critters/snail.png', sh: 24 },
-  turtle:   { plan: 'turtle', c: '#a9d67c', shell: '#5f9e3a' },
-  octopus:  { plan: 'octo', c: '#f59bbd' },
+  turtle:   { plan: 'turtle', c: '#a9d67c', shell: '#5f9e3a', sheet: 'sprites/critters/turtle.png', sh: 25 },
+  octopus:  { plan: 'octo', c: '#f59bbd', sheet: 'sprites/critters/octopus.png', anim: 'swim', sh: 29 },
   ghost:    { plan: 'ghost', c: '#ffffff', sheet: 'sprites/critters/ghost.png', anim: 'fly', sh: 30 },
   jellippi: { plan: 'jelly', c: '#fdd835', sheet: 'sprites/critters/jellippi.png', anim: 'hopb', sh: 26 },
 };
@@ -4549,12 +4570,13 @@ PixelSprite.init();
 const TileArt = {
   NAMES: ['tree0', 'tree1', 'tree2', 'sapling', 'gold_tree', 'lock_tree', 'rock0', 'rock1', 'rock2',
     'flower_red', 'flower_yellow', 'flower_pink', 'brick', 'gate', 'torch', 'thorn', 'chest',
-    'clover0', 'clover1', 'lucky0', 'lucky1', 'tent', 'forge', 'bridge', 'house', 'rockfill', 'clifftop', 'hedge'],
+    'clover0', 'clover1', 'lucky0', 'lucky1', 'tent', 'forge', 'bridge', 'house', 'rockfill', 'clifftop', 'hedge', 'tower', 'snare'],
   img: {},
   started: false,
   start() {
     if (this.started) return;
     this.started = true;
+    for (const n of Object.keys(ITEM_PICS)) itemPic(n); // 아이템 그림도 미리
     let left = this.NAMES.length;
     const done = () => { if (--left === 0 && World.hdChunks) World.hdChunks.clear(); };
     for (const n of this.NAMES) {
@@ -6105,6 +6127,7 @@ const World = {
       }
       case TILE.SNARE: {
         if (!bare) grass();
+        if (TileArt.draw(g, X, Y, 'snare', 30, 22, 28)) break;
         path('rgba(0,0,0,.18)', oval(16, 24.5, 11, 2.2), null);
         path(lin(18, 26, '#eeeeee', '#8d8d8d'), oval(16, 21.5, 10, 4.2), 'auto', 0.6);
         path('#5d4037', oval(16, 21.5, 5.5, 1.9), null);
@@ -7614,8 +7637,8 @@ const Village = {
       const cur = Game.mealOn() ? MEALS.find(m => m.id === Game.meal.id) : null;
       return `<button class="tw-all vg-craft" data-act="craft">🔨 ${tr('케이크 · 물약 만들기', 'Make cakes · potions')}</button>` +
         `<div class="vg-sec"><b>🍲 ${tr('요리 (30분 힘이 나요, 하나만)', 'Cook (30 min buff, one at a time)')}</b>` +
-        (cur ? `<div class="vg-now">${cur.icon} ${tr(cur.ko, cur.en)} · ${tr(...cur.desc)} · ${this.min(Game.meal.until - Date.now())}${tr('분', ' min')}</div>` : '') +
-        MEALS.map(m => `<div class="vg-row"><span class="vg-ic">${m.icon}</span><i>${tr(m.ko, m.en)}<small>${tr(...m.desc)}</small></i><span class="vg-need">${this.needHtml(m.needs)}</span>` +
+        (cur ? `<div class="vg-now">${iconHtml({ icon: cur.pic, emoji: cur.icon })} ${tr(cur.ko, cur.en)} · ${tr(...cur.desc)} · ${this.min(Game.meal.until - Date.now())}${tr('분', ' min')}</div>` : '') +
+        MEALS.map(m => `<div class="vg-row"><span class="vg-ic">${iconHtml({ icon: m.pic, emoji: m.icon })}</span><i>${tr(m.ko, m.en)}<small>${tr(...m.desc)}</small></i><span class="vg-need">${this.needHtml(m.needs)}</span>` +
           `<button data-act="cook:${m.id}"${this.hasAll(m.needs) ? '' : ' disabled'}>${tr('요리', 'Cook')}</button></div>`).join('') + '</div>';
     }
     if (id === 'farm') {
@@ -7695,7 +7718,7 @@ const Village = {
     if (id === 'pie') { Game.hearts = Math.min(Game.maxHearts, Game.hearts + 20); }
     Game.renderHearts();
     Sfx.success(); burst();
-    toast(`${m.icon} ${tr(m.ko, m.en)}! ${tr(...m.desc)} · 30${tr('분', ' min')}`);
+    toast(`${iconHtml({ icon: m.pic, emoji: m.icon })} ${tr(m.ko, m.en)}! ${tr(...m.desc)} · 30${tr('분', ' min')}`);
     if (Store.settings.lang === 'en') Speech.speak(`Yummy ${m.en}!`, 'en'); else Speech.speak(`냠냠! ${m.ko}!`, 'ko');
     Game.writeSave();
   },
@@ -11577,6 +11600,15 @@ const Render = {
   drawTower(c, tw, time) {
     const x = tw.x * T + T / 2, by = tw.y * T + 18, top = by - T * 1.55, a = Towers.aim.get(tw.i) ?? -Math.PI / 2;
     c.save();
+    TileArt.start();
+    const art = TileArt.img.tower;
+    if (art) { // 🎨 그림 망루
+      const h = 76, w = h * art.width / art.height;
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+      c.drawImage(art, x - w / 2, by + 5 - h, w, h);
+      c.restore();
+      return;
+    }
     c.lineCap = 'round';
     c.strokeStyle = '#6d4321'; c.lineWidth = 4.5;
     c.beginPath(); c.moveTo(x - 10, by); c.lineTo(x - 8, top + 6); c.moveTo(x + 10, by); c.lineTo(x + 8, top + 6); c.stroke();
@@ -12310,6 +12342,16 @@ const Render = {
   drawChibiHat(c, hat, hy, side, back, col, OL) {
     if (!hat) return;
     const t = hy - 8.4; // 머리 꼭대기
+    // 🎨 가죽 모자 · 왕관은 가방 그림과 같은 그림으로 (맞아서 빨개질 때만 아래 모양)
+    const pic = OL !== '#b71c1c' && { leather: 'HAT', crown: 'CROWN' }[hat.type], pc = pic && itemPic(pic);
+    if (pc && pc.ok) {
+      const w = hat.type === 'leather' ? 24 : 15;
+      c.save();
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+      c.drawImage(pc.canvas, -w / 2, t + (hat.type === 'leather' ? -12.9 : -8.7), w, w);
+      c.restore();
+      return;
+    }
     const shape = (fill, path) => { c.beginPath(); path(); c.fillStyle = col(fill); c.fill(); c.strokeStyle = OL === '#b71c1c' ? OL : inkOf(fill, 0.5); c.stroke(); };
     if (hat.type === 'cap') {
       shape(hat.color, () => { c.moveTo(-8.6, t + 6); c.bezierCurveTo(-8.8, t - 3.5, 8.8, t - 3.5, 8.6, t + 6); c.closePath(); });
