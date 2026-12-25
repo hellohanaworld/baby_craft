@@ -10,7 +10,7 @@
   <title>Baby Craft</title>
   <!-- 시작 화면 로고용 픽셀 글꼴 (로고 글자만 받는다) -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap&text=BABYCRAFT">
-  <link rel="stylesheet" href="style.css?v=72">
+  <link rel="stylesheet" href="style.css?v=73">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -35,6 +35,7 @@
     <div id="room-badge" class="room-badge hidden"></div>
     <button id="btn-buddy" class="home-btn buddy-btn" aria-label="play buddy"><img class="ui-ico" src="sprites/ui/buddy.png?v=1" alt=""><span>놀아주기</span></button>
     <button id="btn-volume" class="home-btn" aria-label="settings">⚙️</button>
+    <button id="btn-bag" class="home-btn bag-btn" aria-label="items"><img class="ui-ico" src="sprites/ui/bag.png?v=1" alt=""></button>
   </div>
   <!-- ⚙️ 설정: 소리 크기 (- 막대 +), 음성, 단어 카드, 단어장 -->
   <div id="volume-pop" class="volume-pop hidden">
@@ -98,11 +99,10 @@
       <div id="joy-base"><div id="joy-knob"></div></div>
     </div>
     <button id="btn-action" class="big-btn" aria-label="action"><img class="ui-ico" src="sprites/ui/hand.png?v=1" alt=""></button>
-    <!-- 아래 한 줄: 💬 · 주머니 1~4 · 🎒 -->
+    <!-- 아래 한 줄: 💬 · 주머니 1~4 -->
     <div class="dock">
       <button id="btn-talk" class="dock-btn" aria-label="talk"><img class="ui-ico" src="sprites/ui/talk.png?v=1" alt=""></button>
       <div id="pouch" class="pouch"></div>
-      <button id="btn-bag" class="dock-btn bag-btn" aria-label="items"><img class="ui-ico" src="sprites/ui/bag.png?v=1" alt=""></button>
     </div>
     <button id="btn-jump" class="big-btn side-btn" aria-label="jump"><img class="ui-ico" src="sprites/ui/jump.png?v=1" alt=""></button>
     <!-- 💬 대화: 같은 서버 사람들이 한 말 (최근 3줄). 누르면 넓은 대화 창 -->
@@ -191,6 +191,6 @@
       });
     }
   </script>
-  <script src="game.js?v=183"></script>
+  <script src="game.js?v=184"></script>
 </body>
 </html>

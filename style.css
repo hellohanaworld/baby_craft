@@ -1276,10 +1276,9 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
 .bk-btns { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
 .bk-btns button { padding: 8px 16px; border: 3px solid #5d4037; border-radius: 14px; background: #ffe0b2; font: 900 16px/1 var(--font-ui); color: #3e2723; cursor: pointer; }
 
-/* ---------- v181: 단추 정리. 아래 한 줄 = 💬 · 주머니 1~4 · 🎒 / 큰 단추 둘레 한 줄 호 = 🦘 + 스킬 ---------- */
+/* ---------- v181: 단추 정리. 아래 한 줄 = 💬 · 주머니 1~4 / 큰 단추 둘레 한 줄 호 = 스킬 (🦘 · 🎒 자리는 맨 아래 v184) ---------- */
 #controls { --ax: calc(max(28px, env(safe-area-inset-right)) + 52px); --ay: calc(max(36px, env(safe-area-inset-bottom)) + 52px); --r: 112px; }
 #skills .skill-btn { --h: 26px; right: calc(var(--ax) - var(--r) * var(--c) - var(--h)); bottom: calc(var(--ay) + var(--r) * var(--s) - var(--h)); }
-#btn-jump.side-btn { right: calc(var(--ax) + var(--r) * .99 - 28px); bottom: calc(var(--ay) - var(--r) * .139 - 28px); }
 .dock { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; pointer-events: none; }
 .dock .pouch { position: static; transform: none; }
 .dock-btn { position: relative; width: 52px; height: 52px; padding: 0; border-radius: 50%; border: 3px solid #5d4037; background: rgba(255, 255, 255, .92); font-size: 28px; line-height: 1; cursor: pointer; pointer-events: auto; box-shadow: 0 3px 0 rgba(0, 0, 0, .25); touch-action: manipulation; }
@@ -1328,7 +1327,6 @@ body:not(.touch) #btn-talk::after { content: 'C'; }
 .vg-stones { display: flex; gap: 14px; font: 900 16px/1 var(--font-ui); } .vg-stones span { display: flex; align-items: center; gap: 3px; } .vg-stones .tile-icon { width: 28px; height: 28px; }
 @media (max-height: 500px) {
   #controls { --ax: calc(max(16px, env(safe-area-inset-right)) + 43px); --ay: calc(max(14px, env(safe-area-inset-bottom)) + 43px); --r: 98px; }
-  #btn-jump.side-btn { right: calc(var(--ax) + var(--r) * .99 - 24px); bottom: calc(var(--ay) - var(--r) * .139 - 24px); }
   #skills .skill-btn { width: 48px; height: 48px; --h: 24px; }   .dock { bottom: max(8px, env(safe-area-inset-bottom)); gap: 8px; } .dock-btn { width: 44px; height: 44px; font-size: 24px; }
   .act-lab { font-size: 12px; bottom: 9px; }
   .bag-panel { --cell: 40px; } .bag-me { gap: 3px; padding: 5px 8px; } .bag-doll { gap: 2px 0; } .bag-doll .bag-cell { border-width: 2px; border-radius: 10px; } .bag-doll .bag-cell .tile-icon { width: 23px; height: 23px; } .bag-doll .bag-cell i { font-size: 9px; }
@@ -1340,7 +1338,6 @@ body:not(.touch) #btn-talk::after { content: 'C'; }
 @media (max-height: 500px) and (max-width: 740px) { .dock { gap: 5px; } .dock .pouch { gap: 4px; } .dock .pouch-slot { width: 44px; height: 44px; } .dock-btn { width: 38px; height: 38px; font-size: 20px; } }
 @media (max-width: 600px) and (min-height: 501px) {
   #controls { --ax: calc(max(14px, env(safe-area-inset-right)) + 42px); --ay: calc(max(10px, env(safe-area-inset-bottom)) + 108px); --r: 96px; }
-  #btn-jump.side-btn { right: calc(var(--ax) + var(--r) * .99 - 24px); bottom: calc(var(--ay) - var(--r) * .139 - 24px); }
   #skills .skill-btn { width: 48px; height: 48px; --h: 24px; }   .dock { bottom: max(10px, env(safe-area-inset-bottom)); gap: 6px; } .dock-btn { width: 44px; height: 44px; font-size: 24px; } .dock .pouch { gap: 5px; }
 }
 @media (max-width: 600px) and (min-height: 501px) {
@@ -1397,3 +1394,16 @@ body:not(.touch) #btn-talk::after { content: 'C'; }
   #rotate span { font-size: 96px; line-height: 1; animation: rot-hint 1.8s ease-in-out infinite; } #rotate b { font: 900 26px/1.3 var(--font-ui); text-shadow: 0 2px 0 rgba(0, 0, 0, .3); } #rotate small { font: 800 15px/1.5 var(--font-ui); }
 }
 @keyframes rot-hint { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+
+/* ---------- v184: 🦘 조이스틱 오른쪽 아래 (네모: 스킬과 다르게) · 💬 주머니에서 떨어져 왼쪽 · 🎒 왼쪽 위 줄 ---------- */
+#btn-jump.side-btn { right: auto; left: calc(max(24px, env(safe-area-inset-left)) + 154px); bottom: max(14px, env(safe-area-inset-bottom)); width: 52px; height: 52px; font-size: 28px; border-radius: 16px; }
+body:not(.touch) #btn-jump.side-btn::after { left: auto; right: -4px; bottom: -6px; transform: none; font-size: 12px; }
+#btn-talk { position: absolute; right: calc(100% + 36px); }
+#btn-bag.home-btn { border-color: #ef6c00; }
+@media (max-height: 500px) {
+  .dock { left: 53%; } #btn-talk { right: calc(100% + 26px); }
+  #btn-jump.side-btn { left: calc(max(16px, env(safe-area-inset-left)) + 120px); bottom: max(8px, env(safe-area-inset-bottom)); width: 46px; height: 46px; font-size: 24px; }
+}
+@media (max-width: 600px) and (min-height: 501px) {
+  #btn-talk { right: calc(100% + 20px); } #btn-jump.side-btn { left: calc(max(14px, env(safe-area-inset-left)) + 118px); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 66px); width: 46px; height: 46px; font-size: 24px; }
+}
