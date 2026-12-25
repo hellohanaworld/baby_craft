@@ -520,7 +520,8 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=35';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 184;
+const GAME_V = 185;
+const ART_V = 184; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -2243,7 +2244,7 @@ const NpcArt = {
       if (!NPC_ART.includes(id)) return null;
       const i = new Image();
       i.onload = () => { this.img[id] = i; };
-      i.src = `sprites/npc/${id}.png?v=${GAME_V}`;
+      i.src = `sprites/npc/${id}.png?v=${ART_V}`;
     }
     return this.img[id];
   },
@@ -3162,7 +3163,7 @@ function outlinePixels(g, n) {
 const giftDef = type => (ITEMS[type] && ITEMS[type].kind !== 'heart' ? ITEMS[type] : null) || (type !== 'hand' && WEAPONS[type]) || (type === 'heart' ? ITEMS.heart : null);
 
 // 🎨 Canva 그림 단추 (sprites/ui): 기기마다 다르게 보이는 이모지 대신
-const uiIcon = id => `<img class="ui-ico" src="sprites/ui/${id}.png?v=${GAME_V}" alt="">`;
+const uiIcon = id => `<img class="ui-ico" src="sprites/ui/${id}.png?v=${ART_V}" alt="">`;
 function iconHtml(def) {
   if (def.ui) return uiIcon(def.ui);
   if (def.tile || def.icon) return `<img class="tile-icon${def.tile || HD_ICONS[def.icon] ? ' hd' : ''}${def.tile === 'FLOWER' || def.tile === 'SAPLING' ? ' blk' : ''}" src="${itemIcon(def).url}" alt="">`;
@@ -3313,7 +3314,7 @@ const Critter = {
     const mv = m.animMv || 0, ph = (m.animT || 0) * 11 + m.phase;
     const st = { spec, mv, ph, time, hurt: m.hitT > 0, blink: (time + m.phase * 3) % 4.2 < 0.12, lw: c.lineWidth, fierce: !(m.def && m.def.calm) };
     if (spec.sheet && this.sheetImg(spec)) this.sprite(c, st);
-    else this[spec.plan](c, st);
+    else if (!spec.sheet || this.sheets[spec.sheet].bad) this[spec.plan](c, st);
     c.restore();
   },
 
@@ -3324,7 +3325,8 @@ const Critter = {
     if (!e) {
       e = this.sheets[spec.sheet] = { img: new Image(), ok: false };
       e.img.onload = () => { e.ok = true; };
-      e.img.src = `${spec.sheet}?v=${GAME_V}`;
+      e.img.onerror = () => { e.bad = true; }; // 못 받았을 때만 예전 그림
+      e.img.src = `${spec.sheet}?v=${ART_V}`;
     }
     return e.ok ? e.img : null;
   },
@@ -4035,29 +4037,35 @@ const Critter = {
 };
 
 // ============================================================
-// TitleScene — 시작 화면 배경: 게임과 같은 그림체의 하늘/언덕/땅 위에서
-// 내 캐릭터(🎨 로 고른 모양)가 걸어가며 다가오는 아기 몬스터를 콩! 무찌르고 떨어진 것을 줍는다
+// TitleScene — 시작 화면: 아침 마을 그림. 가운데에 내 캐릭터, 둘레에 동물 친구와 마을 사람
+// 배경은 한 번만 그려 두고 (paint), 움직이는 것만 매번 그린다. 그림을 다 받은 것만 그린다 (옛 그림이 잠깐 보이지 않게)
 // ============================================================
 const TitleScene = {
-  FOES: ['wolf', 'spider', 'fox', 'snake', 'bat', 'bear', 'scorpion', 'ghost', 'tiger', 'crab'],
+  TILES: ['house', 'tent', 'tree0', 'tree1', 'tree2', 'gold_tree', 'flower_pink', 'flower_red', 'flower_yellow', 'rock0', 'rock1', 'chest', 'torch', 'sapling'],
+  // side: 내 캐릭터에서 왼쪽(-) / 오른쪽(+) 으로 얼마나 (키의 몇 배), y: 앞(+) / 뒤(-), s: 키 (내 키의 몇 배)
+  PALS: [
+    { id: 'cow', x: -2.3, y: -0.2, s: 0.74 }, { id: 'sheep', x: -1.62, y: -0.1, s: 0.56 }, { id: 'rabbit', x: -0.92, y: 0.07, s: 0.42 }, { id: 'chicken', x: -2.0, y: 0.08, s: 0.38 },
+    { id: 'fox', x: 0.98, y: 0.05, s: 0.52 }, { id: 'bear', x: 1.72, y: -0.12, s: 0.76 }, { id: 'jellippi', x: 1.5, y: 0.04, s: 0.32 }, { id: 'tiger', x: 2.38, y: -0.02, s: 0.62 },
+  ],
+  FOLK: [{ id: 'farmer', x: 0.27, y: 0.2 }, { id: 'granny', x: 0.115, y: 0.27 }, { id: 'smith', x: 0.79, y: 0.22 }],
   init() {
-    if (/[?&]server=/.test(location.search)) return; // 채널 서버는 그리지 않는다
+    if (/[?&]server=|[?&]main=/.test(location.search)) return; // 서버는 그리지 않는다
     this.title = $('#title');
     this.canvas = $('#title-scene');
-    if (!this.canvas) return;
     this.ctx = this.canvas.getContext('2d');
-    this.scroll = 0;
-    this.hero = { x: 0, y: 0, dir: 'right', moving: true, walkT: 0, swingT: 0 };
-    this.foe = null;
-    this.nextFoe = 1.2;
-    this.foeIndex = Math.floor(Math.random() * this.FOES.length);
-    this.cool = 0;
-    this.parts = [];
-    this.drops = [];
-    this.clouds = [0.1, 0.45, 0.8].map((f, i) => ({ f, y: 0.08 + i * 0.07 + (i % 2) * 0.04, s: 0.8 + (i % 2) * 0.4, v: 6 + i * 3 }));
+    this.img = {};
+    this.heroT = -1; this.jumpT = 0; this.bits = [];
+    this.pals = this.PALS.map((p, i) => ({ ...p, m: { phase: i * 1.7, animMv: 0, animT: 0, hitT: 0, def: { calm: true } }, next: 1 + Math.random() * 5, go: 0 }));
+    const load = (k, src) => new Promise(done => { const i = new Image(); i.onload = () => { this.img[k] = i; done(); }; i.onerror = done; i.src = src; });
+    const art = Promise.all([...this.TILES.map(n => load(n, `sprites/tiles/${n}.png?v=${ART_V}`)), ...this.FOLK.map(f => load(f.id, `sprites/npc/${f.id}.png?v=${ART_V}`))]);
+    Hero.get('boy'); Hero.get('girl');
     this.resize();
     addEventListener('resize', () => this.resize());
     this.last = performance.now();
+    const font = document.fonts && document.fonts.load ? document.fonts.load('40px "Luckiest Guy"', 'BABYCRAFT').catch(() => {}) : null;
+    // 배경 그림과 로고 글꼴이 오면 한꺼번에 보여 준다 (늦으면 2.5초 뒤에 있는 것만)
+    Promise.race([Promise.all([art, font]), delay(2500)]).then(() => { this.paint(); this.title.classList.add('ready'); });
+    art.then(() => { this.paint(); Hero.get('jiyul'); Hero.get('princess'); }); // 다른 사람 캐릭터도 미리 받는다
     const loop = now => {
       requestAnimationFrame(loop);
       const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000));
@@ -4070,245 +4078,182 @@ const TitleScene = {
   },
 
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const W = this.title.clientWidth || innerWidth, H = this.title.clientHeight || innerHeight;
-    this.W = W; this.H = H; this.dpr = dpr;
-    this.canvas.width = Math.round(W * dpr);
-    this.canvas.height = Math.round(H * dpr);
-    this.ts = Math.round(Math.max(40, Math.min(80, Math.min(W, H) / 9)));
-    this.k = this.ts / T; // 월드 px → 화면 px
-    this.rows = Math.max(5, Math.ceil((H * 0.42) / this.ts));
-    this.groundTop = H - this.rows * this.ts;
-    this.pathRow = -1;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.W = this.title.clientWidth || innerWidth; this.H = this.title.clientHeight || innerHeight;
+    this.canvas.width = Math.round(this.W * this.dpr);
+    this.canvas.height = Math.round(this.H * this.dpr);
+    this.hz = this.H * 0.47; // 땅이 시작되는 높이
+    this.paint();
     this.layout();
   },
 
-  // 단추/패널에 가리지 않는 곳에서 싸운다: 패널 아래에 자리가 있으면 거기 길에서, 없으면 왼쪽 빈자리에서
+  // 로고와 이름 칸 사이에 캐릭터가 선다
   layout() {
-    const { W, H, ts, rows, groundTop } = this;
-    let left = W, bottom = 0;
-    for (const sel of ['.title-card', '#mp-panel', '#title-msg']) {
-      const el = $(sel);
-      if (!el || el.classList.contains('hidden') || !el.offsetWidth) continue;
-      const b = el.getBoundingClientRect();
-      if (b.height < 4) continue;
-      left = Math.min(left, b.left);
-      bottom = Math.max(bottom, b.bottom);
-    }
-    let row = rows - 2;
-    for (let p = 1; p < rows; p++) if (groundTop + (p + 0.72) * ts - ts * 0.85 >= bottom - 12) { row = p; break; }
-    const below = groundTop + (row + 0.72) * ts - ts * 0.85 >= bottom - 12;
-    this.heroSX = below ? Math.max(46, W * 0.3) : Math.max(36, left * 0.3);
-    this.spawnSX = below ? W + 40 : Math.max(left + 20, this.heroSX + 90);
-    if (row !== this.pathRow) { this.pathRow = row; this.buildStrip(); }
+    if (this.title.classList.contains('going') && this.size) return; // 들어가는 중에는 그 자리 그대로
+    const card = $('.title-card').getBoundingClientRect(), logo = $('.logo').getBoundingClientRect();
+    const low = card.height ? card.top : this.H * 0.85;
+    this.foot = low - Math.max(12, this.H * 0.035);
+    this.size = Math.max(70, Math.min((this.foot - logo.bottom) * 0.92, this.H * 0.36, this.W * 0.24)); // 내 캐릭터 키
   },
 
-  // 땅 줄무늬 (N 칸 너비, 옆으로 이어 붙여 흘려 보낸다): 맨 위 줄은 나무, 아래서 둘째 줄은 길
-  buildStrip() {
-    const N = 24, R = this.rows, px = this.ts * this.dpr;
-    const map = [];
-    const pathRow = this.pathRow;
-    for (let y = 0; y < R; y++) for (let x = 0; x < N; x++) {
-      const h = hash(x, y, 77);
-      let t = TILE.GRASS;
-      if (y === pathRow) t = TILE.PATH;
-      else if (y === 0) t = h < 0.55 ? TILE.TREE : h < 0.7 ? TILE.FLOWER : TILE.GRASS;
-      else if (y === pathRow - 1 || y === pathRow + 1) t = h < 0.12 ? TILE.FLOWER : TILE.GRASS;
-      else t = h < 0.08 ? TILE.ROCK : h < 0.25 ? TILE.FLOWER : h < 0.3 ? TILE.CLOVER : h < 0.36 ? TILE.TREE : TILE.GRASS;
-      map.push(t);
-    }
-    const fake = {
-      w: N, h: R,
-      tile: (x, y) => map[((y + R) % R) * N + ((x % N) + N) % N],
-      region: () => REGION.MEADOW,
-    };
-    const c = document.createElement('canvas');
-    c.width = N * px;
-    c.height = R * px;
-    const g = c.getContext('2d');
-    g.setTransform(px / T, 0, 0, px / T, 0, 0);
-    for (let y = 0; y < R; y++) for (let x = 0; x < N; x++) World.drawTileHD.call(fake, g, x, y, fake.tile(x, y), REGION.MEADOW);
-    this.strip = c;
-    this.stripW = N * T; // 월드 px
-    this.pathY = (pathRow + 0.72) * T; // 땅 줄무늬 안에서 발바닥 높이 (월드 px)
-  },
-
-  spawn() {
-    const type = this.FOES[this.foeIndex++ % this.FOES.length];
-    const def = MONSTERS[type];
-    this.foe = {
-      type, def, x: this.spawnSX / this.k, hp: 2, phase: Math.random() * 6, animMv: 1, animT: 0, hitT: 0, dead: false,
-      faceRight: false, vx: 0,
-    };
+  // 고른 것이 바뀌었다: 뿅 하고 다시 나온다
+  hop() { this.heroT = 0; this.jumpT = 0; this.sparkle(); },
+  sparkle() {
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; this.bits.push({ x: this.W / 2, y: this.foot - this.size * 0.5, vx: Math.cos(a) * this.size * 1.1, vy: Math.sin(a) * this.size, t: 0, life: 0.8, star: true, r: 4 + Math.random() * 5, c: ['#fff59d', '#ffd54f', '#ffffff'][i % 3] }); }
   },
 
   update(dt) {
-    const H = this.hero, k = this.k;
-    this.layoutT = (this.layoutT || 0) - dt;
-    if (this.layoutT <= 0) { this.layoutT = 0.5; this.layout(); }
-    H.x = this.heroSX / k;
-    H.swingT = Math.max(0, H.swingT - dt);
-    const f = this.foe;
-    const fighting = f && f.x - H.x < 30 + f.def.size * 0.3;
-    H.moving = !fighting && !this.drops.length;
-    const speed = H.moving ? 44 : 0;
-    this.scroll += speed * dt;
-    if (H.moving) H.walkT += dt;
-    // 몬스터: 땅과 함께 흘러오며 스스로도 걸어온다
-    if (!f) {
-      this.nextFoe -= dt;
-      if (this.nextFoe <= 0) this.spawn();
-    } else {
-      f.hitT = Math.max(0, f.hitT - dt);
-      f.x += f.vx * dt;
-      f.vx *= Math.pow(0.02, dt);
-      if (!fighting) f.x -= speed * dt + 18 * dt;
-      f.animMv += ((fighting ? 0 : 1) - f.animMv) * Math.min(1, dt * 8);
-      f.animT += dt * (fighting ? 0.4 : 1.6);
-      if (fighting) {
-        this.cool -= dt;
-        if (this.cool <= 0 && f.hitT <= 0) { H.swingT = 0.25; this.cool = 0.75; this.hitAt = 0.12; }
-      }
-      if (this.hitAt != null) {
-        this.hitAt -= dt;
-        if (this.hitAt <= 0) { this.hitAt = null; this.hit(f); }
-      }
+    this.layT = (this.layT || 0) - dt;
+    if (this.layT <= 0) { this.layT = 0.4; this.layout(); }
+    if (this.heroT >= 0) this.heroT += dt;
+    this.jumpT += dt;
+    for (const p of this.pals) {
+      p.next -= dt;
+      if (p.next <= 0) { p.go = 0.9; p.next = 3 + Math.random() * 6; }
+      p.go = Math.max(0, p.go - dt);
+      p.m.animMv += ((p.go > 0 ? 1 : 0) - p.m.animMv) * Math.min(1, dt * 10);
+      p.m.animT += dt;
     }
-    // 떨어진 것: 통통 튀다가 캐릭터에게 날아간다
-    for (const d of this.drops) {
-      d.t += dt;
-      if (d.t < 0.7) { d.vy += 520 * dt; d.y += d.vy * dt; d.x += d.vx * dt; if (d.y > 0) { d.y = 0; d.vy *= -0.45; } }
-      else { const a = Math.min(1, (d.t - 0.7) / 0.35); d.x += (H.x - d.x) * a; d.y += (-14 - d.y) * a; }
-      if (d.t > 1.1 && !d.got) { d.got = true; this.burst(H.x, -16, 'sparkle'); }
-    }
-    this.drops = this.drops.filter(d => !d.got);
-    for (const p of this.parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.g || 0) * dt; }
-    this.parts = this.parts.filter(p => p.t < p.life);
-    for (const c of this.clouds) c.f -= c.v * dt / this.W;
+    // 꽃잎이 바람에 날린다
+    if (this.bits.length < 26 && Math.random() < dt * 5) this.bits.push({ x: -10 + Math.random() * this.W, y: -10, vx: 14 + Math.random() * 22, vy: 22 + Math.random() * 22, t: Math.random() * 3, life: 26, r: 3 + Math.random() * 3.5, c: ['#ffc1d6', '#ffe0ec', '#fff3c4'][Math.floor(Math.random() * 3)] });
+    for (const b of this.bits) { b.t += dt; b.x += (b.vx + (b.star ? 0 : Math.sin(b.t * 1.7) * 18)) * dt; b.y += b.vy * dt; if (b.star) b.vy += 260 * dt; }
+    this.bits = this.bits.filter(b => b.t < b.life && b.y < this.H + 20 && b.x < this.W + 20);
   },
 
-  hit(f) {
-    f.hp--;
-    f.hitT = 0.35;
-    f.vx = 70;
-    this.burst(f.x - 6, -f.def.size * 0.5, 'star');
-    if (f.hp > 0) return;
-    this.burst(f.x, -f.def.size * 0.45, 'poof');
-    const key = Object.keys(f.def.drops || {})[0];
-    this.drops.push({ x: f.x, y: -8, vx: -30, vy: -160, t: 0, def: ITEMS[key] });
-    this.foe = null;
-    this.nextFoe = 1.6;
-    this.cool = 0;
-  },
-
-  burst(x, y, kind) {
-    const n = kind === 'poof' ? 10 : kind === 'star' ? 6 : 8;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + Math.random() * 0.4, sp = kind === 'poof' ? 40 + Math.random() * 30 : 60 + Math.random() * 50;
-      this.parts.push({ kind, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (kind === 'poof' ? 20 : 30), g: kind === 'star' ? 260 : 0, t: 0, life: kind === 'poof' ? 0.55 : 0.6, r: kind === 'poof' ? 4 + Math.random() * 3 : 4 });
-    }
-  },
-
-  // ---------- 그리기 ----------
-  draw(time) {
-    const c = this.ctx, { W, H, dpr, k } = this, OL = '#3a2618';
+  // ---------- 멈춰 있는 배경 ----------
+  paint() {
+    const { W, H, dpr, hz } = this, u = Math.min(H, W * 0.62);
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    const c = cv.getContext('2d');
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.lineJoin = 'round';
+    c.imageSmoothingQuality = 'high';
+    const grad = (y0, y1, ...cs) => { const g = c.createLinearGradient(0, y0, 0, y1); cs.forEach((v, i) => g.addColorStop(i / (cs.length - 1), v)); return g; };
+    // 산과 언덕: 멀수록 옅게
+    const ridge = (y, amp, n, seed, fill) => {
+      c.beginPath(); c.moveTo(0, H);
+      for (let x = 0; x <= W + 8; x += 8) { const t = x / W * n * Math.PI * 2 + seed; c.lineTo(x, y - amp * (0.5 + 0.32 * Math.sin(t) + 0.18 * Math.sin(t * 2.3 + seed))); }
+      c.lineTo(W + 8, H); c.closePath(); c.fillStyle = fill; c.fill();
+    };
+    ridge(hz - u * 0.02, u * 0.2, 1.6, 0.6, grad(hz - u * 0.22, hz, '#9ccbe9', '#d3ecf0'));
+    ridge(hz + u * 0.01, u * 0.13, 1.2, 2.6, grad(hz - u * 0.13, hz + u * 0.04, '#86cba0', '#bfe6a8'));
+    ridge(hz + u * 0.03, u * 0.08, 1.7, 4.4, grad(hz - u * 0.06, hz + u * 0.08, '#8ad06c', '#a4dc72'));
+    // 들판
+    c.fillStyle = grad(hz, H, '#a6df70', '#7cca50', '#55ab3a');
+    c.beginPath(); c.moveTo(0, hz + u * 0.03); c.quadraticCurveTo(W / 2, hz - u * 0.03, W, hz + u * 0.03); c.lineTo(W, H); c.lineTo(0, H); c.fill();
+    const G = H - hz, at = f => hz + G * f; // 땅 위 깊이 (0 멀리 ~ 1 맨 앞)
+    for (let i = 0; i < 16; i++) { // 얼룩덜룩한 잔디
+      const f = 0.12 + hash(i, 1, 5) * 0.85;
+      c.fillStyle = i % 2 ? 'rgba(200,240,120,.20)' : 'rgba(40,120,40,.10)';
+      c.beginPath(); c.ellipse(hash(i, 2, 5) * W, at(f), u * (0.08 + f * 0.16), u * (0.015 + f * 0.035), 0, 0, 7); c.fill();
+    }
+    // 길: 집에서 굽이굽이 앞으로
+    const road = (grow, col) => {
+      c.beginPath(); c.moveTo(W * 0.215 - grow * 0.4, at(0.12)); c.bezierCurveTo(W * 0.24, at(0.32), W * 0.52, at(0.2), W * 0.33 - grow, at(1.05));
+      c.lineTo(W * 0.67 + grow, at(1.05)); c.bezierCurveTo(W * 0.62, at(0.22), W * 0.3, at(0.3), W * 0.235 + grow * 0.4, at(0.12)); c.closePath(); c.fillStyle = col; c.fill();
+    };
+    road(u * 0.018, 'rgba(94,140,50,.55)'); road(0, grad(at(0.1), H, '#f0d9a4', '#dfb97c'));
+    for (let i = 0; i < 26; i++) { const f = 0.35 + hash(i, 3, 9) * 0.65; c.fillStyle = 'rgba(150,105,60,.22)'; c.beginPath(); c.ellipse(W * (0.5 + (hash(i, 4, 9) - 0.5) * 0.26 * f), at(f), u * 0.012 * f + 1, u * 0.006 * f + 1, 0, 0, 7); c.fill(); }
+    // 풀
     c.lineCap = 'round';
-    // 하늘
-    const sky = c.createLinearGradient(0, 0, 0, this.groundTop + 20);
-    sky.addColorStop(0, '#6cc3f5');
-    sky.addColorStop(1, '#d4f1ff');
-    c.fillStyle = sky;
-    c.fillRect(0, 0, W, H);
-    // 해 (방긋)
-    const sr = Math.min(W, H) * 0.07, sx = W * 0.86, sy = Math.max(sr + 12, H * 0.12);
-    c.save();
-    c.translate(sx, sy);
-    c.rotate(time * 0.15);
-    c.fillStyle = '#ffe680';
-    for (let i = 0; i < 10; i++) { c.rotate(Math.PI / 5); c.beginPath(); c.moveTo(-sr * 0.22, -sr * 1.08); c.lineTo(0, -sr * 1.45); c.lineTo(sr * 0.22, -sr * 1.08); c.fill(); }
-    c.restore();
-    c.beginPath(); c.arc(sx, sy, sr, 0, Math.PI * 2);
-    const sg = c.createRadialGradient(sx - sr * 0.3, sy - sr * 0.3, sr * 0.1, sx, sy, sr);
-    sg.addColorStop(0, '#fff6b0'); sg.addColorStop(1, '#ffc928');
-    c.fillStyle = sg; c.fill(); c.strokeStyle = '#d98a00'; c.lineWidth = 2; c.stroke();
-    c.strokeStyle = '#7a4a10'; c.lineWidth = Math.max(1.5, sr * 0.07);
-    for (const d of [-1, 1]) { c.beginPath(); c.arc(sx + d * sr * 0.33, sy - sr * 0.05, sr * 0.13, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); }
-    c.beginPath(); c.arc(sx, sy + sr * 0.18, sr * 0.22, Math.PI * 0.15, Math.PI * 0.85); c.stroke();
-    c.fillStyle = 'rgba(255,120,120,.45)';
-    for (const d of [-1, 1]) { c.beginPath(); c.ellipse(sx + d * sr * 0.55, sy + sr * 0.2, sr * 0.14, sr * 0.08, 0, 0, Math.PI * 2); c.fill(); }
-    // 구름 (뭉게뭉게, 천천히 흘러간다)
-    for (const cl of this.clouds) {
-      const cw = Math.min(W, H) * 0.22 * cl.s;
-      let x = ((cl.f % 1.4) + 1.4) % 1.4 * (W + cw * 2) - cw, y = H * cl.y;
-      const puffs = [[0, 0, 0.32], [0.3, -0.18, 0.36], [0.62, -0.05, 0.3], [0.88, 0.06, 0.22]];
-      c.beginPath();
-      for (const [px, py, pr] of puffs) { c.moveTo(x + px * cw + pr * cw, y + py * cw); c.arc(x + px * cw, y + py * cw, pr * cw, 0, Math.PI * 2); }
-      c.fillStyle = '#a9d8f2'; c.save(); c.translate(0, cw * 0.06); c.fill(); c.restore();
-      c.fillStyle = '#ffffff'; c.fill();
+    for (let i = 0; i < 130; i++) {
+      const f = 0.08 + hash(i, 6, 3) * 0.92, x = hash(i, 7, 3) * W, y = at(f), s = u * (0.008 + f * 0.02);
+      if (f > 0.25 && Math.abs(x / W - 0.5) < 0.19) continue;
+      c.strokeStyle = i % 3 ? 'rgba(52,130,44,.45)' : 'rgba(215,248,140,.6)'; c.lineWidth = Math.max(1, s * 0.16);
+      for (const d of [-0.4, 0, 0.45]) { c.beginPath(); c.moveTo(x + d * s * 0.4, y); c.quadraticCurveTo(x + d * s * 0.6, y - s * 0.6, x + d * s * 1.3, y - s); c.stroke(); }
     }
-    // 언덕 (천천히 흐른다)
-    const hillW = W * 0.7, base = this.groundTop + this.ts * 0.35, off = (this.scroll * k * 0.25) % hillW;
-    for (const [col, hgt, shift] of [['#a5d97c', this.ts * 1.9, 0.5], ['#8fcf68', this.ts * 1.3, 0]]) {
-      c.beginPath();
-      for (let i = -1; i < W / hillW + 2; i++) {
-        const hx = i * hillW - off + shift * hillW;
-        c.moveTo(hx - hillW * 0.55, base);
-        c.ellipse(hx, base, hillW * 0.55, hgt, 0, Math.PI, 0);
-      }
-      c.fillStyle = col; c.fill(); c.strokeStyle = 'rgba(58,38,24,.55)'; c.lineWidth = 2; c.stroke();
-    }
-    // 땅 (게임과 같은 그림의 칸들)
-    const sw = this.stripW * k, sx0 = -((((this.scroll * k) % sw) + sw) % sw);
-    for (let x = sx0; x < W; x += sw) c.drawImage(this.strip, x, this.groundTop, sw, this.rows * this.ts);
-    c.fillStyle = 'rgba(58,38,24,.35)';
-    c.fillRect(0, this.groundTop - 1, W, 2);
+    // 놓인 것들: 뒤에서 앞으로. [그림, x, 깊이, 키]
+    const put = (n, x, f, h) => {
+      const i = this.img[n]; if (!i) return;
+      const hh = u * h, w = hh * i.naturalWidth / i.naturalHeight, y = at(f);
+      c.fillStyle = 'rgba(30,70,25,.24)'; c.beginPath(); c.ellipse(W * x, y - hh * 0.02, w * 0.46, hh * 0.07, 0, 0, 7); c.fill();
+      c.drawImage(i, W * x - w / 2, y - hh, w, hh);
+    };
+    for (let i = 0; i < 13; i++) { const x = 0.02 + i / 12 * 0.96; if (Math.abs(x - 0.22) > 0.09) put('tree' + i % 3, x, 0.03 + hash(i, 8, 2) * 0.05, 0.095 + hash(i, 9, 2) * 0.045); }
+    put('house', 0.225, 0.15, 0.31); put('gold_tree', 0.69, 0.14, 0.2); put('tree2', 0.09, 0.17, 0.26); put('tent', 0.86, 0.2, 0.25); put('tree1', 0.955, 0.16, 0.25);
+    for (const p of this.FOLK) put(p.id, p.x, p.y, 0.125);
+    put('rock1', 0.725, 0.33, 0.05); put('torch', 0.77, 0.36, 0.12); put('sapling', 0.06, 0.46, 0.08); put('chest', 0.885, 0.68, 0.11);
+    for (const [n, x, f, h] of [['flower_pink', 0.3, 0.3, 0.05], ['flower_yellow', 0.035, 0.36, 0.055], ['flower_red', 0.7, 0.45, 0.06], ['flower_pink', 0.98, 0.44, 0.06], ['flower_yellow', 0.8, 0.52, 0.065]]) put(n, x, f, h);
+    // 맨 앞: 큰 나무와 꽃이 화면을 감싼다
+    put('tree2', -0.035, 0.8, 0.52); put('tree0', 1.035, 0.84, 0.56);
+    for (const [n, x, f, h] of [['flower_red', 0.075, 0.86, 0.12], ['flower_yellow', 0.125, 0.95, 0.13], ['flower_pink', 0.035, 1, 0.15], ['rock0', 0.19, 1, 0.08], ['flower_pink', 0.915, 0.9, 0.12], ['flower_yellow', 0.965, 1, 0.15], ['flower_red', 0.87, 1, 0.13], ['rock1', 0.815, 1.01, 0.08]]) put(n, x, f, h);
+    this.bg = cv;
+  },
 
-    // 캐릭터와 몬스터 (월드 좌표로)
-    const gy = this.groundTop + this.pathY * k;
-    c.save();
-    c.translate(0, gy);
-    c.scale(k, k);
-    const f = this.foe;
-    if (f) {
-      c.fillStyle = 'rgba(0,0,0,.2)';
-      c.beginPath(); c.ellipse(f.x, 0, f.def.size * 0.4, f.def.size * 0.12, 0, 0, Math.PI * 2); c.fill();
-      c.save();
-      c.translate(f.x, 0);
-      if (f.def.ghost) { c.globalAlpha = 0.8; c.translate(0, Math.sin(time * 2.5) * 3 - 3); }
-      if (f.hitT > 0) c.scale(1 / (1 + Math.sin(f.hitT * 40) * 0.08), 1 + Math.sin(f.hitT * 40) * 0.08);
-      Critter.draw(c, f.type, f.def.size * 1.12, f, time);
-      c.restore();
+  // ---------- 매번 그리기 ----------
+  draw(time) {
+    const c = this.ctx, { W, H, dpr, hz } = this, u = Math.min(H, W * 0.62);
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.imageSmoothingQuality = 'high';
+    const sky = c.createLinearGradient(0, 0, 0, hz);
+    sky.addColorStop(0, '#2f9be8'); sky.addColorStop(0.55, '#86d0f8'); sky.addColorStop(1, '#fff0cf');
+    c.fillStyle = sky; c.fillRect(0, 0, W, H);
+    // 로고 뒤에서 퍼지는 햇살
+    const lx = W / 2, ly = H * 0.17, R = Math.hypot(W, H) * 0.62;
+    const ray = c.createRadialGradient(lx, ly, 0, lx, ly, R);
+    ray.addColorStop(0, 'rgba(255,250,205,.55)'); ray.addColorStop(1, 'rgba(255,250,205,0)');
+    c.fillStyle = ray;
+    c.beginPath();
+    for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2 + time * 0.045; c.moveTo(lx, ly); c.lineTo(lx + Math.cos(a) * R, ly + Math.sin(a) * R); c.lineTo(lx + Math.cos(a + 0.2) * R, ly + Math.sin(a + 0.2) * R); c.closePath(); }
+    c.fill();
+    const glow = c.createRadialGradient(lx, ly, 0, lx, ly, u * 0.62);
+    glow.addColorStop(0, 'rgba(255,255,235,.85)'); glow.addColorStop(1, 'rgba(255,255,235,0)');
+    c.fillStyle = glow; c.fillRect(0, 0, W, hz);
+    // 뭉게구름
+    for (const [f, y, s, v] of [[0.06, 0.13, 1.15, 5], [0.34, 0.33, 0.6, 3], [0.66, 0.3, 0.7, 3.6], [0.9, 0.12, 1.25, 6], [1.2, 0.24, 0.8, 4]]) {
+      const cw = u * 0.3 * s, x = (f * W + time * v) % (W + cw * 2) - cw * 0.9, cy = H * y;
+      const g = c.createLinearGradient(0, cy - cw * 0.34, 0, cy + cw * 0.12);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#d9effc');
+      c.fillStyle = g; c.beginPath();
+      for (const [px, py, r] of [[-0.36, 0, 0.13], [-0.17, -0.08, 0.19], [0.06, -0.13, 0.22], [0.27, -0.04, 0.16], [0.42, 0.02, 0.1]]) { c.moveTo(x + px * cw + r * cw, cy + py * cw); c.arc(x + px * cw, cy + py * cw, r * cw, 0, 7); }
+      c.roundRect ? c.roundRect(x - cw * 0.48, cy - cw * 0.02, cw * 0.98, cw * 0.13, cw * 0.065) : c.rect(x - cw * 0.44, cy, cw * 0.9, cw * 0.1);
+      c.fill();
     }
-    for (const d of this.drops) {
-      c.font = `16px ${FONT_EMOJI}`;
-      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#000';
-      const def = d.def;
-      if (def && (def.icon || def.tile)) { c.imageSmoothingEnabled = true; c.drawImage(itemIcon(def, 24).canvas, d.x - 8, d.y - 16, 16, 16); }
-      else c.fillText(def?.emoji || '⭐', d.x, d.y - 8);
+    if (this.bg) c.drawImage(this.bg, 0, 0, W, H);
+
+    // 캐릭터 · 동물: 뒤에 있는 것부터
+    const { foot, size } = this, cx = W / 2, look = Multi.myLook(), S = [];
+    const step = Math.min(size, W * 0.158); // 넓지 않은 화면에서는 촘촘히
+    const shadow = (x, y, w) => { c.fillStyle = 'rgba(60,45,20,.26)'; c.beginPath(); c.ellipse(x, y, w, w * 0.24, 0, 0, 7); c.fill(); };
+    for (const p of this.pals) {
+      const x = cx + p.x * step, y = foot + p.y * size, spec = CRITTERS[p.id], px = size * p.s;
+      if (x < px * 0.5 || x > W - px * 0.5 || !Critter.sheetImg(spec)) continue;
+      S.push([y, () => {
+        shadow(x, y, px * 0.4);
+        c.save(); c.translate(x, y); if (p.x < 0) c.scale(-1, 1); // 모두 가운데를 본다
+        Critter.draw(c, p.id, px * 24 / (spec.sh || 30), p.m, time); c.restore();
+      }]);
     }
-    // 내 캐릭터 (게임 그림 그대로)
-    const saved = Render.ctx;
-    Render.ctx = c;
-    try { Render.drawCharacter({ ...this.hero, y: -6 }, Multi.myLook(), 'sword', '', true, null, ['shield']); }
-    finally { Render.ctx = saved; }
-    // 효과: 별, 연기, 반짝
-    for (const p of this.parts) {
-      const a = 1 - p.t / p.life;
-      c.globalAlpha = a;
-      if (p.kind === 'poof') {
-        c.fillStyle = '#ffffff'; c.strokeStyle = 'rgba(58,38,24,.4)'; c.lineWidth = 0.8;
-        c.beginPath(); c.arc(p.x, p.y, p.r * (1 + p.t * 2), 0, Math.PI * 2); c.fill(); c.stroke();
-      } else {
-        c.fillStyle = p.kind === 'star' ? '#ffd54f' : '#fff59d'; c.strokeStyle = OL; c.lineWidth = 0.6;
-        c.beginPath();
-        for (let i = 0; i < 10; i++) { const r = i % 2 ? p.r * 0.45 : p.r * 1.1, ang = i * Math.PI / 5 - Math.PI / 2 + p.t * 6; c.lineTo(p.x + Math.cos(ang) * r, p.y + Math.sin(ang) * r); }
-        c.closePath(); c.fill(); c.stroke();
-      }
+    const person = (id, x, k, lk, jump, happy) => {
+      if (!Hero.get(id)) return false;
+      const h = HERO_SETS[id].h;
+      S.push([foot, () => {
+        shadow(x, foot, size * 0.24 * (1 - jump * 0.3));
+        c.save(); c.translate(x, foot - jump * size * 0.2); c.scale(size / h * k, size / h * (2 - k) * k);
+        Hero.draw(c, 0, 0, 'down', { moving: false, walkT: 0, happyT: happy ? 1 : 0 }, lk, [], null, false, id);
+        c.restore();
+      }]);
+      return true;
+    };
+    const jp = this.jumpT % 5, jump = jp > 3.9 && jp < 4.45 ? Math.sin((jp - 3.9) / 0.55 * Math.PI) : 0;
+    if (Game.gender) {
+      const t = Math.max(0, this.heroT), pop = t >= 0.45 ? 1 : Math.max(0.05, 1 + 2.2 * (t / 0.45 - 1) ** 3 + 1.2 * (t / 0.45 - 1) ** 2);
+      if (person(look.hero, cx, pop, look, jump, t < 1.6 || jump > 0) && this.heroT < 0) this.hop();
+    } else { // 아직 안 골랐으면 둘이 함께
+      person('boy', cx - size * 0.36, 1, lookWith(7, 'boy'), jump, jump > 0);
+      person('girl', cx + size * 0.36, 1, lookWith(5, 'girl'), 0, false);
+    }
+    S.sort((a, b) => a[0] - b[0]).forEach(s => s[1]());
+
+    for (const b of this.bits) {
+      c.globalAlpha = Math.max(0, Math.min(1, b.star ? 1 - b.t / b.life : 0.9));
+      c.fillStyle = b.c;
+      c.save(); c.translate(b.x, b.y); c.rotate(b.t * (b.star ? 5 : 1.6)); c.beginPath();
+      if (b.star) for (let i = 0; i < 10; i++) { const r = i % 2 ? b.r * 0.45 : b.r, a = i * Math.PI / 5; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+      else c.ellipse(0, 0, b.r, b.r * 0.55, 0, 0, 7);
+      c.fill(); c.restore();
     }
     c.globalAlpha = 1;
-    c.restore();
   },
 };
 
@@ -4436,7 +4381,7 @@ const TileArt = {
       const i = new Image();
       i.onload = () => { this.img[n] = i; done(); };
       i.onerror = done;
-      i.src = `sprites/tiles/${n}.png?v=${GAME_V}`;
+      i.src = `sprites/tiles/${n}.png?v=${ART_V}`;
     }
   },
   // 칸 하나를 꽉 채워 그린다 (벽돌/울타리/문/다리: 옆 칸과 이어진다)
@@ -8756,7 +8701,7 @@ const Quests = {
   },
   panelHtml(npc) {
     const n = NPCS[npc], q = this.active(npc), o = !q && this.offer(npc);
-    let h = `<div class="vg-npc"><span class="vg-face">${NPC_ART.includes(npc) ? `<img src="sprites/npc/${npc}.png?v=${GAME_V}" alt="${n.emoji}">` : n.emoji}</span><div><b>${tr(n.ko, n.en)}</b><p>${tr(...n.hi)}</p></div></div>`;
+    let h = `<div class="vg-npc"><span class="vg-face">${NPC_ART.includes(npc) ? `<img src="sprites/npc/${npc}.png?v=${ART_V}" alt="${n.emoji}">` : n.emoji}</span><div><b>${tr(n.ko, n.en)}</b><p>${tr(...n.hi)}</p></div></div>`;
     if (q) {
       const t = this.text(q), p = this.progress(q);
       h += `<div class="vg-quest${this.done(q) ? ' ok' : ''}"><i>📜 ${tr(t.ko, t.en)}</i><span>${p}/${q.n}</span>` +
@@ -9209,13 +9154,13 @@ const LOOKS = [
 ];
 // 그림 캐릭터 (이미지 생성으로 만든 머리/몸/다리 부품, sprites/chars/<id>). h: 게임 속 키 (월드 px)
 // hair: 머리색 고정 (지율), fixed: 색 안 바꿈 (공주 드레스)
-// 되돌리기: heroSetFor 가 null 을 돌려주면 예전 코드 캐릭터(drawChibi)로 그린다
+// 그림을 받는 동안에는 그리지 않는다 (예전 코드 캐릭터 drawChibi 는 그림을 끝내 못 받았을 때만)
 const HERO_SETS = { jiyul: { h: 34, hair: '#212121' }, princess: { h: 32, fixed: true }, boy: { h: 38 }, girl: { h: 38 } };
 function heroSetFor(name, gender) {
   const n = String(name || '').trim();
-  if (gender === 'm') return n === '지율' ? 'jiyul' : 'boy';
   if (gender === 'f') return n === '해인' ? 'princess' : 'girl';
-  return null;
+  if (gender !== 'm' && n === '해인') return 'princess';
+  return n === '지율' ? 'jiyul' : 'boy'; // 아직 안 골랐어도 그림 캐릭터로
 }
 const Hero = {
   sets: {},
@@ -9223,10 +9168,18 @@ const Hero = {
   get(id) {
     let s = this.sets[id];
     if (!s) {
-      s = this.sets[id] = { ok: false, info: null, cache: new Map() };
+      s = this.sets[id] = { ok: false, bad: false, info: null, cache: new Map() };
+      this.load(id, s);
+    }
+    return s.ok ? s : null;
+  },
+  // 받는 중이면 true: 몸을 그리지 않고 기다린다
+  waiting(id) { return !!(id && HERO_SETS[id]) && !this.get(id) && !this.sets[id].bad; },
+  load(id, s) {
+    {
       const dir = `sprites/chars/${id}/`;
-      const load = f => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = `${dir}${f}?v=${GAME_V}`; });
-      fetch(`${dir}hero.json?v=${GAME_V}`).then(r => r.json()).then(async info => {
+      const load = f => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = `${dir}${f}?v=${ART_V}`; });
+      fetch(`${dir}hero.json?v=${ART_V}`).then(r => r.json()).then(async info => {
         const jobs = [], parts = [];
         for (const v of Object.values(info)) {
           for (const p of Object.values(v)) if (p && p.img) parts.push(p);
@@ -9241,9 +9194,8 @@ const Hero = {
         s.info = info;
         s.ok = true;
         if (Game.state === 'title') Render.drawLookPreview();
-      }).catch(err => console.warn('[Hero] 그림을 못 받음', id, err));
+      }).catch(err => { console.warn('[Hero] 그림을 못 받음, 8초 뒤 다시', id, err); s.bad = true; setTimeout(() => this.load(id, s), 8000); });
     }
-    return s.ok ? s : null;
   },
   // 부품 하나를 옷 색으로 칠해서 담아 둔다. fx: '' | 'dark' (옆모습 뒤쪽 다리) | 'red' (맞음)
   part(s, p, col, fx) {
@@ -9471,7 +9423,7 @@ const Inn = {
   person(c, x, y, look, wear, e, sc = this.SC) {
     c.save(); c.translate(x, y); c.scale(sc, sc);
     const hat = { crown: { type: 'crown' }, hat: { type: 'leather' } }[wear.find(id => ITEMS[id]?.slot === 'head')] || look.hat;
-    if (!Hero.draw(c, 0, 0, e.dir, e, look, wear, hat, false, look.hero)) Render.drawChibi(c, 0, 0, e.dir, e, look, wear, hat, false);
+    if (!Hero.waiting(look.hero) && !Hero.draw(c, 0, 0, e.dir, e, look, wear, hat, false, look.hero)) Render.drawChibi(c, 0, 0, e.dir, e, look, wear, hat, false);
     c.restore();
   },
   draw(c, dpr, beds, me, sleepK, t) {
@@ -11897,7 +11849,7 @@ const Render = {
     const hitT = e.hitT || 0;
     const x = e.x + (hitT > 0 ? Math.sin(hitT * 80) * 2.5 : 0);
     const flash = hitT > 0 && Math.floor(hitT * 20) % 2 === 0;
-    const heroH = look.hero && Hero.get(look.hero) ? HERO_SETS[look.hero].h : 0;
+    const wait = Hero.waiting(look.hero), heroH = look.hero && (wait || Hero.get(look.hero)) ? HERO_SETS[look.hero].h : 0;
     const top = y + 6 - (heroH ? heroH + 1 : 32);
     const blink = hitT <= 0 && e.invulnT > 0 && Math.floor(e.invulnT * 10) % 2;
 
@@ -11911,6 +11863,7 @@ const Render = {
     this.hd(c => {
       c.save();
       if (blink) c.globalAlpha *= 0.4;
+      if (wait) { c.restore(); return; }
       if (!Hero.draw(c, x, y + 6, dir, e, look, wear, hat, flash, look.hero)) this.drawChibi(c, x, y + 6, dir, e, look, wear, hat, flash);
 
       if (e.swingT > 0) {
@@ -12248,17 +12201,17 @@ const Render = {
 
   // 모자 (box 는 drawCharacter 의 픽셀 격자 그리기 함수)
   // 모자 (1 칸 = 1 px, 머리는 x 3~16, y 0~11). 옆모습은 왼쪽 보기 기준 (오른쪽은 box 가 거울로)
-  // 시작 화면의 캐릭터 미리보기
+  // 시작 화면의 남 / 여 단추: 그 캐릭터 얼굴 (지율 · 해인은 제 얼굴, 옷 색은 🎨 로 고른 것)
   drawLookPreview() {
-    const c = $('#look-preview');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    c.width = 72 * dpr;
-    c.height = 104 * dpr;
-    const saved = this.ctx;
-    this.ctx = c.getContext('2d');
-    this.ctx.setTransform(2.4 * dpr, 0, 0, 2.4 * dpr, 0, 0);
-    this.drawCharacter({ x: 15, y: 34, dir: 'down', moving: false, walkT: 0, swingT: 0 }, Multi.myLook(), 'hand', '');
-    this.ctx = saved;
+    for (const cv of document.querySelectorAll('.gender-btn canvas')) {
+      const id = heroSetFor(Game.playerName, cv.parentNode.dataset.g), P = 96;
+      cv.width = cv.height = P * dpr;
+      if (!Hero.get(id)) continue; // 받는 중 (다 받으면 다시 부른다)
+      const c = cv.getContext('2d'), k = P * 1.42 / HERO_SETS[id].h;
+      c.setTransform(k * dpr, 0, 0, k * dpr, P / 2 * dpr, P * 1.5 * dpr);
+      Hero.draw(c, 0, 0, 'down', { moving: false, walkT: 0, happyT: Game.gender === cv.parentNode.dataset.g ? 1 : 0 }, lookWith(Game.lookIndex ?? 0, id), [], null, false, id);
+    }
   },
 
   // 다른 사람이 카드/제작/기절 중이면 머리 위(이름표 위)에 표시
@@ -12732,6 +12685,7 @@ const Game = {
       TabStore.set(KEYS.gender, this.gender);
       show();
       Render.drawLookPreview();
+      TitleScene.hop();
       Sfx.unlock();
       Sfx.pickup();
     });
@@ -12904,6 +12858,7 @@ const Game = {
       Store.set(KEYS.look, this.lookIndex);
       TabStore.set(KEYS.look, this.lookIndex);
       Render.drawLookPreview();
+      TitleScene.hop();
       Sfx.unlock();
       Sfx.pickup();
     });
@@ -12920,16 +12875,17 @@ const Game = {
     // 들어갈 방 번호: 주소의 ?join=1234, 없으면 지난번에 들어갔던 방 (새로고침해도 ▶ 한 번이면 다시 들어간다)
     const code = new URLSearchParams(location.search).get('join') || (Store.get(KEYS.room, {}) || {}).join;
     if (/^\d{4}$/.test(code || '')) { input.value = code; panel.classList.remove('hidden'); }
-    this.mpMsg = text => { msg.textContent = text; };
+    this.mpMsg = text => { msg.textContent = text === '⏳' ? `⏳ ${tr('세상에 들어가는 중…', 'Entering the world…')}` : text; $('#title').classList.toggle('going', !!text && !text.startsWith('⚠️')); };
     if (ONE_ROOM) {
       // 지금은 모두 한 방: 버튼은 보이되 회색으로 누를 수 없게, ▶ 만 누르면 된다고 적어 둔다
       for (const el of [$('#btn-multi'), $('#btn-host'), $('#btn-join'), input]) { el.disabled = true; el.classList.add('off'); }
       input.value = ONE_ROOM;
       panel.classList.remove('hidden');
       panel.classList.add('one-room');
+      $('#title').classList.add('one-room');
       $('#mp-note').textContent = Store.settings.lang === 'en'
-        ? `Everyone plays together in room ${ONE_ROOM}. Just press ▶ above.`
-        : `모두 ${ONE_ROOM} 방에서 같이 놀아요. 위의 ▶ 만 누르면 돼요.`;
+        ? `👥 Everyone plays together in room ${ONE_ROOM}`
+        : `👥 모두 ${ONE_ROOM} 방에서 같이 놀아요`;
     }
   },
 
@@ -13155,6 +13111,7 @@ const Game = {
   async autoResume() {
     const s = Session.get();
     if (!Session.takeResume() || !s || !/^\d{4}$/.test(s.code || '') || !$('#name-input').value.trim()) return;
+    $('#title').classList.add('going'); // 이름 칸 없이 '들어가는 중' 만
     this.resuming = true; // 게임이 스스로 새로고침 (새 버전): 시작 퀴즈는 건너뛴다
     addEventListener('pointerdown', () => { Sfx.unlock(); Speech.unlock(); }, { once: true, capture: true });
     addEventListener('keydown', () => { Sfx.unlock(); Speech.unlock(); }, { once: true, capture: true });

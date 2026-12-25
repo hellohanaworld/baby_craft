@@ -8,9 +8,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.json">
   <title>Baby Craft</title>
-  <!-- 시작 화면 로고용 픽셀 글꼴 (로고 글자만 받는다) -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap&text=BABYCRAFT">
-  <link rel="stylesheet" href="style.css?v=73">
+  <!-- 시작 화면 로고 글꼴 (로고 글자만 받는다) -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&display=block&text=BABYCRAFT">
+  <link rel="stylesheet" href="style.css?v=74">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -149,26 +149,31 @@
 
   <!-- 시작 화면 -->
   <div id="title" class="overlay">
-    <!-- 배경: 게임 그림체의 하늘/언덕/땅 + 캐릭터가 몬스터를 무찌르는 장면 (TitleScene) -->
+    <!-- 배경: 아침 마을 + 내 캐릭터 + 동물 친구 (TitleScene) -->
     <div class="title-bg" aria-hidden="true"><canvas id="title-scene"></canvas></div>
-    <h1 class="logo"><span class="logo-1">BABY</span><span class="logo-2">CRAFT</span></h1>
-    <div class="logo-emoji" aria-hidden="true"><span>🪵</span><span>🪨</span><span>🗡️</span><span>🍎</span><span>💎</span></div>
+    <h1 class="logo" aria-label="Baby Craft"><svg viewBox="0 0 1000 200" aria-hidden="true">
+      <defs>
+        <linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff176"/><stop offset=".5" stop-color="#ffc528"/><stop offset="1" stop-color="#ff8f1f"/></linearGradient>
+        <linearGradient id="lg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4f77a"/><stop offset=".5" stop-color="#6fd43f"/><stop offset="1" stop-color="#2ea043"/></linearGradient>
+        <linearGradient id="lg3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".42" stop-color="#fff" stop-opacity=".12"/><stop offset=".43" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      </defs>
+      <text class="ex w1" x="34" y="150" dy="0 -6 8 -8" rotate="-5 3 -3 4">BABY</text><text class="ex w2" x="486" y="150" dy="4 -8 7 -7 6" rotate="-4 3 -3 4 -4">CRAFT</text>
+      <text class="ol w1" x="34" y="150" dy="0 -6 8 -8" rotate="-5 3 -3 4">BABY</text><text class="ol w2" x="486" y="150" dy="4 -8 7 -7 6" rotate="-4 3 -3 4 -4">CRAFT</text>
+      <text class="cr w1" x="34" y="150" dy="0 -6 8 -8" rotate="-5 3 -3 4">BABY</text><text class="cr w2" x="486" y="150" dy="4 -8 7 -7 6" rotate="-4 3 -3 4 -4">CRAFT</text>
+      <text class="fi w1" x="34" y="150" dy="0 -6 8 -8" rotate="-5 3 -3 4">BABY</text><text class="fi w2" x="486" y="150" dy="4 -8 7 -7 6" rotate="-4 3 -3 4 -4">CRAFT</text>
+      <text class="hi w1" x="34" y="150" dy="0 -6 8 -8" rotate="-5 3 -3 4">BABY</text><text class="hi w2" x="486" y="150" dy="4 -8 7 -7 6" rotate="-4 3 -3 4 -4">CRAFT</text>
+    </svg></h1>
     <div class="title-card">
-    <input id="name-input" class="name-input" placeholder="이름" autocomplete="off" aria-label="name">
-    <div id="gender-pick" class="gender-pick">
-      <button class="gender-btn" data-g="m" aria-label="boy">👦</button>
-      <button class="gender-btn" data-g="f" aria-label="girl">👧</button>
-    </div>
-    <div class="title-buttons">
-      <div class="look-picker">
-        <canvas id="look-preview" class="look-preview"></canvas>
-        <button id="btn-look" class="big-btn look" aria-label="change look">🎨</button>
+      <input id="name-input" class="name-input" placeholder="이름" autocomplete="off" aria-label="name">
+      <div id="gender-pick" class="gender-pick">
+        <button class="gender-btn" data-g="m" aria-label="boy"><canvas></canvas></button>
+        <button class="gender-btn" data-g="f" aria-label="girl"><canvas></canvas></button>
+        <button id="btn-look" class="look" aria-label="change look">🎨</button>
       </div>
-      <button id="btn-start" class="big-btn start" disabled aria-label="start">▶</button>
+      <button id="btn-start" class="start" disabled aria-label="start"><span>▶</span> 시작!</button>
       <button id="btn-multi" class="big-btn multi" disabled aria-label="two players">👥</button>
-      <button id="btn-new" class="big-btn new-world hidden" aria-label="new world">🌱</button>
     </div>
-    </div>
+    <button id="btn-new" class="big-btn new-world hidden" aria-label="new world">🌱</button>
     <!-- 원격 여럿이 하기: 한 기기는 🏠 방 만들기, 다른 기기들은 번호 입력 후 ▶ -->
     <div id="mp-panel" class="mp-panel hidden">
       <button id="btn-host" class="big-btn" aria-label="make room">🏠</button>
@@ -191,6 +196,6 @@
       });
     }
   </script>
-  <script src="game.js?v=184"></script>
+  <script src="game.js?v=185"></script>
 </body>
 </html>
