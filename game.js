@@ -520,7 +520,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=35';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 182;
+const GAME_V = 183;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -1985,7 +1985,7 @@ const Craft = {
   make(r) {
     if (!r || !this.canMake(r)) return;
     const w = WEAPONS[r.result] || ITEMS[r.result], { main } = itemNames(w);
-    if (w.slot && Game.gear.length >= GEAR_MAX) { Sfx.soft(); toast(tr('🎒 장비가 꽉 찼어요! ⚒️ 대장간에서 분해해요', '🎒 Gear is full! Salvage at the ⚒️ forge')); return; }
+    if (w.slot && Game.looseGear().length >= GEAR_MAX) { Sfx.soft(); toast(tr('🎒 장비가 꽉 찼어요! ⚒️ 대장간에서 분해해요', '🎒 Gear is full! Salvage at the ⚒️ forge')); return; }
     for (const [type, n] of Object.entries(r.needs)) Game.inventory[type] -= n;
     if (w.slot) {
       // 무기/방패/옷: 보통 등급 장비 하나. 그 곳이 비었거나 지금 것보다 좋으면 바로 입는다 (무기는 손에 든다)
@@ -2167,25 +2167,25 @@ const CLASSES = {
   mage:   { emoji: '🔮', ko: '마법사', en: 'Mage', weapons: ['staff'], start: 'staff', stats: { atk: 15 }, hearts: 0,
     desc: ['앞으로 쏘는 마법 구슬 · 공격 +15%', 'Magic orbs shot forward · Attack +15%'] },
 };
-// ✨ 스킬 (2-3): 직업마다 4개, 레벨 1 / 3 / 6 / 10 에 열린다. mp: 💧 마나, cd: 다시 쓰기까지 초
+// ✨ 스킬 (2-3): 직업마다 4개, 레벨 5 / 10 / 15 / 20 에 하나씩 생긴다 (그전에는 단추도 없다). mp: 💧 마나, cd: 다시 쓰기까지 초
 const SKILLS = {
   knight: [
-    { id: 'dash',  icon: '💨', ko: '돌진',     en: 'Dash',      lv: 1,  mp: 15, cd: 4 },
-    { id: 'whirl', icon: '🌀', ko: '회전 베기', en: 'Whirl',     lv: 3,  mp: 25, cd: 6 },
-    { id: 'wall',  icon: '🧱', ko: '철벽',     en: 'Iron wall', lv: 6,  mp: 20, cd: 14 },
-    { id: 'aegis', icon: '🌟', ko: '무적',     en: 'Invincible', lv: 10, mp: 50, cd: 25 },
+    { id: 'dash',  icon: '💨', ko: '돌진',     en: 'Dash',      lv: 5,  mp: 15, cd: 4, desc: ['앞으로 쌩 달려가며 부딪친 몬스터를 다 때려요', 'Rush forward and hit everything in the way'] },
+    { id: 'whirl', icon: '🌀', ko: '회전 베기', en: 'Whirl',     lv: 10, mp: 25, cd: 6, desc: ['빙글 돌면서 내 둘레 몬스터를 한꺼번에 때려요', 'Spin and hit all monsters around you'] },
+    { id: 'wall',  icon: '🧱', ko: '철벽',     en: 'Iron wall', lv: 15, mp: 20, cd: 14, desc: ['6초 동안 몸이 단단해져서 공격을 훨씬 잘 막아요', 'Block attacks much better for 6 seconds'] },
+    { id: 'aegis', icon: '🌟', ko: '무적',     en: 'Invincible', lv: 20, mp: 50, cd: 25, desc: ['3초 동안 아무리 맞아도 안 다쳐요', 'Nothing can hurt you for 3 seconds'] },
   ],
   hunter: [
-    { id: 'multi', icon: '🎯', ko: '세 발',    en: 'Triple',    lv: 1,  mp: 12, cd: 2.5 },
-    { id: 'trap',  icon: '🕸️', ko: '덫',       en: 'Trap',      lv: 3,  mp: 20, cd: 8 },
-    { id: 'hawk',  icon: '🦅', ko: '매의 눈',  en: 'Hawk eye',  lv: 6,  mp: 20, cd: 14 },
-    { id: 'rain',  icon: '🌧️', ko: '화살비',   en: 'Arrow rain', lv: 10, mp: 50, cd: 20 },
+    { id: 'multi', icon: '🎯', ko: '세 발',    en: 'Triple',    lv: 5,  mp: 12, cd: 2.5, desc: ['화살을 세 갈래로 한꺼번에 쏴요', 'Shoot three arrows at once'] },
+    { id: 'trap',  icon: '🕸️', ko: '덫',       en: 'Trap',      lv: 10, mp: 20, cd: 8, desc: ['발밑에 덫을 놓아요. 몬스터가 밟으면 크게 다쳐요', 'Set a trap that hurts monsters who step on it'] },
+    { id: 'hawk',  icon: '🦅', ko: '매의 눈',  en: 'Hawk eye',  lv: 15, mp: 20, cd: 14, desc: ['8초 동안 빨라지고 치명타가 자주 나와요', 'Faster, with more critical hits for 8 seconds'] },
+    { id: 'rain',  icon: '🌧️', ko: '화살비',   en: 'Arrow rain', lv: 20, mp: 50, cd: 20, desc: ['몬스터 머리 위로 화살이 비처럼 쏟아져요', 'Arrows rain down on the monsters'] },
   ],
   mage: [
-    { id: 'fire',  icon: '🔥', ko: '불꽃',     en: 'Fire',      lv: 1,  mp: 18, cd: 5 },
-    { id: 'frost', icon: '❄️', ko: '얼음',     en: 'Frost',     lv: 3,  mp: 22, cd: 7 },
-    { id: 'blink', icon: '💫', ko: '순간이동', en: 'Blink',     lv: 6,  mp: 15, cd: 6 },
-    { id: 'bolt',  icon: '⚡', ko: '번개',     en: 'Lightning', lv: 10, mp: 45, cd: 15 },
+    { id: 'fire',  icon: '🔥', ko: '불꽃',     en: 'Fire',      lv: 5,  mp: 18, cd: 5, desc: ['몬스터 발밑에 불을 피워요. 3초 동안 계속 뜨거워요', 'Light a fire that burns for 3 seconds'] },
+    { id: 'frost', icon: '❄️', ko: '얼음',     en: 'Frost',     lv: 10, mp: 22, cd: 7, desc: ['둘레 몬스터를 얼려서 때리고 느리게 해요', 'Freeze monsters around you and slow them down'] },
+    { id: 'blink', icon: '💫', ko: '순간이동', en: 'Blink',     lv: 15, mp: 15, cd: 6, desc: ['보고 있는 쪽으로 4칸까지 뿅! 하고 옮겨 가요', 'Blink up to 4 tiles forward'] },
+    { id: 'bolt',  icon: '⚡', ko: '번개',     en: 'Lightning', lv: 20, mp: 45, cd: 15, desc: ['번개가 몬스터 5마리까지 이어서 때려요', 'Lightning jumps between up to 5 monsters'] },
   ],
 };
 const SKILL_KEYS = ['KeyZ', 'KeyX', 'KeyV', 'KeyR'];
@@ -2381,7 +2381,8 @@ const LOOT_BASES = ['hat', 'vest', 'boots', 'ring', 'amulet', 'crown', 'shield',
 const baseDef = b => ITEMS[b] || (b !== 'hand' && WEAPONS[b]) || null;
 const AFFIX = { atk: [5, 12], block: [4, 9], spd: [4, 9], crit: [3, 7], vamp: [5, 12] }; // 덧붙는 능력치 [최소, 최대] × 등급 배수
 const AFFIX_NAME = { atk: ['힘센', 'Mighty'], block: ['튼튼한', 'Sturdy'], spd: ['날쌘', 'Swift'], crit: ['날카로운', 'Keen'], vamp: ['생명의', 'Living'] };
-const GEAR_MAX = 30; // 가방에 든 전리품 장비 최대 (입은 것 포함)
+const GEAR_MAX = 30; // 가방에 든 장비 최대 (입은 것은 빼고)
+const BAG_CELLS = 12; // 가방 재료 · 블록 · 음식 · 물약 칸 수 (종류마다 한 칸. 종류가 더 많아지면 한 줄씩 는다)
 const SALVAGE = [{ pstone1: 1 }, { pstone1: 2 }, { pstone2: 1 }, { pstone3: 1 }]; // 🔨 대장간에서 분해하면 나오는 소중한돌 (보통 파랑 1 · 마법 파랑 2 · 희귀 노랑 · 전설 주황)
 const QUICK_MAX = 6; // 1번으로 번갈아 드는 무기 최대 (맨손 포함)
 const rarBadge = r => `<span class="rb rb${r}">${tr(RARITY[r].ko[0], RARITY[r].en[0])}</span>`; // 칸 오른쪽 위 등급 글자 (보/마/희/전)
@@ -3164,7 +3165,7 @@ const giftDef = type => (ITEMS[type] && ITEMS[type].kind !== 'heart' ? ITEMS[typ
 const uiIcon = id => `<img class="ui-ico" src="sprites/ui/${id}.png?v=${GAME_V}" alt="">`;
 function iconHtml(def) {
   if (def.ui) return uiIcon(def.ui);
-  if (def.tile || def.icon) return `<img class="tile-icon${def.tile || HD_ICONS[def.icon] ? ' hd' : ''}" src="${itemIcon(def).url}" alt="">`;
+  if (def.tile || def.icon) return `<img class="tile-icon${def.tile || HD_ICONS[def.icon] ? ' hd' : ''}${def.tile === 'FLOWER' || def.tile === 'SAPLING' ? ' blk' : ''}" src="${itemIcon(def).url}" alt="">`;
   return def.fix ? `<span class="emo-${def.fix}">${def.emoji}</span>` : def.emoji;
 }
 
@@ -8783,7 +8784,7 @@ const Quests = {
 const Skills = {
   cd: {}, fx: [], fields: [], traps: [],
   list() { return SKILLS[Game.cls] || []; },
-  cost(k) { return Math.round(k.mp * (Game.kid ? 0.6 : 1)); },
+  cost(k) { return k.mp; },
   // 스킬 힘: 든 무기 힘 x 공격% x 배수 (스킬을 연 뒤 레벨이 오를수록 +3%씩)
   power(k, mult) {
     const w = Game.weapon;
@@ -8792,7 +8793,7 @@ const Skills = {
   use(i) {
     const k = this.list()[i];
     if (!k || Game.state !== 'play') return;
-    if (Game.level < k.lv) { Sfx.soft(); toast(`🔒 ${k.icon} ${tr(k.ko, k.en)} · Lv ${k.lv}`); return; }
+    if (Game.level < k.lv) return; // 아직 안 생긴 스킬
     const now = performance.now() / 1000;
     if ((this.cd[k.id] || 0) > now) { Sfx.soft(); return; }
     if (Game.mp < this.cost(k)) { Sfx.soft(); toast(tr('💧 마나가 모자라요', '💧 Not enough mana')); return; }
@@ -12386,13 +12387,14 @@ const Game = {
     if (!(n > 0) || this.level >= LEVEL_MAX) return;
     this.xp += n;
     Floaters.add(x + randFloat(-8, 8), y - 44, `+${n} XP`, 12, { num: true, color: '#e1bee7', life: 1.1, vx: 0 });
+    const from = this.level;
     let up = false;
     while (this.level < LEVEL_MAX && this.xp >= xpNeed(this.level)) { this.xp -= xpNeed(this.level); this.level++; up = true; }
     if (this.level >= LEVEL_MAX) this.xp = 0;
-    if (up) this.onLevelUp();
+    if (up) this.onLevelUp(from);
     this.renderXp();
   },
-  onLevelUp() {
+  onLevelUp(from = this.level - 1) {
     this.hearts = this.maxHearts;
     this.renderHearts();
     Sfx.success();
@@ -12401,10 +12403,26 @@ const Game = {
     for (let i = 0; i < 12; i++) Floaters.add(Player.x + randFloat(-28, 28), Player.y - randFloat(0, 46), i % 2 ? '⭐' : '✨', 18);
     Floaters.add(Player.x, Player.y - 56, `LEVEL UP! ${this.level}`, 20, { num: true, color: '#ffd54f', life: 1.8, vx: 0 });
     Floaters.add(Player.x, Player.y - 36, `HP +${CONFIG.HP_PER_LV} · ${tr('공격', 'ATK')} +${ATK_PER_LV}%`, 15, { num: true, color: '#ff8a80', life: 1.8, vx: 0 });
-    const sk = (SKILLS[this.cls] || []).find(k => k.lv === this.level);
-    toast(`⭐ ${tr('레벨 업!', 'Level up!')} Lv ${this.level}${sk ? ` · ${tr('새 스킬', 'New skill')} ${sk.icon} ${tr(sk.ko, sk.en)}` : ''}`);
-    if (Store.settings.lang === 'en') Speech.speak(`Level up! Level ${this.level}!`, 'en'); else Speech.speak(`레벨 업! ${this.level} 레벨!`, 'ko');
+    const sk = (SKILLS[this.cls] || []).filter(k => k.lv > from && k.lv <= this.level).pop();
+    toast(`⭐ ${tr('레벨 업!', 'Level up!')} Lv ${this.level}`);
+    if (Store.settings.lang === 'en') Speech.speak(`Level up! Level ${this.level}!`, 'en'); else Speech.speak(`레벨 업! ${this.level} 레벨!${sk ? ` 새 스킬, ${sk.ko}! ${sk.desc[0]}` : ''}`, 'ko');
     this.renderSkills();
+    if (sk) this.showSkill(sk);
+  },
+  // ✨ 새 스킬이 생겼다: 무슨 스킬인지 알려 주는 판 (놀이는 멈추지 않는다. 누르거나 15초 지나면 사라진다)
+  showSkill(k) {
+    const old = $('#skill-news');
+    if (old) old.remove();
+    const el = document.createElement('div'), i = SKILLS[this.cls].indexOf(k), touch = document.body.classList.contains('touch');
+    el.id = 'skill-news';
+    el.innerHTML = `<span class="sn-ico">${k.icon}</span><div><small>✨ ${tr(`새 스킬! (${i + 1}번째)`, `New skill! (${i + 1} of 4)`)}</small><b>${tr(k.ko, k.en)}</b><p>${tr(...k.desc)}</p>` +
+      `<em>${touch ? tr('오른쪽 아래 반짝이는 단추를 눌러요', 'Tap the glowing button') : `<kbd>${SKILL_KEYS[i].slice(3)}</kbd> ${tr('키', 'key')}`} · 💧${k.mp} · ${tr(`${k.cd}초마다`, `every ${k.cd}s`)}</em></div><button aria-label="ok">✅</button>`;
+    document.body.appendChild(el);
+    const bye = () => el.remove();
+    el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); bye(); });
+    setTimeout(bye, 15000);
+    const b = document.querySelector(`#skills [data-sk="${i}"]`);
+    if (b) { b.classList.add('fresh'); setTimeout(() => b.classList.remove('fresh'), 15000); }
   },
   // 위쪽: ⭐ 레벨 + 경험치 막대 + 💧 마나 막대
   renderXp() {
@@ -12483,7 +12501,6 @@ const Game = {
     this.kid = !this.kid;
     Sfx.click();
     toast(this.kid ? tr('🧒 아이 모드 켬', '🧒 Kid mode on') : tr('🧑 아이 모드 끔', '🧑 Kid mode off'));
-    this.renderSkills();
     this.renderBag();
   },
 
@@ -12501,13 +12518,9 @@ const Game = {
         Skills.use(Number(b.dataset.sk));
       });
     }
-    const list = SKILLS[this.cls] || [], n = this.kid ? 2 : 4;
-    box.className = this.kid ? 'kid' : '';
-    box.innerHTML = list.slice(0, n).map((k, i) => {
-      const locked = this.level < k.lv;
-      return `<button class="skill-btn s${i}${locked ? ' locked' : ''}" data-sk="${i}" aria-label="${k.en}"><span class="si">${locked ? '🔒' : k.icon}</span>` +
-        `<i class="cd"></i><small>${locked ? `Lv${k.lv}` : `💧${Skills.cost(k)}`}</small><kbd>${SKILL_KEYS[i].slice(3)}</kbd></button>`;
-    }).join('');
+    // 생긴 스킬만 보인다
+    box.innerHTML = (SKILLS[this.cls] || []).map((k, i) => (this.level < k.lv ? '' :
+      `<button class="skill-btn s${i}" data-sk="${i}" aria-label="${k.en}"><span class="si">${k.icon}</span><i class="cd"></i><small>💧${Skills.cost(k)}</small><kbd>${SKILL_KEYS[i].slice(3)}</kbd></button>`)).join('');
     Skills.paint(true);
   },
 
@@ -12584,6 +12597,7 @@ const Game = {
     Social.initVoice();
     Sfx.initVolume();
     Social.initWords();
+    this.initRotate();
     this.autoResume();
   },
 
@@ -12621,11 +12635,29 @@ const Game = {
     const el = document.documentElement;
     const req = el.requestFullscreen || el.webkitRequestFullscreen;
     this.wantFullscreen = true;
-    if (!req || document.fullscreenElement || document.webkitFullscreenElement) return;
+    if (document.fullscreenElement || document.webkitFullscreenElement) { this.lockLandscape(); return; }
+    if (!req) return;
     try {
       const p = req.call(el, { navigationUI: 'hide' });
+      if (p && p.then) p.then(() => this.lockLandscape()).catch(() => {});
+    } catch { /* 미지원 */ }
+  },
+  // 📱 휴대폰은 가로로만 (태블릿은 그대로). 전체 화면일 때만 허락되고, 안 되는 기기(아이폰)는 #rotate 안내가 가린다
+  lockLandscape() {
+    if (Math.min(screen.width, screen.height) > 600) return;
+    try {
+      const p = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape');
       if (p && p.catch) p.catch(() => {});
     } catch { /* 미지원 */ }
+  },
+  // 세로로 들고 있으면 옆으로 돌리라는 안내 (style.css #rotate). 누르면 전체 화면 + 가로 고정을 해 본다
+  initRotate() {
+    const el = $('#rotate');
+    el.querySelector('b').textContent = tr('휴대폰을 옆으로 돌려 주세요!', 'Turn your phone sideways!');
+    el.querySelector('small').textContent = tr('안 돌아가면 화면을 한 번 누르거나, 휴대폰의 회전 잠금을 풀어요', 'If it does not turn, tap here or turn off rotation lock');
+    el.addEventListener('pointerdown', e => e.stopPropagation());
+    el.addEventListener('click', e => { e.stopPropagation(); this.goFullscreen(); });
+    matchMedia('(orientation: portrait)').addEventListener?.('change', () => Input.reset()); // 돌리는 동안 걷던 것은 멈춘다
   },
 
   // 마우스/손가락으로 마을 건물 · 사람 누르기 (조이스틱 자리는 손가락이면 조이스틱)
@@ -12772,9 +12804,9 @@ const Game = {
       }
     }
     for (const id of Object.keys(this.inventory)) if (ITEMS[id].slot) delete this.inventory[id]; // 옷은 이제 가방에 쌓이지 않는다
-    if (this.gear.length > GEAR_MAX) {
-      const on = new Set(Object.values(this.equip));
-      this.gear = [...this.gear.filter(g => on.has(`g:${g.u}`)), ...this.gear.filter(g => !on.has(`g:${g.u}`))].slice(0, GEAR_MAX);
+    {
+      const on = new Set(Object.values(this.equip)), loose = this.gear.filter(g => !on.has(`g:${g.u}`));
+      if (loose.length > GEAR_MAX) this.gear = [...this.gear.filter(g => on.has(`g:${g.u}`)), ...loose.slice(0, GEAR_MAX)];
     }
     this.quick = Array.isArray(bag.quick) && bag.quick.length ? bag.quick.filter(id => typeof id === 'string').slice(0, QUICK_MAX) : null;
     this.picked = holdable(bag.picked) ? bag.picked : null;
@@ -14030,7 +14062,7 @@ const Game = {
         ['✋', '때리기 · 캐기 · 놓기 · 먹이 던지기', 'Hit · Dig · Place · Throw food', 'Space', '✋ 큰 버튼', 'Big ✋ button'],
         ['🗡️', '손에 들 것 (무기 · 블록 · 음식 · 물약)', 'Hold (weapon · block · food · potion)', '1 / 2 / 3 / 4', '아래 주머니 4칸', '4 pockets at the bottom'],
         ['🔁', '같은 칸의 다음 것', 'Next in the same pocket', 'Q', '같은 칸 한 번 더', 'Tap the pocket again'],
-        ['✨', '스킬 (직업마다 4개, 💧 마나)', 'Skills (4 per class, 💧 mana)', 'Z / X / V / R', '✋ 둘레 동그란 단추', 'Round buttons around ✋'],
+        ['✨', '스킬 (레벨 5 · 10 · 15 · 20 에 하나씩, 💧 마나)', 'Skills (one at level 5, 10, 15, 20, 💧 mana)', 'Z / X / V / R', '✋ 둘레 동그란 단추', 'Round buttons around ✋'],
         ['🦘', '점프', 'Jump', 'J', '🦘 버튼', '🦘 button'],
         ['💬', '말하기 (✏️ 쓰기, 표정, 먹기, 주기)', 'Talk (write, faces, eat, give)', 'C / Enter', '💬 버튼', '💬 button'],
         ['🎒', '가방 (옷 입고 벗기, 1~4 칸에 넣을 것 고르기)', 'Bag (wear clothes, choose what goes in 1-4)', 'B', '주머니 오른쪽 🎒', '🎒 right of the pockets'],
@@ -14043,6 +14075,7 @@ const Game = {
       const touch = document.body.classList.contains('touch');
       panel.innerHTML = `<div class="help-card"><h2>${tr('❓ 이렇게 해요', '❓ How to play')}</h2><table>${rows.map(([icon, ko, en, key, tko, ten]) =>
         `<tr><td class="help-icon">${icon}</td><td>${tr(ko, en)}</td><td class="help-keys">${key.split(' / ').map(k => `<kbd>${k}</kbd>`).join(' ')}</td>${touch ? `<td class="help-touch">${tr(tko, ten)}</td>` : ''}</tr>`).join('')}</table>
+        ${this.cls ? `<div class="help-skills">${SKILLS[this.cls].map((k, i) => `<div class="${this.level < k.lv ? 'no' : ''}">${k.icon} <b>${tr(k.ko, k.en)}</b> <small>${this.level < k.lv ? `Lv ${k.lv}` : SKILL_KEYS[i].slice(3)}</small><br>${tr(...k.desc)}</div>`).join('')}</div>` : ''}
         <p>${tr('아무 곳이나 누르면 닫혀요', 'Tap anywhere to close')}</p></div>`;
     }
     panel.classList.toggle('hidden', !open);
@@ -14137,6 +14170,40 @@ const Game = {
     const val = g => (this.equip.weapon === `g:${g.u}` ? 1e9 : gearValue(gearDef(`g:${g.u}`)));
     const best = Object.keys(WEAPONS).map(b => (this.gear || []).filter(g => g.b === b).sort((a, c) => val(c) - val(a))[0]).filter(Boolean);
     return [...best.map(g => `g:${g.u}`), 'hand'];
+  },
+  // 입은 것 모두의 세기: 공격력 (무기 힘 · 직업에 안 맞으면 60%) x 치명타 x 버티는 힘 x 빠르기 · 회복 조금.
+  // 직업마다 더 치는 것이 다르다 (🛡️ 기사 버티기 / 🏹 사냥꾼 치명타 · 빠르기 / 🔮 마법사 공격)
+  gearPower(equip) {
+    const st = this.statVals(equip), w = { knight: { block: 1.2, crit: 0.8, spd: 0.4, atk: 1 }, hunter: { block: 0.5, crit: 1.4, spd: 0.8, atk: 1 }, mage: { block: 0.6, crit: 1, spd: 0.4, atk: 1.3 } }[this.cls] || { block: 0.8, crit: 1, spd: 0.5, atk: 1 };
+    return st.atk ** w.atk * (1 + CONFIG.CRIT_CHANCE + st.crit / 100) ** w.crit * (1 / (1 - Math.min(BLOCK_MAX, st.block) / 100)) ** w.block * (1 + st.spd / 100) ** w.spd * (1 + st.vamp / 300);
+  },
+  // 1번 '자동': 맨손 + 무기 종류마다 제일 센 것
+  autoQuick() {
+    const best = Object.keys(WEAPONS).map(b => this.gear.filter(g => g.b === b).map(g => `g:${g.u}`).sort((a, c) => this.gearPower({ ...this.equip, weapon: c }) - this.gearPower({ ...this.equip, weapon: a }))[0]).filter(Boolean);
+    this.quick = [...best, 'hand'].slice(0, QUICK_MAX);
+    Sfx.success();
+    toast(`<u class="pk">1</u> ${this.quick.map(id => iconHtml(itemDef(id))).join(' ')}`);
+  },
+  // ✨ 자동장착: 직업에 맞는 무기 중에서 고르고, 나머지 자리는 다 합쳐 제일 센 것으로 (바꿀 것이 없을 때까지 한 자리씩 견준다)
+  autoWear() {
+    const mine = this.gear.map(g => ({ id: `g:${g.u}`, g, slot: baseDef(g.b).slot })), cls = CLASSES[this.cls];
+    const fit = mine.filter(x => x.slot === 'weapon' && (!cls || cls.weapons.includes(x.g.b)));
+    const best = { ...this.equip };
+    if (fit.length && !fit.some(x => x.id === best.weapon)) best.weapon = fit[0].id;
+    for (let n = 0, ch = true; ch && n < 6; n++) {
+      ch = false;
+      for (const { slot } of WEAR_SLOTS) for (const x of slot === 'weapon' && fit.length ? fit : mine.filter(m => m.slot === slot)) {
+        if (x.id !== best[slot] && this.gearPower({ ...best, [slot]: x.id }) > this.gearPower(best) + 1e-6) { best[slot] = x.id; ch = true; }
+      }
+    }
+    const n = WEAR_SLOTS.filter(w => best[w.slot] !== this.equip[w.slot]).length;
+    if (!n) { Sfx.soft(); toast(tr('✨ 벌써 제일 좋은 것을 입었어요!', '✨ Already wearing the best!')); return; }
+    this.markStats();
+    this.equip = best;
+    if (best.weapon) this.picked = this.lastWeapon = this.pouchPick.weapon = gearOf(best.weapon).b;
+    this.bagSel = null;
+    Sfx.success();
+    toast(`✨ ${tr(`${n}개 갈아입었어요`, `Changed ${n}`)} ${this.statDiffText(this.statFlash.before)}`);
   },
   toggleQuick(id) {
     const ids = this.quickIds(), on = ids.includes(id);
@@ -14256,7 +14323,7 @@ const Game = {
   },
   // 💎 주운 장비를 가방에 (꽉 차면 false)
   addGear(g) {
-    if ((this.gear || []).length >= GEAR_MAX) return false;
+    if (this.looseGear().length >= GEAR_MAX) return false;
     this.gear.push(g);
     return true;
   },
@@ -14279,6 +14346,7 @@ const Game = {
   takeOff(slot) {
     const id = this.equip[slot];
     if (!id) return false;
+    if (this.looseGear().length >= GEAR_MAX) { Sfx.soft(); toast(tr('🎒 가방에 빈칸이 없어요', '🎒 No empty space in the bag')); return false; }
     delete this.equip[slot];
     if (slot === 'weapon') { this.picked = 'hand'; this.renderInventory(); }
     Sfx.pickup();
@@ -14324,10 +14392,10 @@ const Game = {
     // 탭 하나에 한 종류씩. pk: 아래 주머니 1~4 와 같은 번호
     const tabs = [
       { key: 'gear', icon: '🛡️', ko: '장비', en: 'Gear', pk: 'weapon', ids: gears },
-      { key: 'material', icon: '🪵', ko: '재료', en: 'Items', ids: of('material') },
       { key: 'block', icon: '🧱', ko: '블록', en: 'Blocks', pk: 'block', ids: Object.keys(ITEMS).filter(t => ITEMS[t].tile && has(t)) },
       { key: 'food', icon: '🍎', ko: '음식', en: 'Food', pk: 'food', ids: of('food') },
       { key: 'potion', icon: '⚗️', ko: '물약', en: 'Potions', pk: 'potion', ids: of('potion') },
+      { key: 'material', icon: '🪵', ko: '재료', en: 'Items', ids: of('material') },
     ];
     this.bagTabs = tabs.map(t => t.key);
     const tab = tabs.find(t => t.key === this.bagTab) || tabs[0];
@@ -14352,7 +14420,9 @@ const Game = {
     const quickRow = tab.key !== 'gear' ? '' : `<div class="bag-quick"><span>${tag('weapon')} ${tr('번으로 바꿔 들기', 'quick swap')}</span>${quick.map(id => {
       const d = itemDef(id), c = id === this.equip.weapon ? 'slot:weapon' : id;
       return `<button class="quick-cell${d.gear ? ` rar${d.rar}` : ''}${id === now ? ' now' : ''}${this.bagSel === c ? ' sel' : ''}" data-cell="${c}">${iconHtml(d)}</button>`;
-    }).join('<small>▸</small>')}${quick.includes('hand') ? '' : `<button class="quick-cell off${this.bagSel === 'hand' ? ' sel' : ''}" data-cell="hand">${iconHtml(WEAPONS.hand)}</button>`}</div>`;
+    }).join('<small>▸</small>')}${quick.includes('hand') ? '' : `<button class="quick-cell off${this.bagSel === 'hand' ? ' sel' : ''}" data-cell="hand">${iconHtml(WEAPONS.hand)}</button>`}<button class="bag-auto" data-x="quick">✨ ${tr('자동', 'Auto')}</button></div>`;
+    // 칸 수는 늘 같다: 남은 자리는 빈칸으로 보인다
+    const total = tab.key === 'gear' ? GEAR_MAX : Math.max(BAG_CELLS, Math.ceil(tab.ids.length / 6) * 6), free = Math.max(0, total - tab.ids.length);
     const oldList = panel.querySelector('.bag-items'), keep = oldList && oldList.dataset.tab === tab.key ? oldList.scrollTop : 0;
     // 입는 곳에서 몸으로 가는 줄 (어디에 입는지)
     const wire = (d, slot) => `<path class="${this.equip[slot] ? 'on' : ''}${goSlot === slot || selSlot === slot ? ' hot' : ''}" d="${d}"/>`;
@@ -14361,12 +14431,12 @@ const Game = {
         <div class="bag-me">
           <div class="bag-doll">${WEAR_SLOTS.map(w => cell(`slot:${w.slot}`)).join('')}<div class="doll-body"><canvas class="bag-look"></canvas>
             <svg viewBox="0 0 100 100" preserveAspectRatio="none">${wire('M0 16 L34 16', 'head')}${wire('M0 50 L26 66', 'arm')}${wire('M0 84 L40 88', 'feet')}${wire('M100 16 L56 60', 'acc')}${wire('M100 50 L76 66', 'weapon')}${wire('M100 84 L58 72', 'body')}</svg></div></div>
-          <div class="bag-lv"><button class="bag-cls" data-x="cls">${CLASSES[this.cls] ? `${CLASSES[this.cls].emoji} ${tr(CLASSES[this.cls].ko, CLASSES[this.cls].en)}` : '❔'} 🔁</button><b>Lv ${this.level}</b></div>
+          <div class="bag-lv"><button class="bag-cls" data-x="cls">${CLASSES[this.cls] ? `${CLASSES[this.cls].emoji} ${tr(CLASSES[this.cls].ko, CLASSES[this.cls].en)}` : '❔'} 🔁</button><b>Lv ${this.level}</b><button class="bag-auto" data-x="wear">✨ ${tr('자동장착', 'Auto-equip')}</button></div>
           <div class="bag-xp"><i style="width:${this.level >= LEVEL_MAX ? 100 : Math.round(this.xp / xpNeed(this.level) * 100)}%"></i><span>${this.level >= LEVEL_MAX ? 'MAX' : `${this.xp}/${xpNeed(this.level)} XP`}</span></div>
           <div class="bag-stats">${this.statRows()}</div></div>
-        <div class="bag-right"><div class="bag-tabs">${tabs.map(t => `<button class="bag-tab${t === tab ? ' on' : ''}" data-tab="${t.key}"><span>${t.icon}</span><i>${tr(t.ko, t.en)}</i>${t.pk ? tag(t.pk) : ''}</button>`).join('')}</div>
-          ${quickRow}<div class="bag-items" data-tab="${tab.key}"><div class="bag-cells">${tab.ids.length ? tab.ids.map(cell).join('') : `<span class="bag-none">${tr('비어 있어요', 'Empty')}</span>`}</div></div>
-          ${tab.key === 'gear' ? `<div class="bag-foot">${tr('장비', 'Gear')} ${this.gear.length}/${GEAR_MAX} · 🔨 ${tr('분해는 마을 ⚒️ 대장간에서', 'Salvage at the village ⚒️ forge')}</div>` : ''}</div>
+        <div class="bag-right t-${tab.key}"><div class="bag-tabs">${tabs.map(t => `<button class="bag-tab t-${t.key}${t === tab ? ' on' : ''}" data-tab="${t.key}"><span>${t.icon}</span><i>${tr(t.ko, t.en)}</i>${t.pk ? tag(t.pk) : ''}</button>`).join('')}</div>
+          <div class="bag-folder">${quickRow}<div class="bag-items" data-tab="${tab.key}"><div class="bag-cells g-${tab.key === 'gear' ? 'gear' : 'item'}">${tab.ids.map(cell).join('')}${'<span class="bag-empty"></span>'.repeat(free)}</div></div>
+          <div class="bag-foot"><b>${tab.icon} ${tr(`${tab.ko} 칸`, tab.en)} ${tab.ids.length}/${total}</b> · ${free ? tr(`빈칸 ${free}개`, `${free} empty`) : tr('꽉 찼어요!', 'Full!')}${tab.key === 'gear' ? ` · 🔨 ${tr('분해는 ⚒️ 대장간에서', 'Salvage at the ⚒️ forge')}` : ''}</div></div></div>
       </div>
       <div class="bag-info">${this.bagInfo()}</div>`;
     panel.querySelector('.bag-items').scrollTop = keep;
@@ -14374,7 +14444,7 @@ const Game = {
     panel.querySelectorAll('[data-cell]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.bagPress(b, e); }));
     panel.querySelectorAll('[data-act]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.bagAct(b.dataset.act); }));
     panel.querySelector('.bag-close').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.closeBag(); });
-    panel.querySelectorAll('[data-x]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (b.dataset.x === 'kid') this.toggleKid(); else this.changeClass(); }));
+    panel.querySelectorAll('[data-x]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); const x = b.dataset.x; if (x === 'kid') this.toggleKid(); else if (x === 'cls') this.changeClass(); else { if (x === 'quick') this.autoQuick(); else this.autoWear(); this.renderInventory(); } }));
     // 내 모습 (입은 옷, 손에 든 것까지)
     const c = panel.querySelector('.bag-look'), dpr = Math.min(window.devicePixelRatio || 1, 2), saved = Render.ctx;
     c.width = 130 * dpr;
@@ -14498,7 +14568,7 @@ const Game = {
     if (!id) return;
     if (act === 'off' || act === 'wear') {
       this.markStats();
-      if (act === 'off') { this.takeOff(this.bagSel.slice(5)); this.bagSel = id; }
+      if (act === 'off') { if (this.takeOff(this.bagSel.slice(5))) this.bagSel = id; }
       else { this.wear(id); this.bagSel = `slot:${itemDef(id).slot}`; }
       const diff = this.statDiffText(this.statFlash.before);
       if (diff) toast(`${iconHtml(itemDef(id))} ${diff}`);
