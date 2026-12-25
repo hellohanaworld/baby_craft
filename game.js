@@ -518,15 +518,16 @@ function itemNames(def) {
 // Store — localStorage 래퍼 (기기 안에만 저장)
 // ============================================================
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
-const NET_URL = './net.js?v=35';
+const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 186;
+const GAME_V = 187;
 const ART_V = 184; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
 // 주소에 ?room=1234 를 붙이면 그 방으로 (테스트할 때 노는 사람들 방에 섞이지 않게)
-const ONE_ROOM = (new URLSearchParams(location.search).get('room') || '').match(/^\d{4}$/)?.[0] || '1111';
+const HOME_ROOM = '1111'; // 늘 켜져 있는 우리 서버. 다른 번호는 찾는 사람이 있을 때 메인 서버가 열어 준다 (Game.hostChannels)
+let ONE_ROOM = (new URLSearchParams(location.search).get('room') || '').match(/^(?!0000)\d{4}$/)?.[0] || HOME_ROOM; // 첫 화면의 서버 번호로 바뀐다 (Game.setRoom)
 
 // 서버로 켜기: index.html?server=1111 (server/ 폴더의 실행 스크립트가 화면 없는 크롬으로 연다).
 // 캐릭터 없이 그 채널의 세상(동물, 아이템, 보스, 바뀐 칸)을 돌리고, 사람 기기는 모두 손님으로 들어온다
@@ -10157,13 +10158,13 @@ const Multi = {
     this.net = await Net.serve(code, Game.seed, this.sid, this.roomKey(), GAME_V, World.baseHash());
     const beat = () => Net.channelBeat(code, { v: GAME_V, n: this.activePeers().length, bh: World.baseHash() }).catch(() => {});
     Net.onErr(code, (sid, e) => { if (e && Date.now() - (e.t || 0) < 10 * 60 * 1000) console.log(`[Server] 기기 ${e.w === 'perf' ? '속도' : '오류'} ${e.n} (v${e.v}, ${e.w}): ${e.e} | ${e.ua}`); }).catch(() => {});
-    beat(); setInterval(beat, 30000);
+    beat(); this.beatTimer = setInterval(beat, 30000);
     this.mode = 'host';
     await this.uploadWorld();
     this.listen();
     // 서버가 채널 주인: 방 정보가 지워지거나 (예전 버전 기기가 나가며 방을 통째로 지움) 다른 기기가 차지하면 되찾는다
     this.net.onRoom(async h => {
-      if (h && h.key === this.roomKey()) return;
+      if (this.closing || (h && h.key === this.roomKey())) return;
       if (h && h.srv && h.srv === h.key) {
         // 다른 서버가 이 채널을 맡았다 (서버를 두 군데서 켬): 서로 뺏지 않게 이쪽이 물러난다
         console.warn('[Server] 다른 서버가 채널을 맡아서 멈춤', code);
@@ -10192,6 +10193,15 @@ const Multi = {
         }
       } catch { /* 다음에 다시 */ }
     }, 30000);
+  },
+
+  // 아무도 없어서 닫는다 (세상 · 캐릭터는 방에 남는다. 다시 찾으면 이어서)
+  async closeServer() {
+    this.closing = true;
+    clearInterval(this.beatTimer);
+    this.saveRoomWorld();
+    const Net = await import(NET_URL);
+    await Net.closeChannel(this.net.code);
   },
 
   // 내 세상(바뀐 칸 + 보스 진행)을 방에 올린다
@@ -10318,12 +10328,20 @@ const Multi = {
           if (err.message !== 'no-room') throw err; // 그 사이에 서버가 꺼졌다: 다시 기다린다
         }
       }
-      if (i === 0) {
-        console.log('[Multi] 서버를 기다리는 중', ONE_ROOM);
-        Game.mpMsg(Store.settings.lang === 'en' ? '🖥️ Waiting for the server…' : '🖥️ 서버가 켜지길 기다리는 중…');
-      }
+      const full = await this.wantChannel(Net);
+      if (i === 0) console.log('[Multi] 서버를 기다리는 중', ONE_ROOM);
+      Game.mpMsg(full ? tr('🖥️ 다른 세상이 많이 열려 있어요. 자리가 나면 들어가요', '🖥️ Too many worlds are open. Waiting for a spot')
+        : i > 8 ? tr('🖥️ 서버 컴퓨터가 꺼져 있나 봐요. 켜지면 들어가요', '🖥️ The server computer seems to be off')
+          : ONE_ROOM === HOME_ROOM ? tr('🖥️ 서버가 켜지길 기다리는 중…', '🖥️ Waiting for the server…') : tr(`🌱 ${ONE_ROOM}번 세상을 여는 중…`, `🌱 Opening world ${ONE_ROOM}…`));
+      $('#title').classList.add('waiting');
       await delay(3000);
     }
+  },
+
+  // 1111 말고 다른 번호: 메인 서버에게 그 세상을 열어 달라고 한다. 자리가 없으면 true
+  async wantChannel(Net) {
+    if (ONE_ROOM === HOME_ROOM) return false;
+    try { return await Net.wantChannel(ONE_ROOM); } catch (err) { console.warn('[Multi] 열어 달라고 못 함', err); return false; }
   },
 
   // 📴 이 기기의 연결 오류를 서버 기록에 (Firebase 가 아예 안 되면 못 보낸다: 그때는 화면의 빨간 📴 로)
@@ -10337,6 +10355,8 @@ const Multi = {
   onRoomGone() {
     if (!this.roomGone) toast('📴');
     this.roomGone = true;
+    clearInterval(this.wantTimer);
+    this.wantTimer = setInterval(() => { if (this.roomGone) import(NET_URL).then(Net => this.wantChannel(Net)); else clearInterval(this.wantTimer); }, 6000);
     for (const sid of [...this.peers.keys()]) this.leave(sid);
     this.renderBadge();
   },
@@ -12720,7 +12740,7 @@ const Game = {
 
   // 시작 버튼을 눌렀을 때 바로 (소리 권한은 누른 순간에 받아야 한다). 이름이 없으면 시작하지 않는다
   prepare() {
-    if (this.state !== 'title' || !this.readName() || !this.readGender()) return false;
+    if (this.state !== 'title' || !this.readName() || !this.readGender() || !this.readRoom()) return false;
     this.state = 'starting';
     Sfx.unlock();
     Speech.unlock();
@@ -12848,6 +12868,44 @@ const Game = {
     return false;
   },
 
+  // 서버 번호 칸: 숫자 4자리 (0000 은 메인 서버 자리라 안 된다)
+  initRoom() {
+    const input = $('#room-input'), note = () => {
+      const v = input.value;
+      $('#mp-note').textContent = !this.roomOk(v) ? tr('🔢 서버 번호는 숫자 4자리예요', '🔢 The server number has 4 digits')
+        : v === HOME_ROOM ? tr(`👥 모두 ${v} 방에서 같이 놀아요`, `👥 Everyone plays together in room ${v}`)
+          : tr(`🌱 ${v} 은 다른 세상이에요. 처음 가면 레벨 1부터 새로 시작해요`, `🌱 ${v} is another world. The first visit starts at level 1`);
+    };
+    input.value = ONE_ROOM;
+    input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 4); input.classList.remove('shake'); note(); });
+    input.addEventListener('focus', () => input.select());
+    input.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') input.blur(); });
+    $('#mp-back').addEventListener('click', () => { Session.clear(); location.reload(); }); // 기다리다 그만두기
+    note();
+  },
+  roomOk(v) { return /^\d{4}$/.test(v) && v !== '0000'; },
+  readRoom() {
+    const input = $('#room-input'), v = input.value;
+    if (!this.roomOk(v)) {
+      input.classList.remove('shake');
+      void input.offsetWidth;
+      input.classList.add('shake');
+      input.focus();
+      return false;
+    }
+    if (v !== ONE_ROOM) this.setRoom(v);
+    return true;
+  },
+  // 들어갈 서버 번호를 바꾼다. 주소에도 적어서 새로고침(새 버전)해도 그 번호로
+  setRoom(code) {
+    ONE_ROOM = code;
+    const u = new URL(location.href);
+    if (code === HOME_ROOM) u.searchParams.delete('room'); else u.searchParams.set('room', code);
+    history.replaceState(null, '', u);
+    const bag = (Store.get(KEYS.world, null) || {}).bag;
+    this.applyBag(bag && bag.ch === code ? bag : {}); // 캐릭터는 번호마다 따로 (서버 가방은 들어가면서 받는다)
+  },
+
   readName() {
     const input = $('#name-input');
     const name = input.value.trim().slice(0, CONFIG.NAME_MAX);
@@ -12935,7 +12993,7 @@ const Game = {
   bagData() {
     const items = this.bagItems(), json = JSON.stringify(items);
     if (json !== this.bagJson) { this.bagJson = json; this.bagT = Date.now(); }
-    return { ...items, owner: bagKey(this.playerName), ch: ONE_ROOM, t: this.bagT };
+    return { ...items, owner: bagKey(this.playerName), ch: ONE_ROOM, t: this.bagLoose ? 0 : this.bagT };
   },
 
   // 시작할 때: 서버에 같은 이름의 가방이 있으면 이어서 한다 (이 기기 가방이 그 이름 것이고 더 나중 것이면 이 기기 것).
@@ -12944,6 +13002,7 @@ const Game = {
     const local = (Store.get(KEYS.world, null) || {}).bag || {};
     const key = bagKey(this.playerName), mine = local.owner === key && local.ch === ONE_ROOM; // 🗺️ 이 채널의 이 이름 가방만
     const cloud = await Cloud.load(this.playerName);
+    this.bagLoose = !cloud && !mine; // 서버 가방을 못 받았고 이 기기에도 없다: 임시 가방 (다음에 서버 가방을 덮지 않는다)
     if (!cloud) return; // 연결 안 됨: 이 기기 가방 그대로
     const remote = cloud.bag;
     if (remote && !(mine && (local.t || 0) > (remote.t || 0))) {
@@ -13030,9 +13089,7 @@ const Game = {
       panel.classList.remove('hidden');
       panel.classList.add('one-room');
       $('#title').classList.add('one-room');
-      $('#mp-note').textContent = Store.settings.lang === 'en'
-        ? `👥 Everyone plays together in room ${ONE_ROOM}`
-        : `👥 모두 ${ONE_ROOM} 방에서 같이 놀아요`;
+      this.initRoom();
     }
   },
 
@@ -13082,6 +13139,7 @@ const Game = {
         const s = Object.entries(list).map(([c, i]) => `${c}(v${i.v} · ${i.n}명${i.bh && i.bh !== mine.hash ? ' · ⚠️맵 다름' : ''})`).join(', ') || '없음';
         if (s !== last) { last = s; console.log('[Main] 켜진 채널:', s); }
       });
+      this.hostChannels(Net);
       setInterval(async () => {
         try {
           const html = await (await fetch(`index.html?t=${Date.now()}`, { cache: 'no-store' })).text();
@@ -13093,6 +13151,46 @@ const Game = {
       console.error('[Main] 시작 실패 → 10초 뒤 다시', err);
       setTimeout(() => location.reload(), 10000);
     }
+  },
+
+  // 🖥️ 메인 서버: 사람이 찾는 번호의 채널 서버를 이 창 안에 (iframe) 연다. 한꺼번에 EXTRA_MAX 개까지, 3분 동안 아무도 없으면 닫는다.
+  // 1111 과 따로 켜 둔 채널 (start-server -Channels) 은 건드리지 않는다
+  hostChannels(Net) {
+    const EXTRA_MAX = 3, IDLE_MS = 3 * 60 * 1000, KEY = 'bc.mainCh', open = new Map(); // open: 번호 → { el, seen: 사람이 있던 때 }
+    let others = [];
+    const keep = () => { try { sessionStorage.setItem(KEY, JSON.stringify([...open.keys()])); } catch { /* 저장 불가 */ } };
+    const start = code => {
+      const el = document.createElement('iframe');
+      el.src = `index.html?server=${code}&t=${Date.now()}`;
+      el.style.cssText = 'position:fixed;left:0;top:0;width:320px;height:200px;opacity:0;pointer-events:none';
+      document.body.appendChild(el);
+      open.set(code, { el, seen: Date.now() });
+      keep();
+      console.log(`[Main] 채널 ${code} 엶 (${open.size}/${EXTRA_MAX})`);
+    };
+    Net.onChannels(list => { others = Object.keys(list).filter(c => !open.has(c)); });
+    Net.onWant(async code => {
+      if (!/^\d{4}$/.test(code) || code === '0000' || code === HOME_ROOM || open.has(code) || others.includes(code)) return false;
+      if (await Net.peek(code)) return false; // 이미 누가 돌리고 있다
+      if (open.has(code)) return false;
+      if (open.size >= (this.extraMax || EXTRA_MAX)) return true;
+      start(code);
+      return false;
+    });
+    // 새 버전으로 다시 켜졌으면 열려 있던 것을 이어서
+    try { for (const c of JSON.parse(sessionStorage.getItem(KEY) || '[]')) if (/^\d{4}$/.test(c) && open.size < EXTRA_MAX) start(c); } catch { /* 없음 */ }
+    setInterval(async () => {
+      for (const [code, o] of [...open]) {
+        const M = o.el.contentWindow && o.el.contentWindow.BC && o.el.contentWindow.BC.Multi;
+        if (M && M.mode === 'host' && M.visiblePeers().length) o.seen = Date.now();
+        if (Date.now() - o.seen < (this.idleMs || IDLE_MS)) continue;
+        try { if (M && M.mode === 'host') await M.closeServer(); } catch (err) { console.warn('[Main] 채널 닫기', code, err); }
+        o.el.remove();
+        open.delete(code);
+        keep();
+        console.log(`[Main] 채널 ${code} 닫음 (아무도 없음)`);
+      }
+    }, 5000);
   },
 
   // ▶: 모두 한 방으로. 연결이 안 되면 혼자 논다

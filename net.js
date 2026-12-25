@@ -17,6 +17,7 @@
 //   chars/{캐릭터 이름}  이 채널의 캐릭터 가방 (채널마다 따로: 새 채널은 Lv 1, 빈 가방부터)
 // rooms/0000/  🖥️ 메인 서버
 //   base   기본 맵 { gen, v, w, h, hash, data } (메인 서버만 쓴다. 채널 서버는 이걸 받아 세상을 띄운다)
+//   want/{채널}  이 번호를 열어 달라는 부탁 (첫 화면에서 다른 번호를 넣은 기기가 쓴다. 메인 서버가 열고 지운다)
 //   ch/{채널}  켜져 있는 채널 서버 { v, n: 사람 수, t } (채널 서버가 30초마다 쓴다. 꺼지면 지워진다)
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
@@ -119,6 +120,28 @@ export async function channelBeat(code, info) {
   const r = path(MAIN, `ch/${code}`);
   onDisconnect(r).remove();
   await set(r, { ...info, t: serverTimestamp() });
+}
+// 🌱 1111 말고 다른 번호: 메인 서버에게 열어 달라고 적는다. 자리가 없다는 답이 와 있으면 true
+export async function wantChannel(code) {
+  await connect();
+  const r = path(MAIN, `want/${code}`), old = (await get(r)).val();
+  await set(r, { t: serverTimestamp() });
+  return !!(old && old.full);
+}
+// 메인 서버: 부탁이 오면 fn(번호). 자리가 없으면 (true) 답을 적고, 아니면 지운다
+export async function onWant(fn) {
+  await connect();
+  const each = async s => {
+    if ((s.val() || {}).full) return;
+    try { if (await fn(s.key)) await set(s.ref, { full: true }); else await remove(s.ref); } catch (err) { console.warn('[Main] 부탁', s.key, err); }
+  };
+  onChildAdded(path(MAIN, 'want'), each);
+  onChildChanged(path(MAIN, 'want'), each);
+}
+// 채널 서버 닫기 (세상 · 캐릭터는 남긴다)
+export async function closeChannel(code) {
+  await connect();
+  await Promise.all([...['host', 'w', 'items'].map(k => remove(path(code, k))), remove(path(MAIN, `ch/${code}`))]);
 }
 export async function onChannels(cb) {
   await connect();

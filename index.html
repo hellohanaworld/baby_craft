@@ -10,7 +10,7 @@
   <title>Baby Craft</title>
   <!-- 시작 화면 로고 글꼴 (로고 글자만 받는다) -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&display=block&text=BABYCRAFT">
-  <link rel="stylesheet" href="style.css?v=75">
+  <link rel="stylesheet" href="style.css?v=76">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -170,6 +170,7 @@
         <button class="gender-btn" data-g="f" aria-label="girl"><canvas></canvas></button>
         <button id="btn-look" class="look" aria-label="change look">🎨</button>
       </div>
+      <label class="room-box"><span>서버</span><input id="room-input" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="server number"></label>
       <button id="btn-start" class="start" disabled aria-label="start"><span>▶</span> 시작!</button>
       <button id="btn-multi" class="big-btn multi" disabled aria-label="two players">👥</button>
     </div>
@@ -181,6 +182,7 @@
       <input id="mp-code" class="mp-code" inputmode="numeric" maxlength="4" placeholder="0000" aria-label="room number">
       <button id="btn-join" class="big-btn" aria-label="join">▶</button>
       <div id="mp-msg" class="mp-msg"></div>
+      <button id="mp-back" class="mp-back">↩️ 뒤로</button>
       <div id="mp-note" class="mp-note"></div>
     </div>
     <p id="title-msg" class="msg"></p>
@@ -196,6 +198,6 @@
       });
     }
   </script>
-  <script src="game.js?v=186"></script>
+  <script src="game.js?v=187"></script>
 </body>
 </html>
