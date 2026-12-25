@@ -59,7 +59,7 @@ const CONFIG = {
   SAFE_RADIUS: 4,         // 타일. 집 주변은 몬스터가 못 들어오는 안전지대
   ATTACK_RANGE: 0.9,      // 타일. 근접 무기 사거리
   CRIT_CHANCE: 0.12,      // ⚔️ 치명타 확률 (피해 두 배, 노란 큰 숫자)
-  LOOT_CHANCE: 0.35,      // 💎 동물을 잡으면 장비가 떨어질 확률 (보스는 꼭)
+  LOOT_CHANCE: 0.12,      // 💎 동물을 잡으면 장비가 떨어질 확률 (보스는 꼭)
   HP_SHOW: 10,            // 피해 숫자는 체력의 10배로 보인다 (체력 4 = 40)
   ARROW_SPEED: 10,        // 타일/초
   ARROW_RANGE: 6,         // 타일
@@ -130,6 +130,10 @@ const ITEMS = {
   clover:  { emoji: '🍀', ko: '네잎클로버', en: 'four-leaf clover', kind: 'material', weight: 0, icon: 'LUCKY' }, // 2탄 들판에서 뽑는다
   gem:     { emoji: '💎', ko: '보석',   en: 'jewel',   kind: 'material', weight: 0, icon: 'GEM' }, // 3탄 미로 끝 보물 상자
   shell:   { emoji: '🐚', ko: '조개',   en: 'shell',   kind: 'material', weight: 0, icon: 'SHELL' }, // 🏝️ 섬마을 낚시
+  // 💠 소중한돌: 대장간에서 장비를 분해하면 나온다 (쓰임은 아직 없다. 모아 둔다)
+  pstone1: { emoji: '🔵', ko: '파란 소중한돌', en: 'blue precious stone',   kind: 'material', weight: 0, icon: 'PSTONE_B' },
+  pstone2: { emoji: '🟡', ko: '노란 소중한돌', en: 'yellow precious stone', kind: 'material', weight: 0, icon: 'PSTONE_Y' },
+  pstone3: { emoji: '🟠', ko: '주황 소중한돌', en: 'orange precious stone', kind: 'material', weight: 0, icon: 'PSTONE_O' },
   // 🍎 음식 (likes: MONSTERS 의 좋아하는 음식)
   apple:   { emoji: '🍎', ko: '사과',   en: 'apple',   kind: 'food', weight: 2, heal: 20, icon: 'APPLE' },
   carrot:  { emoji: '🥕', ko: '당근',   en: 'carrot',  kind: 'food', weight: 2, heal: 20, icon: 'CARROT' },
@@ -516,7 +520,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=35';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 181;
+const GAME_V = 182;
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -1981,7 +1985,7 @@ const Craft = {
   make(r) {
     if (!r || !this.canMake(r)) return;
     const w = WEAPONS[r.result] || ITEMS[r.result], { main } = itemNames(w);
-    if (w.slot && Game.gear.length >= GEAR_MAX) { Sfx.soft(); toast(tr('🎒 장비가 꽉 찼어요! 🔨 분해해 주세요', '🎒 Gear is full! 🔨 Salvage some')); return; }
+    if (w.slot && Game.gear.length >= GEAR_MAX) { Sfx.soft(); toast(tr('🎒 장비가 꽉 찼어요! ⚒️ 대장간에서 분해해요', '🎒 Gear is full! Salvage at the ⚒️ forge')); return; }
     for (const [type, n] of Object.entries(r.needs)) Game.inventory[type] -= n;
     if (w.slot) {
       // 무기/방패/옷: 보통 등급 장비 하나. 그 곳이 비었거나 지금 것보다 좋으면 바로 입는다 (무기는 손에 든다)
@@ -2106,6 +2110,7 @@ function itemDesc(id) {
     return tr(`마시면 ${d.light}초 동안 어두운 곳이 밝아요 💡`, `Drink: bright for ${d.light}s 💡`);
   }
   if (d.kind === 'wear') return d.stats ? statText(d.stats) : tr('입으면 캐릭터에 보여요', 'Wear it to show on your character');
+  if (id.startsWith('pstone')) return tr('장비를 분해하면 나오는 소중한 돌이에요. 잘 모아 두세요!', 'A precious stone from salvaged gear. Keep it safe!');
   return tr('제작대에서 만들 때 써요', 'Used at the crafting table');
 }
 
@@ -2190,7 +2195,7 @@ const TOWN = [
   { id: 'hall',    open: true, emoji: '🏛️', ko: '촌장 집',   en: 'Chief hall', at: [3, -9],  needs: { wood: 20, stone: 15, brick: 6, clover: 3 },
     roof: '#1e88e5', wall: '#ffe0b2', desc: ['마을 사람들의 부탁을 한눈에 · 밤 습격 때 마을 고치기', 'All village requests · repair the village in a raid'] },
   { id: 'forge',   open: true, emoji: '⚒️', ko: '대장간',    en: 'Forge',      at: [9, -3],  needs: { stone: 25, wood: 10, gem: 3 },
-    roof: '#616161', wall: '#bcaaa4', desc: ['무기 · 방패 · 옷 · 장신구 만들기와 강화', 'Make and upgrade weapons, shields, clothes, jewelry'] },
+    roof: '#616161', wall: '#bcaaa4', desc: ['무기 · 방패 · 옷 · 장신구 만들기 · 강화 · 분해', 'Make, upgrade and salvage weapons, shields, clothes, jewelry'] },
   { id: 'kitchen', open: true, emoji: '🍲', ko: '화덕',      en: 'Kitchen',    at: [-9, -3], needs: { stone: 15, wood: 10, meat: 5, honey: 3 },
     roof: '#e53935', wall: '#fff3e0', desc: ['케이크 · 물약 만들기와 요리', 'Make cakes and potions, cook meals'] },
   { id: 'workshop', open: true, emoji: '🧱', ko: '블럭공방', en: 'Block workshop', at: [7, 11], needs: { wood: 15, stone: 15 },
@@ -2377,7 +2382,8 @@ const baseDef = b => ITEMS[b] || (b !== 'hand' && WEAPONS[b]) || null;
 const AFFIX = { atk: [5, 12], block: [4, 9], spd: [4, 9], crit: [3, 7], vamp: [5, 12] }; // 덧붙는 능력치 [최소, 최대] × 등급 배수
 const AFFIX_NAME = { atk: ['힘센', 'Mighty'], block: ['튼튼한', 'Sturdy'], spd: ['날쌘', 'Swift'], crit: ['날카로운', 'Keen'], vamp: ['생명의', 'Living'] };
 const GEAR_MAX = 30; // 가방에 든 전리품 장비 최대 (입은 것 포함)
-const SALVAGE = [{ leather: 1 }, { leather: 1, string: 1 }, { gem: 1 }, { gem: 2 }]; // 🔨 분해하면 나오는 재료 (등급별)
+const SALVAGE = [{ pstone1: 1 }, { pstone1: 2 }, { pstone2: 1 }, { pstone3: 1 }]; // 🔨 대장간에서 분해하면 나오는 소중한돌 (보통 파랑 1 · 마법 파랑 2 · 희귀 노랑 · 전설 주황)
+const QUICK_MAX = 6; // 1번으로 번갈아 드는 무기 최대 (맨손 포함)
 const rarBadge = r => `<span class="rb rb${r}">${tr(RARITY[r].ko[0], RARITY[r].en[0])}</span>`; // 칸 오른쪽 위 등급 글자 (보/마/희/전)
 const isGear = id => typeof id === 'string' && id.startsWith('g:');
 const gearOf = id => isGear(id) && typeof Game !== 'undefined' ? (Game.gear || []).find(g => `g:${g.u}` === id) || null : null;
@@ -2842,7 +2848,17 @@ function hdKit(g) {
   return { g, L, B, P, ell, rr, poly, shine, line, bar, shadeIn };
 }
 
+// 💠 소중한돌: 여섯 모로 깎은 둥근 보석 (색만 다르다)
+const preciousArt = (l, m, d, b) => ({ L, P, poly, line, shine }) => {
+  P(poly([[12, 3], [19.6, 7.4], [19.6, 16.2], [12, 20.8], [4.4, 16.2], [4.4, 7.4]]), L(5, 3, 19, 21, l, m, d), { base: b });
+  P(poly([[12, 7], [16.2, 9.4], [16.2, 14.4], [12, 16.8], [7.8, 14.4], [7.8, 9.4]]), L(8, 7, 16, 17, '#ffffff', l, m), { base: null });
+  for (const pts of [[[12, 3], [12, 7]], [[19.6, 7.4], [16.2, 9.4]], [[19.6, 16.2], [16.2, 14.4]], [[12, 20.8], [12, 16.8]], [[4.4, 16.2], [7.8, 14.4]], [[4.4, 7.4], [7.8, 9.4]]]) line(pts, '#ffffff', 0.6, 0.6);
+  shine(9.6, 9.6, 1.5, 0.8, -0.5, 0.9);
+};
 const HD_ICONS = {
+  PSTONE_B: preciousArt('#bbdefb', '#42a5f5', '#0d47a1', '#0d47a1'),
+  PSTONE_Y: preciousArt('#fff9c4', '#fdd835', '#f9a825', '#c17900'),
+  PSTONE_O: preciousArt('#ffe0b2', '#fb8c00', '#e65100', '#bf360c'),
   TOWER: ({ g, L, P, poly, bar, line, rr }) => {
     bar([[6.5, 22], [8, 10]], 1.7, '#a1683a', '#6d4321'); bar([[17.5, 22], [16, 10]], 1.7, '#a1683a', '#6d4321');
     line([[7, 20], [17, 13]], '#8d5a2b', 1.2); line([[17, 20], [7, 13]], '#8d5a2b', 1.2);
@@ -7343,7 +7359,7 @@ const Town = {
       Sfx.door();
       if (npc0) this.say(npc0);
       const q = npc0 && Quests.marker(npc0) === '❗' ? ' ❗' : npc0 && Quests.marker(npc0) === '✅' ? ' ✅' : '';
-      const more = { forge: `⚒️ ${tr('강화', 'Upgrade')} · 📜${q}`, kitchen: `🍲 ${tr('요리', 'Cook')} · 📜${q}`, workshop: `📜 ${tr('부탁', 'Requests')}${q}` }[b.id];
+      const more = { forge: `⚒️ ${tr('강화 · 🔨 분해', 'Upgrade · 🔨 Salvage')} · 📜${q}`, kitchen: `🍲 ${tr('요리', 'Cook')} · 📜${q}`, workshop: `📜 ${tr('부탁', 'Requests')}${q}` }[b.id];
       const act = await Craft.show(`${b.def.emoji} ${tr(b.def.ko, b.def.en)}`, CRAFT_AT[b.id], [{ label: more, act: 'more' }]);
       Game.state = 'play';
       if (act === 'more') this.open(b, true);
@@ -7398,6 +7414,8 @@ const Town = {
     else if (k === 'fix') Village.fix();
     else if (k === 'qtake') Quests.take(x);
     else if (k === 'qdone') Quests.finish(x);
+    else if (k === 'fg') { Village.fgTab = x; Village.salvAsk = null; }
+    else if (k === 'salv' || k === 'salvall') Village.salvage(k === 'salvall' ? 'all' : x);
     else if (k === 'enh') Village.enhance(x);
     else if (k === 'cook') Village.cook(x);
     else if (k === 'plant') Village.plant(+x, y);
@@ -7425,7 +7443,9 @@ const Town = {
       html += `<button class="tw-all" data-act="all"${can ? '' : ' disabled'}>${tr('🎒 있는 것 모두 넣기', '🎒 Give everything')}</button>` +
         `<small>${Multi.online ? tr('👥 방 모두가 같이 지어요', '👥 Everyone in the room builds together') : tr('재료를 모아서 다시 와요', 'Gather materials and come back')}</small>`;
     } else html += Village.html(b.id);
+    const top = ov.querySelector('.tw-box') ? ov.querySelector('.tw-box').scrollTop : 0;
     ov.innerHTML = html + '</div>';
+    ov.querySelector('.tw-box').scrollTop = top;
   },
 
 };
@@ -7466,7 +7486,20 @@ const Village = {
     }
     if (id === 'forge') {
       const list = [...Game.gear].sort((a, b) => (Object.values(Game.equip).includes(`g:${b.u}`) - Object.values(Game.equip).includes(`g:${a.u}`)) || b.r - a.r);
-      return `<button class="tw-all vg-craft" data-act="craft">🔨 ${tr('무기 · 옷 만들기', 'Make weapons · clothes')}</button>` +
+      const head = `<button class="tw-all vg-craft" data-act="craft">🔨 ${tr('무기 · 옷 만들기', 'Make weapons · clothes')}</button>` +
+        `<div class="vg-tabs"><button data-act="fg:enh" class="${this.fgTab === 'salv' ? '' : 'on'}">⚒️ ${tr('강화', 'Upgrade')}</button><button data-act="fg:salv" class="${this.fgTab === 'salv' ? 'on' : ''}">🔨 ${tr('분해', 'Salvage')}</button></div>`;
+      if (this.fgTab === 'salv') {
+        const on = new Set(Object.values(Game.equip)), loose = list.filter(g => !on.has(`g:${g.u}`)).sort((a, b) => a.r - b.r), easy = this.salvEasy();
+        const ask = k => (this.salvAsk === k ? `❗ ${tr('정말?', 'Sure?')}` : null);
+        return head + `<div class="vg-sec"><b>💠 ${tr('장비를 소중한돌로 바꿔요', 'Turn gear into precious stones')}</b><div class="vg-stones">${['pstone1', 'pstone2', 'pstone3'].map(t => `<span>${iconHtml(ITEMS[t])} ${Game.inventory[t] | 0}</span>`).join('')}</div>` +
+          (easy.length ? `<button class="tw-all" data-act="salvall">${ask('all') || `🔨 ${tr(`보통 장비 ${easy.length}개 한꺼번에 분해`, `Salvage all ${easy.length} common`)}`}</button>` : '') +
+          (loose.map(g => {
+            const id2 = `g:${g.u}`, def = gearDef(id2);
+            return `<div class="vg-row">${iconHtml(def)}<i class="rar-name rar${g.r}">${itemNames(def).main}<small>${statText(def.stats)}</small></i><span class="vg-need">${Object.entries(SALVAGE[g.r]).map(([t, n]) => `<span>${iconHtml(ITEMS[t])}${n}</span>`).join('')}</span>` +
+              `<button data-act="salv:${g.u}">${ask(g.u) || `🔨 ${tr('분해', 'Salvage')}`}</button></div>`;
+          }).join('') || `<small>${tr('분해할 장비가 없어요 (입은 것은 안 나와요)', 'Nothing to salvage (worn gear is not shown)')}</small>`) + '</div>';
+      }
+      return head +
         `<div class="vg-sec"><b>⚒️ ${tr('강화 (실패해도 장비는 그대로)', 'Upgrade (gear is safe on fail)')}</b>${list.map(g => {
           const id2 = `g:${g.u}`, def = gearDef(id2), e = g.e | 0, worn = Object.values(Game.equip).includes(id2);
           if (e >= ENH_MAX) return `<div class="vg-row">${iconHtml(def)}<i class="rar-name rar${g.r}">${itemNames(def).main}${worn ? ' 👕' : ''}</i><em>MAX</em></div>`;
@@ -7514,6 +7547,17 @@ const Village = {
   },
 
   // ⚒️ 강화
+  // 🔨 분해 (대장간 창). 두 번 눌러야 한다: 한 번 누르면 "정말?"
+  fgTab: 'enh', salvAsk: null,
+  // 한꺼번에 분해할 것: 입지 않은 보통 장비 (강화한 것, 1번에 넣은 무기는 남긴다)
+  salvEasy() { const on = new Set([...Object.values(Game.equip), ...Game.quickIds()]); return Game.gear.filter(g => g.r === 0 && !g.e && !on.has(`g:${g.u}`)); },
+  salvage(k) {
+    if (this.salvAsk !== k) { this.salvAsk = k; Sfx.click(); return; }
+    this.salvAsk = null;
+    Game.salvage((k === 'all' ? this.salvEasy() : Game.gear.filter(g => g.u === k)).map(g => `g:${g.u}`));
+    Game.renderInventory();
+    Game.writeSave();
+  },
   enhance(u) {
     const g = Game.gear.find(x => x.u === u);
     if (!g || (g.e | 0) >= ENH_MAX) return;
@@ -9014,12 +9058,12 @@ const Loot = {
     if (rar >= 2) Floaters.add(tx, ty - 30, rar === 3 ? '🌟' : '✨', 20);
     if (rar === 3) { Sfx.success(); Render.shake(0.2, 2); }
   },
-  // 동물/보스를 잡았다 (보스는 꼭 희귀 이상 둘)
+  // 동물/보스를 잡았다 (보스는 꼭 희귀 이상 하나)
   onKill(m) {
     if (!m.def.hp) return; // 다른 사람 캐릭터를 쓰러뜨림 (놀이): 없음
     const x = m.x ?? Player.x, y = m.y ?? Player.y, st = World.stageAtPx(x, y);
-    if (m.def.boss) { for (let i = 0; i < 2; i++) this.drop(x, y, this.roll(2, 20 + st * 6)); return; }
-    if (Math.random() < CONFIG.LOOT_CHANCE) this.drop(x, y, this.roll(0, Math.min(10, m.def.hp) + st * 6));
+    if (m.def.boss) { this.drop(x, y, this.roll(2, 10 + st * 1.5)); return; }
+    if (Math.random() < CONFIG.LOOT_CHANCE) this.drop(x, y, this.roll(0, m.def.hp * 0.5 + st * 1.5));
   },
   // 🎁 미로 보물 상자: 마법 이상 n개
   chest(x, y, n) { for (let i = 0; i < n; i++) this.drop(x, y, this.roll(1, 10)); },
@@ -9029,7 +9073,7 @@ const Loot = {
     for (const l of [...this.list]) {
       if (l.t < 0.6 || Math.hypot(l.x - Player.x, l.y - Player.y) > 18) continue;
       if (!Game.addGear(l.g)) {
-        if (!this.fullT || performance.now() - this.fullT > 4000) { this.fullT = performance.now(); Sfx.soft(); toast(tr('🎒 장비가 꽉 찼어요! 🔨 분해해 주세요', '🎒 Gear is full! 🔨 Salvage some')); }
+        if (!this.fullT || performance.now() - this.fullT > 4000) { this.fullT = performance.now(); Sfx.soft(); toast(tr('🎒 장비가 꽉 찼어요! ⚒️ 대장간에서 분해해요', '🎒 Gear is full! Salvage at the ⚒️ forge')); }
         continue;
       }
       this.list.splice(this.list.indexOf(l), 1);
@@ -12732,6 +12776,7 @@ const Game = {
       const on = new Set(Object.values(this.equip));
       this.gear = [...this.gear.filter(g => on.has(`g:${g.u}`)), ...this.gear.filter(g => !on.has(`g:${g.u}`))].slice(0, GEAR_MAX);
     }
+    this.quick = Array.isArray(bag.quick) && bag.quick.length ? bag.quick.filter(id => typeof id === 'string').slice(0, QUICK_MAX) : null;
     this.picked = holdable(bag.picked) ? bag.picked : null;
     this.lastWeapon = WEAPONS[bag.lastWeapon] ? bag.lastWeapon : null;
     this.kills = bag.kills || 0;
@@ -12750,7 +12795,7 @@ const Game = {
   },
 
   bagItems() {
-    return { v: BAG_V, gv: 2, inventory: this.inventory, equip: this.equip, gear: this.gear || [], seen: [...this.seen], picked: this.picked, lastWeapon: this.lastWeapon, kills: this.kills, lv: this.level, xp: this.xp, cls: this.cls, kid: this.kid, meal: this.meal, farm: this.farm, pen: this.oldPen || [], quests: this.quests };
+    return { v: BAG_V, gv: 2, inventory: this.inventory, equip: this.equip, gear: this.gear || [], quick: this.quick, seen: [...this.seen], picked: this.picked, lastWeapon: this.lastWeapon, kills: this.kills, lv: this.level, xp: this.xp, cls: this.cls, kid: this.kid, meal: this.meal, farm: this.farm, pen: this.oldPen || [], quests: this.quests };
   },
 
   // 가방 + 누구 것인지(owner: 이름) + 마지막으로 바뀐 때(t). 바뀌었을 때만 t 를 새로
@@ -14079,8 +14124,36 @@ const Game = {
 
   // 주머니 칸 하나의 것 (무기는 맨손 + 가진 무기, 나머지는 가방에 있는 것)
   pouchIds(key) {
-    if (key === 'weapon') return ['hand', ...this.weapons];
+    if (key === 'weapon') return [...new Set(['hand', ...this.weapons, ...this.quickIds().map(id => (gearOf(id) || { b: id }).b)])];
     return Object.keys(ITEMS).filter(id => pouchOf(id) === key && this.inventory[id] > 0);
+  },
+  // 1️⃣ 1번으로 번갈아 들 무기 (장비 id 또는 'hand'). 가방에서 고른다. quick 이 null 이면 저절로: 종류마다 제일 좋은 것 하나 + 맨손
+  quick: null,
+  quickIds() {
+    if (this.quick) {
+      const ids = this.quick.filter(id => id === 'hand' || (gearOf(id) && WEAPONS[gearOf(id).b]));
+      if (ids.length) return ids;
+    }
+    const val = g => (this.equip.weapon === `g:${g.u}` ? 1e9 : gearValue(gearDef(`g:${g.u}`)));
+    const best = Object.keys(WEAPONS).map(b => (this.gear || []).filter(g => g.b === b).sort((a, c) => val(c) - val(a))[0]).filter(Boolean);
+    return [...best.map(g => `g:${g.u}`), 'hand'];
+  },
+  toggleQuick(id) {
+    const ids = this.quickIds(), on = ids.includes(id);
+    if (!on && ids.length >= QUICK_MAX) { Sfx.soft(); toast(tr(`1번에는 ${QUICK_MAX}개까지 넣을 수 있어요. 하나를 먼저 빼 주세요`, `Pocket 1 holds up to ${QUICK_MAX}. Take one out first`)); return; }
+    if (on && ids.length === 1) { Sfx.soft(); toast(tr('하나는 있어야 해요', 'Keep at least one')); return; }
+    this.quick = on ? ids.filter(x => x !== id) : [...ids, id];
+    Sfx.click();
+  },
+  // 1번: 다른 것을 들고 있으면 무기로 돌아오고, 무기를 들고 있으면 다음 무기로 (장착도 바뀐다)
+  quickTap() {
+    if (pouchOf(this.held) !== 'weapon') { Sfx.click(); this.setWeapon(this.pouchPick.weapon === 'hand' ? 'hand' : gearOf(this.equip.weapon) ? gearOf(this.equip.weapon).b : 'hand'); return; }
+    const ids = this.quickIds(), cur = this.weapon === 'hand' ? 'hand' : this.equip.weapon, id = ids[(ids.indexOf(cur) + 1) % ids.length];
+    if (id === cur) { Sfx.soft(); toast(tr('🎒 가방에서 1번에 넣을 무기를 골라요', '🎒 Choose weapons for pocket 1 in your bag')); return; }
+    Sfx.click();
+    if (id === 'hand') { this.setWeapon('hand'); return; }
+    this.equip.weapon = id;
+    this.setWeapon(gearOf(id).b, gearDef(id));
   },
   pouchPick: {}, // 주머니 칸마다 마지막에 든 것
 
@@ -14095,6 +14168,7 @@ const Game = {
   // 주머니 칸을 눌렀다 (1~4 키): 그 칸의 것을 든다. 이미 그 칸의 것을 들고 있으면 같은 칸의 다음 것
   pouchTap(k) {
     const p = POUCH[k], ids = this.pouchIds(p.key), cur = this.held;
+    if (p.key === 'weapon') { this.quickTap(); return; }
     if (!ids.length) {
       Sfx.soft();
       toast(`${p.icon} ${tr(`${p.ko} 칸이 비어 있어요`, `No ${p.en.toLowerCase()} yet`)}`);
@@ -14186,13 +14260,17 @@ const Game = {
     this.gear.push(g);
     return true;
   },
-  // 🔨 분해: 장비가 재료가 된다
-  salvage(id) {
-    const g = gearOf(id);
-    if (!g || Object.values(this.equip).includes(id)) return;
-    this.gear.splice(this.gear.indexOf(g), 1);
-    const got = SALVAGE[g.r];
-    for (const [t, n] of Object.entries(got)) this.inventory[t] = (this.inventory[t] || 0) + n;
+  // 🔨 분해 (⚒️ 마을 대장간에서만): 장비가 소중한돌이 된다
+  salvage(ids) {
+    const got = {}, on = new Set(Object.values(this.equip));
+    for (const id of ids) {
+      const g = gearOf(id);
+      if (!g || on.has(id)) continue;
+      this.gear.splice(this.gear.indexOf(g), 1);
+      for (const [t, n] of Object.entries(SALVAGE[g.r])) got[t] = (got[t] || 0) + n;
+    }
+    if (!Object.keys(got).length) return;
+    for (const [t, n] of Object.entries(got)) { this.inventory[t] = (this.inventory[t] || 0) + n; this.seen.add(t); }
     Sfx.gain();
     toast(`🔨 ${Object.entries(got).map(([t, n]) => `${iconHtml(ITEMS[t])}+${n}`).join(' ')}`);
   },
@@ -14207,14 +14285,14 @@ const Game = {
     return true;
   },
 
-  setWeapon(id) {
+  setWeapon(id, gear = null) {
     this.picked = id;
     if (WEAPONS[id]) this.lastWeapon = id;
     if (pouchOf(id)) this.pouchPick[pouchOf(id)] = id;
     this.closeBag(false);
     this.renderInventory();
-    const def = WEAPONS[id] || ITEMS[id];
-    toast(`${iconHtml(def)} ${itemNames(def).main}`);
+    const def = gear || WEAPONS[id] || ITEMS[id];
+    toast(`${iconHtml(def)} ${gear ? `<b class="rar-name rar${gear.rar}">${itemNames(def).main}</b>` : itemNames(def).main}`);
   },
 
   // ---------- 🎒 가방 (B / 주머니 옆 🎒): 왼쪽 내 모습 + 입는 곳, 오른쪽 쓰임별 아이템. 누르면 아래에 설명과 버튼 하나 ----------
@@ -14242,52 +14320,78 @@ const Game = {
   renderBag() {
     const panel = $('#bag-panel');
     const has = t => this.inventory[t] > 0, of = kind => Object.keys(ITEMS).filter(t => ITEMS[t].kind === kind && !ITEMS[t].tile && has(t));
-    const groups = [
-      // 무기: 자주 바꾸니까 따로, 누르면 바로 든다 (✋ 맨손 포함)
-      // 장비: 입는 것 (옷, 방패). 누르고 👕 입기 → 왼쪽 입는 곳으로
-      { icon: '🛡️', ko: `장비 ${this.gear.length}/${GEAR_MAX}`, en: `Gear ${this.gear.length}/${GEAR_MAX}`, ids: this.looseGear().map(g => `g:${g.u}`) },
-      { icon: '🪵', ko: '재료', en: 'Materials', ids: of('material') },
-      { icon: '🧱', ko: '블록', en: 'Blocks', pk: 'block', ids: Object.keys(ITEMS).filter(t => ITEMS[t].tile && has(t)) },
-      { icon: '🍎', ko: '음식', en: 'Food', pk: 'food', ids: of('food') },
-      { icon: '⚗️', ko: '물약', en: 'Potions', pk: 'potion', ids: of('potion') },
+    const gears = this.looseGear().map(g => `g:${g.u}`), quick = this.quickIds();
+    // 탭 하나에 한 종류씩. pk: 아래 주머니 1~4 와 같은 번호
+    const tabs = [
+      { key: 'gear', icon: '🛡️', ko: '장비', en: 'Gear', pk: 'weapon', ids: gears },
+      { key: 'material', icon: '🪵', ko: '재료', en: 'Items', ids: of('material') },
+      { key: 'block', icon: '🧱', ko: '블록', en: 'Blocks', pk: 'block', ids: Object.keys(ITEMS).filter(t => ITEMS[t].tile && has(t)) },
+      { key: 'food', icon: '🍎', ko: '음식', en: 'Food', pk: 'food', ids: of('food') },
+      { key: 'potion', icon: '⚗️', ko: '물약', en: 'Potions', pk: 'potion', ids: of('potion') },
     ];
-    // 아래 주머니 1~4 와 같은 번호: 묶음 이름 옆, 지금 그 칸에 들어 있는 것 위에
+    this.bagTabs = tabs.map(t => t.key);
+    const tab = tabs.find(t => t.key === this.bagTab) || tabs[0];
+    this.bagTab = tab.key;
     const num = k => POUCH.findIndex(p => p.key === k) + 1, tag = k => `<u class="pk">${num(k)}</u>`;
-    this.bagCells = [...WEAR_SLOTS.map(w => `slot:${w.slot}`), ...groups.flatMap(g => g.ids)];
+    this.bagCells = [...new Set([...WEAR_SLOTS.map(w => `slot:${w.slot}`), ...(tab.key === 'gear' ? ['hand'] : []), ...tab.ids])];
     if (!this.bagCells.includes(this.bagSel)) this.bagSel = null;
+    // 입는 곳을 누르면 거기 맞는 장비만 또렷하게, 장비를 누르면 들어갈 자리가 반짝
+    const selSlot = this.bagSel && this.bagSel.startsWith('slot:') ? this.bagSel.slice(5) : null, goSlot = isGear(this.bagSel) ? (itemDef(this.bagSel) || {}).slot : null;
     const cell = id => {
       const sel = id === this.bagSel ? ' sel' : '';
       if (id.startsWith('slot:')) {
         const w = WEAR_SLOTS.find(x => x.slot === id.slice(5)), on = this.equip[w.slot], od = on && itemDef(on);
-        return `<button class="bag-cell wear-cell${on ? ' on' : ' empty'}${od && od.gear ? ` rar${od.rar}` : ''}${sel}" data-cell="${id}">${od ? iconHtml(od) : ''}${od && od.gear ? rarBadge(od.rar) : ''}<i>${tr(w.ko, w.en)}</i>${w.slot === 'weapon' ? tag('weapon') : ''}</button>`;
+        return `<button class="bag-cell wear-cell d-${w.slot}${on ? ' on' : ' empty'}${od && od.gear ? ` rar${od.rar}` : ''}${sel}${goSlot === w.slot ? ' go' : ''}" data-cell="${id}">${od ? iconHtml(od) : ''}${od && od.gear ? rarBadge(od.rar) : ''}<i>${tr(w.ko, w.en)}</i>${w.slot === 'weapon' && quick.includes(on) ? tag('weapon') : ''}</button>`;
       }
-      const def = itemDef(id), held = WEAPONS[id] && this.held === id ? ' held' : '';
-      if (def.gear) return `<button class="bag-cell rar${def.rar}${sel}" data-cell="${id}">${iconHtml(def)}${rarBadge(def.rar)}${this.better(id) ? '<em class="up">⬆</em>' : ''}<i>${itemNames(def).main}</i></button>`;
-      return `<button class="bag-cell${sel}${held}" data-cell="${id}">${iconHtml(def)}${ITEMS[id] ? `<b>${this.inventory[id]}</b>` : ''}<i>${itemNames(def).main}</i>${pouchOf(id) && this.pouchShow(pouchOf(id)) === id ? tag(pouchOf(id)) : ''}</button>`;
+      const def = itemDef(id);
+      if (def.gear) return `<button class="bag-cell rar${def.rar}${sel}${selSlot && def.slot !== selSlot ? ' dim' : ''}" data-cell="${id}">${iconHtml(def)}${rarBadge(def.rar)}${quick.includes(id) ? tag('weapon') : ''}${this.better(id) ? '<em class="up">⬆</em>' : ''}<i>${itemNames(def).main}</i></button>`;
+      return `<button class="bag-cell${sel}" data-cell="${id}">${iconHtml(def)}${ITEMS[id] ? `<b>${this.inventory[id]}</b>` : ''}<i${itemNames(def).main.length > 6 ? ' class="long"' : ''}>${itemNames(def).main}</i>${id !== 'hand' && pouchOf(id) && this.pouchShow(pouchOf(id)) === id ? tag(pouchOf(id)) : ''}</button>`;
     };
+    // 1번으로 번갈아 드는 무기 줄 (차례대로. 누르면 고르고 아래에서 넣기 / 빼기)
+    const now = this.weapon === 'hand' ? 'hand' : this.equip.weapon;
+    const quickRow = tab.key !== 'gear' ? '' : `<div class="bag-quick"><span>${tag('weapon')} ${tr('번으로 바꿔 들기', 'quick swap')}</span>${quick.map(id => {
+      const d = itemDef(id), c = id === this.equip.weapon ? 'slot:weapon' : id;
+      return `<button class="quick-cell${d.gear ? ` rar${d.rar}` : ''}${id === now ? ' now' : ''}${this.bagSel === c ? ' sel' : ''}" data-cell="${c}">${iconHtml(d)}</button>`;
+    }).join('<small>▸</small>')}${quick.includes('hand') ? '' : `<button class="quick-cell off${this.bagSel === 'hand' ? ' sel' : ''}" data-cell="hand">${iconHtml(WEAPONS.hand)}</button>`}</div>`;
+    const oldList = panel.querySelector('.bag-items'), keep = oldList && oldList.dataset.tab === tab.key ? oldList.scrollTop : 0;
+    // 입는 곳에서 몸으로 가는 줄 (어디에 입는지)
+    const wire = (d, slot) => `<path class="${this.equip[slot] ? 'on' : ''}${goSlot === slot || selSlot === slot ? ' hot' : ''}" d="${d}"/>`;
     panel.innerHTML = `<div class="bag-head"><span>🎒 ${tr('가방', 'Bag')}</span><button class="bag-kid${this.kid ? ' on' : ''}" data-x="kid">🧒 ${tr('아이 모드', 'Kid mode')} ${this.kid ? 'ON' : 'OFF'}</button><button class="bag-close" aria-label="close">✖</button></div>
       <div class="bag-body">
-        <div class="bag-me"><canvas class="bag-look"></canvas>
+        <div class="bag-me">
+          <div class="bag-doll">${WEAR_SLOTS.map(w => cell(`slot:${w.slot}`)).join('')}<div class="doll-body"><canvas class="bag-look"></canvas>
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none">${wire('M0 16 L34 16', 'head')}${wire('M0 50 L26 66', 'arm')}${wire('M0 84 L40 88', 'feet')}${wire('M100 16 L56 60', 'acc')}${wire('M100 50 L76 66', 'weapon')}${wire('M100 84 L58 72', 'body')}</svg></div></div>
           <div class="bag-lv"><button class="bag-cls" data-x="cls">${CLASSES[this.cls] ? `${CLASSES[this.cls].emoji} ${tr(CLASSES[this.cls].ko, CLASSES[this.cls].en)}` : '❔'} 🔁</button><b>Lv ${this.level}</b></div>
           <div class="bag-xp"><i style="width:${this.level >= LEVEL_MAX ? 100 : Math.round(this.xp / xpNeed(this.level) * 100)}%"></i><span>${this.level >= LEVEL_MAX ? 'MAX' : `${this.xp}/${xpNeed(this.level)} XP`}</span></div>
-          <div class="bag-stats">${this.statRows()}</div>
-          <div class="bag-wear">${WEAR_SLOTS.map(w => cell(`slot:${w.slot}`)).join('')}</div></div>
-        <div class="bag-items">${groups.map(g => `<div class="bag-group"><div class="bag-group-label"><span>${g.icon}${g.pk ? tag(g.pk) : ''}</span>${tr(g.ko, g.en)}</div>` +
-          `<div class="bag-cells">${g.ids.length ? g.ids.map(cell).join('') : '<span class="bag-none">·</span>'}</div></div>`).join('')}</div>
+          <div class="bag-stats">${this.statRows()}</div></div>
+        <div class="bag-right"><div class="bag-tabs">${tabs.map(t => `<button class="bag-tab${t === tab ? ' on' : ''}" data-tab="${t.key}"><span>${t.icon}</span><i>${tr(t.ko, t.en)}</i>${t.pk ? tag(t.pk) : ''}</button>`).join('')}</div>
+          ${quickRow}<div class="bag-items" data-tab="${tab.key}"><div class="bag-cells">${tab.ids.length ? tab.ids.map(cell).join('') : `<span class="bag-none">${tr('비어 있어요', 'Empty')}</span>`}</div></div>
+          ${tab.key === 'gear' ? `<div class="bag-foot">${tr('장비', 'Gear')} ${this.gear.length}/${GEAR_MAX} · 🔨 ${tr('분해는 마을 ⚒️ 대장간에서', 'Salvage at the village ⚒️ forge')}</div>` : ''}</div>
       </div>
       <div class="bag-info">${this.bagInfo()}</div>`;
+    panel.querySelector('.bag-items').scrollTop = keep;
+    panel.querySelectorAll('[data-tab]:not(.bag-items)').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.setBagTab(b.dataset.tab); }));
     panel.querySelectorAll('[data-cell]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.bagPress(b, e); }));
     panel.querySelectorAll('[data-act]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.bagAct(b.dataset.act); }));
     panel.querySelector('.bag-close').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.closeBag(); });
     panel.querySelectorAll('[data-x]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (b.dataset.x === 'kid') this.toggleKid(); else this.changeClass(); }));
     // 내 모습 (입은 옷, 손에 든 것까지)
     const c = panel.querySelector('.bag-look'), dpr = Math.min(window.devicePixelRatio || 1, 2), saved = Render.ctx;
-    c.width = 72 * dpr;
-    c.height = 104 * dpr;
+    c.width = 130 * dpr;
+    c.height = 188 * dpr;
     Render.ctx = c.getContext('2d');
-    Render.ctx.setTransform(2.4 * dpr, 0, 0, 2.4 * dpr, 0, 0);
+    Render.ctx.setTransform(130 / 30 * dpr, 0, 0, 130 / 30 * dpr, 0, 0);
     Render.drawCharacter({ x: 15, y: 34, dir: 'down', moving: false, walkT: 0, swingT: 0 }, Multi.myLook(), this.held, '', false, null, wornList(this.equip));
     Render.ctx = saved;
+  },
+
+  bagTab: 'gear',
+  setBagTab(key) {
+    if (key === this.bagTab) return;
+    this.bagTab = key;
+    this.bagSel = null;
+    Sfx.click();
+    this.renderBag();
   },
 
   // 고른 칸의 아이템 id (입는 곳이면 입은 옷, 비었으면 null)
@@ -14296,6 +14400,7 @@ const Game = {
     return !sel ? null : sel.startsWith('slot:') ? this.equip[sel.slice(5)] || null : sel;
   },
 
+  quickAct(id) { return this.quickIds().includes(id) ? ['quick', '1️⃣', '1번에서 빼기', 'Out of pocket 1'] : ['quick', '1️⃣', '1번에 넣기', 'Into pocket 1']; },
   // 아래 설명 줄: 큰 그림 + 이름 + 하는 일 + 버튼 (입기 / 벗기 / 들기 / 먹기 / 마시기)
   bagInfo() {
     const sel = this.bagSel, id = this.bagItem();
@@ -14314,8 +14419,9 @@ const Game = {
           const d = (def.stats[x.key] || 0) - ((wd && wd.stats && wd.stats[x.key]) || 0);
           if (d) cmp.push(`<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '⬆' : '⬇'}${x.icon}${d > 0 ? '+' : ''}${d}</span>`);
         }
-        acts.push(def.slot === 'weapon' ? ['wear', '✋', '들기', 'Hold'] : ['wear', '👕', '입기', 'Put on'], ['salvage', '🔨', '분해', 'Salvage']);
+        acts.push(def.slot === 'weapon' ? ['wear', '✋', '들기', 'Hold'] : ['wear', '👕', '입기', 'Put on']);
       }
+      if (def.slot === 'weapon') acts.push(this.quickAct(id));
       const R = RARITY[def.rar];
       return `<span class="bag-info-icon rar${def.rar}">${iconHtml(def)}</span>
       <div class="bag-info-text"><b class="rar-name rar${def.rar}">${main}</b> <small>${tr(R.ko, R.en)}</small><p>${def.power ? `${tr('힘', 'Power')} ${'⭐'.repeat(def.power)} · ` : ''}${statText(def.stats)}</p>${cmp.length ? `<p class="bag-cmp">${tr(wd ? '입은 것보다' : '지금보다', wd ? 'vs worn' : 'vs now')} ${cmp.join(' ')}</p>` : ''}</div>
@@ -14323,6 +14429,7 @@ const Game = {
     }
     else if (def.slot) acts.push(['wear', def.kind === 'gear' ? '🛡️' : '👕', def.kind === 'gear' ? '끼우기' : '입기', 'Put on']);
     if (!sel.startsWith('slot:') && pouchOf(id)) { const n = POUCH.findIndex(p => p.key === pouchOf(id)) + 1; acts.push(['hold', '✋', `${n}번에 들기`, `Hold (${n})`]); }
+    if (id === 'hand') acts.push(this.quickAct(id));
     if (def.kind === 'food') acts.push(['eat', '😋', '먹기', 'Eat']);
     if (def.kind === 'potion') acts.push(['drink', '🧪', '마시기', 'Drink']);
     return `<span class="bag-info-icon">${iconHtml(def)}</span>
@@ -14375,8 +14482,7 @@ const Game = {
 
   // 가방에서 하나 눌렀다: 고르고 이름을 읽어 준다
   bagSelect(id) {
-    // 무기는 누르면 바로 손에 든다 (가방은 닫힌다)
-    if (WEAPONS[id]) { Sfx.click(); this.setWeapon(id); return; }
+    if (id.startsWith('slot:')) this.bagTab = 'gear'; // 입는 곳을 누르면 갈아입을 장비를 보여 준다
     this.bagSel = id;
     Sfx.click();
     const item = this.bagItem();
@@ -14397,7 +14503,7 @@ const Game = {
       const diff = this.statDiffText(this.statFlash.before);
       if (diff) toast(`${iconHtml(itemDef(id))} ${diff}`);
     }
-    else if (act === 'salvage') { this.salvage(id); this.bagSel = null; }
+    else if (act === 'quick') this.toggleQuick(id);
     else if (act === 'hold') { Sfx.click(); this.setWeapon(id); return; }
     else if (act === 'drink') this.drink(id);
     else if (act === 'eat') {
@@ -14417,6 +14523,10 @@ const Game = {
   bagKey(code) {
     const cells = this.bagCells || [], i = cells.indexOf(this.bagSel);
     if (code === 'Escape' || code === 'KeyB') { this.closeBag(); return; }
+    // 1~4: 그 번호의 탭 (장비 / 블록 / 음식 / 물약), Tab / Q: 다음 탭
+    const d = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(code), tabs = this.bagTabs || [];
+    if (d >= 0) { this.setBagTab(['gear', 'block', 'food', 'potion'][d]); return; }
+    if (code === 'Tab' || code === 'KeyQ') { this.setBagTab(tabs[(tabs.indexOf(this.bagTab) + 1) % tabs.length]); return; }
     if (['ArrowRight', 'ArrowDown', 'KeyD', 'KeyS'].includes(code)) this.bagSelect(cells[(i + 1) % cells.length]);
     else if (['ArrowLeft', 'ArrowUp', 'KeyA', 'KeyW'].includes(code)) this.bagSelect(cells[(i - 1 + cells.length) % cells.length]);
     else if (code === 'Enter' || code === 'Space') {
@@ -14495,7 +14605,7 @@ const Game = {
     POUCH.forEach((p, k) => {
       const ids = this.pouchIds(p.key), id = this.pouchShow(p.key), on = pouchOf(held) === p.key;
       const btn = document.createElement('button');
-      btn.className = `pouch-slot${on ? ' on' : ''}${id ? '' : ' empty'}${ids.length > 1 ? ' more' : ''}${bump && pouchOf(bump) === p.key ? ' bump' : ''}`;
+      btn.className = `pouch-slot${on ? ' on' : ''}${id ? '' : ' empty'}${(p.key === 'weapon' ? this.quickIds() : ids).length > 1 ? ' more' : ''}${bump && pouchOf(bump) === p.key ? ' bump' : ''}`;
       btn.setAttribute('aria-label', p.en);
       btn.innerHTML = (id ? `${iconHtml(WEAPONS[id] || ITEMS[id])}${ITEMS[id] ? `<b>${this.inventory[id]}</b>` : ''}` : `<span class="pouch-empty">${p.icon}</span>`) + `<i>${k + 1}</i>`;
       btn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.pouchTap(k); });
