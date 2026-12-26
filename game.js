@@ -528,7 +528,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=37';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 207;
+const GAME_V = 208;
 const ART_V = 202; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -10341,7 +10341,7 @@ const MEAL = { go: 2.6, end: 6.4, back: 9.2, left: [1, 0.86, 0.7, 0.52, 0.3] }; 
 const AQ_KINDS = { fish: 8, shell: 8 }; // 그림 종류 (sprites/aqua/fish.webp 4x2 칸, shell.webp 도 4x2 칸, 물고기는 왼쪽을 본다)
 const AQ_SIZE = [0.15, 0.2, 0.18, 0.18, 0.21, 0.23, 0.13, 0.25]; // 종류마다 몸길이 (수조 높이의 몇 배)
 const Aquarium = {
-  on: false, img: {}, born: {}, last: {}, river: [], me: null, say: '', sayT: 0,
+  on: false, img: {}, born: {}, last: {}, river: [], fins: {}, me: null, say: '', sayT: 0,
   count(k) { return clamp(Town.have('tank', k), 0, TANK_MAX[k]); },
   rnd(i, k) { const v = Math.sin(i * 91.7 + k * 47.3 + 3.1) * 43758.5453; return v - Math.floor(v); },
   now() { return Date.now() / 1000 % 86400; },
@@ -10349,17 +10349,19 @@ const Aquarium = {
   // i 번째 물고기가 t 초에 있는 곳 (0~1: x 왼쪽→오른쪽, y 위→아래, z 앞→뒤). 같은 종류는 앞 친구를 조금 늦게 따라간다
   at(i, t) {
     const s = i % AQ_KINDS.fish, n = Math.floor(i / AQ_KINDS.fish), r = k => this.rnd(s, k), q = k => this.rnd(i, k + 20) - 0.5, u = t - (n % 2) * 2.6 - (n >> 1) * 23; // 둘씩 짝지어 다닌다
-    const w = 0.1 + r(1) * 0.09, z = clamp(0.5 + 0.42 * Math.sin(u * w * 0.8 + r(5) * 6.28) + q(3) * 0.4, 0, 1);
+    // W: 헤엄친 만큼 가는 시간. 꼬리를 치고 스르르 미끄러지다 (빠름) 잠깐 멈춰 떠 있고 (느림), 가끔 휙 달아난다
+    const o = 0.5 + r(6) * 0.35, gap = 19 + r(7) * 15, n0 = Math.floor(u / gap), e = clamp((u - n0 * gap) / 1.5, 0, 1);
+    const W = u + 0.6 / o * Math.sin(u * o + r(8) * 6.28) + 0.3 / (o * 1.9) * Math.sin(u * o * 1.9 + r(9) * 6.28) + 2.4 * (n0 + e * e * (3 - 2 * e));
+    const w = 0.1 + r(1) * 0.09, z = clamp(0.5 + 0.42 * Math.sin(W * w * 0.8 + r(5) * 6.28) + q(3) * 0.4, 0, 1);
     // 가운데는 고르게 지나가고 끝에서 돈다. 맨 뒤 (산호 뒤)에 있을 때는 끝까지 안 가서, 산호에 다 가려지는 일이 없다 (세면 늘 그 수)
-    const x = 0.29 * Math.asin(0.97 * Math.sin(u * w * 1.3 + r(2) * 6.28 + 0.6 * Math.sin(u * w * 0.43 + r(3) * 6.28))) + q(1) * 0.06, back = clamp((z - 0.5) / 0.22, 0, 1);
-    return {
-      x: 0.5 + x * (1 - 0.42 * back * back * (3 - 2 * back)), z,
-      y: clamp(0.14 + ((s * 5) % 8) / 8 * 0.52 + 0.07 * Math.sin(u * w * 1.7 + r(4) * 6.28) + q(2) * 0.26, 0.09, 0.76),
-    };
+    const x = 0.29 * Math.asin(0.97 * Math.sin(W * w * 1.3 + r(2) * 6.28 + 0.6 * Math.sin(W * w * 0.43 + r(3) * 6.28))) + q(1) * 0.06, back = clamp((z - 0.5) / 0.22, 0, 1);
+    // 가끔 바닥으로 내려가 모래를 콕콕 뒤진다 (dig 0~1). 떠 있을 때도 살짝 오르내린다
+    const dig = Math.max(0, Math.sin(u * (0.07 + r(10) * 0.04) + r(11) * 6.28)) ** 12, y = clamp(0.14 + ((s * 5) % 8) / 8 * 0.52 + 0.08 * Math.sin(W * w * 1.7 + r(4) * 6.28) + 0.009 * Math.sin(u * 0.9 + i) + q(2) * 0.26, 0.09, 0.76);
+    return { x: 0.5 + x * (1 - 0.42 * back * back * (3 - 2 * back)), z, y: y + (0.8 - y) * 0.9 * dig + 0.006 * dig * Math.sin(u * 5), dig };
   },
   swim(i, t) {
     const a = this.at(i, t - 0.05), b = this.at(i, t + 0.05), p = this.at(i, t), vx = (b.x - a.x) * 25, vz = (b.z - a.z) * 6, vy = (b.y - a.y) * 10;
-    const k = this.drop('fish', i, 2.4), o = { ...p, y: p.y * k - 0.12 * (1 - k), yaw: Math.atan2(vz, -vx), v: Math.hypot(vx, vz), tilt: clamp(vy * 0.5, -0.3, 0.3) };
+    const k = this.drop('fish', i, 2.4), o = { ...p, y: p.y * k - 0.12 * (1 - k), yaw: Math.atan2(vz, -vx), v: Math.hypot(vx, vz), tilt: clamp(vy * 0.7, -0.38, 0.38) + 0.32 * p.dig };
     const m = this.meal;
     if (this.leave && this.leave.fish === i) return this.toExit(o, this.leave);
     return m && m.fish === i ? this.toMeal(o, m, i) : o;
@@ -10510,10 +10512,10 @@ const Aquarium = {
     void main(){ v = a; L = 1.; vec2 p;
       if (M < .5) { p = a; }
       else if (M < 1.5) { // 물고기: 몸을 옆으로 물결치며 (머리는 조금, 꼬리는 많이) 가는 쪽으로 돌린다
-        float s = a.x, w = 5.2 * s - F.y, A = F.z * (.12 + s * s), d = A * sin(w), X = (s - .42) * (1. - F.z * .5 * s);
+        float s = a.x, w = 5.2 * s - F.y, A = F.z * (.12 + s * s), d = A * sin(w) + G.w * s * s, X = (s - .42) * (1. - F.z * .5 * s);
         float c = F.x, n = F.w, z = X * n + d, k = 1. / (1. + z * .42);
         vec2 q = vec2((X * c - d * n) , (a.y - .5)) * k;
-        L = 1. + .55 * A * cos(w) * 5.2 * sign(c) + .1 * n;
+        L = 1. + .3 * A * cos(w) * 5.2 * sign(c) + .1 * n;
         float tc = cos(G.x), ts = sin(G.x); q = vec2(q.x * tc - q.y * ts, q.x * ts + q.y * tc);
         p = R.xy + q * R.zw; }
       else { float b = 1. - a.y; p = R.xy + (a - .5) * R.zw; p.x += b * b * F.x * sin(F.y + b * 1.6); }
@@ -10535,7 +10537,7 @@ const Aquarium = {
       if (M > 2.5) { float a = (1. - smoothstep(0., 1., length(v - .5) * 2.)) * N; gl_FragColor = vec4(0., .05 * a, .09 * a, a); return; }
       vec4 c = texture2D(X, U.xy + v * U.zw, G.z);
       vec3 k = c.rgb * clamp(L, .55, 1.4) * (1.08 - .3 * v.y);
-      k += c.a * vec3(.7, .95, 1.) * ca(P * vec2(S.x / S.y, 1.) * 8. + 4.) * .28 * (1. - v.y);
+      k += c.a * vec3(.7, .95, 1.) * ca(P * vec2(S.x / S.y, 1.) * 4.5 + 4.) * .1 * (1. - v.y);
       k = mix(k, vec3(.03, .33, .56) * c.a, G.y);
       gl_FragColor = vec4(k, c.a) * N; }`,
   glInit() {
@@ -10593,6 +10595,23 @@ const Aquarium = {
     const e = this.mealAge(m), q = this.rest(m.shell), f = clamp(Math.min((e - 0.6) / 2.2, (MEAL.back - e) / 2), 0, 1), w = 1 / (1 + 0.95 * f * f * (3 - 2 * f));
     return { w, x: clamp(q.x - w / 2, 0, 1 - w), y: clamp(0.78 - w / 2, 0, 1 - w) };
   },
+  // 물고기마다 이어지는 몸짓: 꼬리 박자 (ph) · 세기 (amp) · 몸 방향 (yaw) · 돌 때 휘는 정도 (bend).
+  // 박자는 꼭 조금씩 더한다. '시각 × 빠르기' 로 하면 빠르기가 조금만 바뀌어도 꼬리가 파르르 떨고 몸이 반짝인다
+  body(o) {
+    const now = performance.now(), f = this.fins[o.i] || (this.fins[o.i] = { ph: o.i * 1.7, amp: 0.05, yaw: o.yaw, bend: 0, v: o.v, t: now }), dt = Math.min(0.1, (now - f.t) / 1000);
+    if (dt <= 0) return f;
+    if (now - f.t > 1000) { f.yaw = o.yaw; f.v = o.v; }
+    f.t = now;
+    const push = clamp((o.v - f.v) * 5, 0, 0.6); // 속도를 낼 때 세게, 미끄러질 때는 살랑살랑
+    f.v += (o.v - f.v) * Math.min(1, dt * 3);
+    f.amp += (clamp(0.03 + f.v * 0.24 + push * 0.12, 0.03, 0.13) - f.amp) * Math.min(1, dt * 3);
+    f.ph += dt * clamp(2.2 + f.v * 14 + push * 6, 2.2, 8.5);
+    let d = o.yaw - f.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+    const turn = d * Math.min(1, dt * 4);
+    f.yaw += turn;
+    f.bend += (clamp(turn / dt * 0.09, -0.16, 0.16) - f.bend) * Math.min(1, dt * 5);
+    return f;
+  },
   drawWater(t, w, h) {
     const px = Math.min(1.5, devicePixelRatio || 1) * this.scene().k, W = Math.round(Math.min(1920, w * px)), H = Math.round(W * h / w), a = w / h;
     if (!this.G) return this.drawFlat(t, W, H);
@@ -10611,9 +10630,9 @@ const Aquarium = {
       const fog = o.z * 0.42, blur = o.z * 1.1 - 0.4;
       if (o.k === 'fish') {
         if (!this.tex('fish')) continue;
-        const c = Math.cos(o.yaw), s = Math.sin(o.yaw), c2 = Math.sign(c || 1) * Math.max(0.2, Math.abs(c) ** 0.7), L = o.size * 1.18, ph = t * (5 + Math.min(4, o.v * 3)) + o.i * 1.7;
+        const b = this.body(o), c = Math.cos(b.yaw), s = Math.sin(b.yaw), c2 = Math.sign(c || 1) * Math.max(0.28, Math.abs(c) ** 0.7), L = o.size * 1.18;
         draw(3, null, [o.x, 0.93 - o.z * 0.13, L / a * 0.9, 0.035], { a: 0.2 * o.y });
-        draw(1, this.tex('fish'), [o.x, o.y, L / a, L], { F: [c2, ph, 0.13 + Math.min(0.09, o.v * 0.06), s * 0.75], G: [o.tilt * -Math.sign(c), fog, blur, 0], U: [(o.s % 4) / 4 + 0.002, (o.s >> 2) / 2 + 0.004, 0.246, 0.492] });
+        draw(1, this.tex('fish'), [o.x, o.y, L / a, L], { F: [c2, b.ph % 6.28318, b.amp, s * 0.75], G: [o.tilt * -Math.sign(c), fog, Math.max(0, blur), b.bend], U: [(o.s % 4) / 4 + 0.002, (o.s >> 2) / 2 + 0.004, 0.246, 0.492] });
       } else if (o.k === 'shell') {
         if (!this.tex('shell')) continue;
         draw(3, null, [o.x, o.floor + 0.004, o.size / a * 1.15, o.size * 0.3], { a: 0.5 });
