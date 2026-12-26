@@ -859,7 +859,7 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
 .tw-box small { text-align: center; color: #8d6e63; font-size: 11px; }
 
 /* 🏘️ 마을 사람 / 의뢰 / 건물 쓸모 */
-.lvbar .meal { font: 900 12px/1 var(--font-ui); color: #fff; text-shadow: 0 1px 0 #3e2723, 0 0 3px #3e2723; white-space: nowrap; }
+.lvbar .buffs { font: 900 12px/1 var(--font-ui); color: #fff; text-shadow: 0 1px 0 #3e2723, 0 0 3px #3e2723; white-space: nowrap; }
 #quests { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; margin-top: 5px; pointer-events: none; }
 #quests .qrow { background: rgba(40, 24, 18, .62); color: #fff; border-radius: 9px; padding: 3px 8px; font: 800 12px/1.2 var(--font-ui); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 #quests .qrow b { color: #ffe082; } #quests .qrow.ok { background: rgba(46, 125, 50, .8); }
@@ -917,7 +917,7 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
 .status-card .lvbar .bars { width: 160px; gap: 3px; }
 .status-card .lvbar .xp { height: 11px; border-color: #5d4037; }
 .status-card .lvbar .mp { height: 7px; border-color: #5d4037; }
-.status-card .lvbar .meal { color: #5d4037; text-shadow: none; }
+.status-card .lvbar .buffs { color: #5d4037; text-shadow: none; }
 .status-card.low { border-color: #e53935; animation: st-low 1s ease-in-out infinite; }
 .status-card.low .hearts .ht:not(.empty) { animation: ht-beat 1s ease-in-out infinite; }
 .status-card.hurt { animation: st-hurt .35s; }

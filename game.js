@@ -140,11 +140,15 @@ const ITEMS = {
   meat:    { emoji: '🍖', ko: '고기',   en: 'meat',    kind: 'food', weight: 0, heal: 40, icon: 'MEAT' },
   fish:    { emoji: '🐟', ko: '생선',   en: 'fish',    kind: 'food', weight: 0, heal: 40, icon: 'FISH' },
   honey:   { emoji: '🍯', ko: '꿀',     en: 'honey',   kind: 'food', weight: 0, heal: 20, icon: 'HONEY' }, // 2탄 벌. 물약 재료
-  cake:    { emoji: '🎂', ko: '케이크', en: 'cake',    kind: 'food', weight: 0, heal: 100, icon: 'CAKE' }, // 모든 동물이 좋아한다
+  cake:    { emoji: '🍬', ko: '사탕',   en: 'candy',   kind: 'food', weight: 0, heal: 20, icon: 'CANDY' }, // 모든 동물이 좋아한다 (v194 까지 케이크)
   // ⚗️ 물약
-  redpot:  { emoji: '⚗️', ko: '빨간 물약', en: 'red potion',    kind: 'potion', weight: 0, heal: 60, icon: 'POTION_R' },
-  bluepot: { emoji: '⚗️', ko: '파란 물약', en: 'blue potion',   kind: 'potion', weight: 0, speed: 30, icon: 'POTION_B' }, // 30초 빨리 달리기
-  yellowpot: { emoji: '⚗️', ko: '노란 물약', en: 'yellow potion', kind: 'potion', weight: 0, light: 60, icon: 'POTION_Y' }, // 60초 어두운 곳이 밝다
+  redpot:  { emoji: '⚗️', ko: 'HP 물약', en: 'HP potion', kind: 'potion', weight: 0, heal: 60, icon: 'POTION_R' },
+  mppot:   { emoji: '⚗️', ko: 'MP 물약', en: 'MP potion', kind: 'potion', weight: 0, mp: 40, icon: 'POTION_B' },
+  bigred:  { emoji: '⚗️', ko: '큰 HP 물약', en: 'big HP potion', kind: 'potion', weight: 0, heal: 150, icon: 'POTION_HP2' },
+  bigmp:   { emoji: '⚗️', ko: '큰 MP 물약', en: 'big MP potion', kind: 'potion', weight: 0, mp: 100, icon: 'POTION_MP2' },
+  bluepot: { emoji: '🐰', ko: '달리기 물약', en: 'running potion', kind: 'potion', weight: 0, speed: 30, icon: 'POTION_RUN' }, // 30초 빨리 달리기 (토끼 병)
+  lionpot: { emoji: '🦁', ko: '용맹 물약', en: 'brave potion', kind: 'potion', weight: 0, brave: 60, icon: 'POTION_LION' }, // 60초 공격력 +30% (사자 병)
+  yellowpot: { emoji: '👁️', ko: '눈알 물약', en: 'eyeball potion', kind: 'potion', weight: 0, light: 60, icon: 'POTION_EYE' }, // 60초 어두운 곳이 밝다
   // 👕 옷 / 🛡️ 방패 / 💍 장신구. stats: 입으면 붙는 능력치 (STATS 참고)
   hat:     { emoji: '🤠', ko: '가죽 모자', en: 'leather hat',    kind: 'wear', slot: 'head', weight: 0, icon: 'HAT', stats: { block: 8 } },
   crown:   { emoji: '👑', ko: '왕관',      en: 'crown',          kind: 'wear', slot: 'head', weight: 0, icon: 'CROWN', stats: { atk: 20, crit: 5 } },
@@ -202,18 +206,23 @@ const RECIPES = [
   { result: 'fence',  needs: { thorn: 2, wood: 1 },            unlock: 0, count: 2 },
   { result: 'tower',  needs: { wood: 6, stone: 4, string: 2 },  unlock: 0 },
   { result: 'snare',  needs: { string: 2, wood: 1 },           unlock: 0, count: 2 },
-  { result: 'cake',   needs: { apple: 2, honey: 1 },           unlock: 0, count: 1 },
-  { result: 'redpot', needs: { apple: 1, honey: 1 },           unlock: 0, count: 1 },
-  { result: 'bluepot', needs: { clover: 1, honey: 1 },         unlock: 0, count: 1 },
+  // 🍲 화덕 (이 차례대로 4칸씩 두 줄): HP · MP · 큰 HP · 큰 MP / 눈알 · 사탕 · 토끼 · 사자
+  { result: 'redpot',    needs: { apple: 1, honey: 1 },        unlock: 0, count: 1 },
+  { result: 'mppot',     needs: { flower: 2, honey: 1 },       unlock: 0, count: 1 },
+  { result: 'bigred',    needs: { apple: 3, honey: 2 },        unlock: 0, count: 1 },
+  { result: 'bigmp',     needs: { flower: 4, honey: 2 },       unlock: 0, count: 1 },
   { result: 'yellowpot', needs: { gem: 1, honey: 1 },          unlock: 0, count: 1 },
+  { result: 'cake',      needs: { apple: 2, honey: 1 },        unlock: 0, count: 1 },
+  { result: 'bluepot',   needs: { clover: 1, honey: 1 },       unlock: 0, count: 1 },
+  { result: 'lionpot',   needs: { meat: 2, honey: 1 },         unlock: 0, count: 1 },
 ];
-// 🏘️ 곳마다 만드는 것 (집은 잠만 잔다): ⚒️ 대장간 무기 · 옷, 🍲 화덕 음식 · 물약, 🧱 블럭공방 블록,
+// 🏘️ 곳마다 만드는 것 (집은 잠만 잔다): ⚒️ 대장간 무기 · 옷, 🍲 화덕 사탕 · 물약, 🧱 블럭공방 블록,
 // ⛺ 사냥터 텐트 · 미로 대장간은 급할 때 필요한 다리 · 횃불 · 물약만
 const CRAFT_AT = {
   forge: r => ['weapon', 'wear'].includes(recipeGroup(r)),
   kitchen: r => ['food', 'potion'].includes(recipeGroup(r)),
   workshop: r => recipeGroup(r) === 'block',
-  station: r => ['bridge', 'torch'].includes(r.result) || recipeGroup(r) === 'potion',
+  station: r => ['bridge', 'torch', 'redpot', 'mppot', 'yellowpot', 'bluepot', 'lionpot'].includes(r.result),
 };
 const INN_BEDS = 4, SLEEP_SEC = 6; // 🏨 집 = 방 4개 여관: 한 방에 한 명씩 자고 간다 (넷이 다 자고 있으면 못 들어간다)
 const FIX_COST = { wood: 3, stone: 3 }, FIX_HP = 30; // 🛡️ 습격 때 촌장 집에서 마을 고치기
@@ -275,7 +284,7 @@ GROUND[REGION.ISLE] = { ...GROUND[REGION.MEADOW], water: ['#26c6da', '#80deea'],
 //   drops: 잡으면 나오는 것 (동물에 맞게: 사냥하는 짐승은 고기/가죽, 거미/양은 실, 고슴도치/복어/전갈은 가시, 벌은 꿀, 물고기/게는 생선)
 //   region: 사는 구역 (거기서 생기고, 쫓아가지 않을 때는 그 구역 안을 돌아다닌다), count: 몇 마리
 //   hunts: 육식동물 (사람과 초식동물을 쫓는다), calm: 먼저 공격하지 않고 다가가면 도망간다,
-//   likes: 좋아하는 음식 (그 음식이나 🎂 케이크를 맞으면 따라온다. 다른 음식은 고개를 젓는다)
+//   likes: 좋아하는 음식 (그 음식이나 🍬 사탕을 맞으면 따라온다. 다른 음식은 고개를 젓는다)
 //   (먹이를 맞으면 그 사람을 따라다닌다), swim: 물에서만 다닌다, ghost: 반투명하게 떠다니는 그림
 const MONSTERS = {
   // 🌲 무서운 숲
@@ -521,7 +530,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 193;
+const GAME_V = 194;
 const ART_V = 184; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -1873,17 +1882,16 @@ const Craft = {
       if (!Game.equip[w.slot] || Game.better(id)) Game.wear(id, false);
     } else {
       Game.inventory[r.result] = (Game.inventory[r.result] || 0) + (r.count || 1);  // 블록/음식/물약은 가방에 (손에 든 것은 그대로)
-      // 물약은 손에 든 것이 무기면 바로 손에 (다치면 ✋ 로 마신다)
-      if (ITEMS[r.result].kind === 'potion' && !Game.heldBlock && !Game.heldFood && !Game.heldPotion) Game.picked = r.result;
     }
     console.log(`[Craft] ${w.ko} 제작`);
     Sfx.success();
     burst();
-    toast(`${iconHtml(w)} ${main}!`);
+    toast(`${iconHtml(w)} ${main} ${w.slot ? '!' : `➜ 🎒 ${Game.inventory[r.result]}`}`);
     if (Store.settings.lang === 'en') Speech.speak(`${w.en}!`, 'en');
     else Speech.speak(`${josa(w.ko, '을', '를')} 만들었어요!`, 'ko');
     Game.renderInventory();
     if (recipeGroup(r) === 'block') Quests.onAct('block', r.count || 1);
+    if (CRAFT_AT.kitchen(r)) Quests.onAct('cook');
   },
 
 };
@@ -1891,16 +1899,16 @@ const Craft = {
 // ============================================================
 // Forge — 만드는 창 모두 (크기 · 모양이 같다): ⚒️ 앞마당 제작 / 강화 / 분해 (CREW), 🍲 화덕, 🧱 블럭공방, ⛺ 텐트 · 미로 대장간
 // ============================================================
-// 만드는 곳마다: 어떤 레시피(only)를 몇 칸씩(n 열 · m 줄) 보여 주나. groups: 한 줄씩. meals: 요리도 같이
+// 만드는 곳마다: 어떤 레시피(only)를 몇 칸씩(n 열 · m 줄) 보여 주나. groups: 한 줄씩
 const MAKE_AT = {
   make: { only: CRAFT_AT.forge, groups: ['weapon', 'wear'], n: 7, m: 2 },
-  kitchen: { only: CRAFT_AT.kitchen, groups: ['food', 'potion'], meals: true, n: 4, m: 2, icon: '🍲', guide: ['만들 음식이나 물약을 선택하세요', 'Choose food or a potion'] },
+  kitchen: { only: CRAFT_AT.kitchen, groups: ['food', 'potion'], n: 4, m: 2, icon: '🍲', guide: ['만들 물약이나 사탕을 선택하세요', 'Choose a potion or candy'] },
   workshop: { only: CRAFT_AT.workshop, groups: ['block'], n: 4, m: 2, icon: '🧱', guide: ['만들 블록을 선택하세요', 'Choose a block to make'] },
   station: { only: CRAFT_AT.station, groups: ['block', 'potion'], n: 4, m: 2, guide: ['만들 것을 선택하세요', 'Choose what to make'] },
 };
 const Forge = {
   open: false, tab: 'make', resolve: null,
-  rec: null,        // 제작: 고른 것 (RECIPES 번호, 요리는 MEALS id)
+  rec: null,        // 제작: 고른 것 (RECIPES 번호)
   head: null,       // 제목 { face 그림 id, emoji, title, more 부탁 단추 글자 }
   gear: null,       // 강화: 고른 장비 번호 (u)
   enhRes: null,     // 강화: 방금 결과 ('ok' / 'no')
@@ -1947,13 +1955,11 @@ const Forge = {
   // 이 창에서 만들 수 있는 것들 { k, group, d 그림 · 이름, needs, ready 만들 수 있나, owned, secret 못 본 재료, lock, n 몇 개, text 설명 }
   things() {
     const at = MAKE_AT[this.tab];
-    const list = RECIPES.map((r, i) => ({ r, i })).filter(({ r }) => at.only(r)).map(({ r, i }) => {
+    return RECIPES.map((r, i) => ({ r, i })).filter(({ r }) => at.only(r)).map(({ r, i }) => {
       const d = baseDef(r.result), owned = Craft.owned(r);
       return { k: String(i), r, group: recipeGroup(r), d, needs: r.needs, ready: Craft.canMake(r), owned, n: r.count || 1, lock: !Craft.unlocked(r),
         secret: !owned && Object.keys(r.needs).some(t => !Game.seen.has(t)), text: d.slot ? `${d.power ? `${'⭐'.repeat(d.power)} ` : ''}${statText(d.stats)}` : itemDesc(r.result) };
     });
-    if (at.meals) for (const m of MEALS) list.push({ k: m.id, meal: m, group: 'meal', d: { icon: m.pic, emoji: m.icon, ko: m.ko, en: m.en }, needs: m.needs, ready: Village.hasAll(m.needs), n: 1, secret: Object.keys(m.needs).some(t => !Game.seen.has(t)), text: `${tr(...m.desc)} · ${tr('30분 동안 (한 번에 하나만)', 'for 30 min (one at a time)')}` });
-    return list;
   },
   // 강화할 수 있는 것: 입은 것 먼저, 그다음 가방 (좋은 것부터)
   allGear() { const on = Object.values(Game.equip); return [...Game.gear].sort((a, b) => on.includes(`g:${b.u}`) - on.includes(`g:${a.u}`) || b.r - a.r); },
@@ -1963,7 +1969,7 @@ const Forge = {
     if (a === 'close') { this.close(); return; }
     if (a === 'more') { this.close('more'); return; }
     if (a === 'rec') { this.rec = v; Sfx.click(); }
-    else if (a === 'make') { const t = this.things().find(x => x.k === this.rec); if (!t || !t.ready) Sfx.soft(); else if (t.meal) Village.cook(t.k); else Craft.make(t.r); }
+    else if (a === 'make') { const t = this.things().find(x => x.k === this.rec); if (!t || !t.ready) Sfx.soft(); else Craft.make(t.r); }
     else if (a === 'gear') { this.gear = v; this.enhRes = null; Sfx.click(); }
     else if (a === 'enh') {
       const g = Game.gear.find(x => x.u === this.gear), e = g ? g.e | 0 : 0;
@@ -2017,14 +2023,13 @@ const Forge = {
     const cell = x => `<button class="bag-cell${x.k === t.k ? ' sel' : ''}${x.ready ? ' ready' : ''}${x.secret || x.lock ? ' shade' : ''}" data-k="rec:${x.k}" aria-label="${x.secret ? '???' : itemNames(x.d).main}">${iconHtml(x.d)}</button>`;
     const fill = l => l.map(cell).join('') + this.empty((at.n - l.length % at.n) % at.n);
     const html = forge ? at.groups.map(g => fill(all.filter(x => x.group === g))).join('') : fill(all); // 대장간은 윗줄 무기, 아랫줄 옷
-    const cur = at.meals && Game.mealOn() ? MEALS.find(m => m.id === Game.meal.id) : null;
-    const guide = cur ? `${iconHtml({ icon: cur.pic, emoji: cur.icon })} ${tr(cur.ko, cur.en)} · ${tr(...cur.desc)} · ${Village.min(Game.meal.until - Date.now())}${tr('분 남음', ' min left')}` : at.guide ? `👆 ${tr(...at.guide)}` : '';
-    const have = t.r && !t.d.slot ? Game.inventory[t.r.result] | 0 : 0;
+    const guide = at.guide ? `👆 ${tr(...at.guide)}` : '';
+    const have = !t.d.slot ? Game.inventory[t.r.result] | 0 : 0;
     return (guide ? `<div class="fg-guide">${guide}</div>` : '') + this.cells('sq g-make', html, `--n:${at.n};--m:${at.m}`) +
       `<div class="fg-info"><span class="bag-info-icon${t.secret ? ' shade' : ''}">${iconHtml(t.d)}</span>
         <div class="fg-text"><b>${t.secret ? '???' : itemNames(t.d).main}${t.n > 1 ? ` ×${t.n}` : ''}</b>${have ? ` <small>🎒 ${have}</small>` : ''}<p>${t.secret ? tr('아직 못 본 재료가 있어요. 찾아보세요!', 'Find the missing material first!') : t.text}</p>
         ${t.lock ? `<p class="fg-lock">🔒 ${tr(`몬스터를 ${t.r.unlock}마리 잡으면 열려요`, `Defeat ${t.r.unlock} monsters`)} (${Game.kills}/${t.r.unlock})</p>` : t.secret ? `<div class="fg-needs">${Object.keys(t.needs).map(k => `<span>${Game.seen.has(k) ? iconHtml(ITEMS[k]) : '❓'}</span>`).join('')}</div>` : this.needs(t.needs)}</div>
-        <button class="fg-go" data-k="make"${t.ready ? '' : ' disabled'}>${t.meal ? `🍲 ${tr('요리하기', 'Cook')}` : `🔨 ${tr('만들기', 'Make')}`}</button></div>`;
+        <button class="fg-go" data-k="make"${t.ready ? '' : ' disabled'}>🔨 ${tr('만들기', 'Make')}</button></div>`;
   },
 
   // ⚒️ 강화: 위에 내 장비 (입은 것 먼저), 아래에 지금 → 다음
@@ -2169,6 +2174,8 @@ function itemDesc(id) {
   }
   if (d.kind === 'potion') {
     if (d.heal) return tr(`마시면 HP +${d.heal}`, `Drink: HP +${d.heal}`);
+    if (d.mp) return tr(`마시면 💧 MP +${d.mp}`, `Drink: 💧 MP +${d.mp}`);
+    if (d.brave) return tr(`마시면 ${d.brave}초 동안 공격력 +${BRAVE_ATK}% 🦁`, `Drink: attack +${BRAVE_ATK}% for ${d.brave}s 🦁`);
     if (d.speed) return tr(`마시면 ${d.speed}초 동안 빨리 달려요 🏃`, `Drink: run fast for ${d.speed}s 🏃`);
     return tr(`마시면 ${d.light}초 동안 어두운 곳이 밝아요 💡`, `Drink: bright for ${d.light}s 💡`);
   }
@@ -2260,7 +2267,7 @@ const TOWN = [
   { id: 'forge',   open: true, emoji: '⚒️', ko: '대장간',    en: 'Forge',      at: [9, -3],  needs: { stone: 25, wood: 10, gem: 3 },
     roof: '#616161', wall: '#bcaaa4', desc: ['앞마당: 🔨 두더지 제작 · ✨ 여우 강화 · 🔥 공룡 분해', 'In the yard: 🔨 Mole makes · ✨ Fox upgrades · 🔥 Dino salvages'] },
   { id: 'kitchen', open: true, emoji: '🍲', ko: '화덕',      en: 'Kitchen',    at: [-9, -3], needs: { stone: 15, wood: 10, meat: 5, honey: 3 },
-    roof: '#e53935', wall: '#fff3e0', desc: ['케이크 · 물약 만들기와 요리', 'Make cakes and potions, cook meals'] },
+    roof: '#e53935', wall: '#fff3e0', desc: ['물약 · 사탕 만들기', 'Make potions and candy'] },
   { id: 'workshop', open: true, emoji: '🧱', ko: '블럭공방', en: 'Block workshop', at: [7, 11], needs: { wood: 15, stone: 15 },
     roof: '#8d6e63', wall: '#ffccbc', desc: ['벽돌 · 문 · 다리 · 횃불 · 울타리 · 망루 · 덫 만들기', 'Make bricks, doors, bridges, torches, fences, towers, snares'] },
   { id: 'farm',    open: true, emoji: '🥕', ko: '밭',        en: 'Farm',       at: [-21, 9], // 마을 왼쪽 끝 (변두리) needs: { wood: 10, sapling: 6, carrot: 8, apple: 5 },
@@ -2285,7 +2292,7 @@ const NPCS = {
   smith:  { emoji: '🧔', ko: '대장장이',  en: 'Smith',   home: 'forge',
     hi: ['장비 일은 앞마당 친구들에게 가 보렴!', 'My friends in the yard work on gear!'] },
   cook:   { emoji: '👩‍🍳', ko: '요리사',  en: 'Cook',    home: 'kitchen',
-    hi: ['맛있는 걸 먹으면 힘이 나요!', 'Good food makes you strong!'] },
+    hi: ['물약을 만들어 가방에 넣어 가요!', 'Make potions and pack them in your bag!'] },
   farmer: { emoji: '👨‍🌾', ko: '농부',    en: 'Farmer',  home: 'farm',
     hi: ['씨앗을 심으면 쑥쑥 자라요!', 'Plant seeds and watch them grow!'] },
   carpenter: { emoji: '👷', ko: '목수',  en: 'Carpenter', home: 'workshop',
@@ -2304,7 +2311,7 @@ const CREW = [
   { id: 'fox', job: 'enh', at: [15.4, 3.7], emoji: '✨', icon: '✨', ko: '여우 마법사', en: 'Fox wizard', act: '강화', actEn: 'Upgrade', hi: ['마법의 힘을 넣어 줄게!', 'I will add magic power!'] },
   { id: 'dino', job: 'salv', at: [18.8, -0.3], emoji: '🔥', icon: '🔥', ko: '공룡', en: 'Dino', act: '분해', actEn: 'Salvage', hi: ['안 쓰는 장비는 녹여 줄게!', 'I will melt the gear you do not need!'] },
 ];
-// ⚒️ 대장간 땅 (칸, 집 기준): 돌바닥으로 그린다. 그림뿐이라 맵의 칸은 그대로 (꽃도 그대로 피어 있다)
+// ⚒️ 대장간 땅 (칸, 집 기준): 은은한 흙빛으로 그린다. 그림뿐이라 맵의 칸은 그대로 (꽃도 그대로 피어 있다)
 const FORGE_YARD = { x: 8, y: -3, w: 13, h: 8 };
 const Crew = {
   // 이 칸이 대장간 땅이면 가장자리까지 거리 { l, t, r, b }
@@ -2345,14 +2352,7 @@ const NpcArt = {
 };
 const NPC_OF = Object.fromEntries(Object.entries(NPCS).map(([k, v]) => [v.home, k]));
 const QUEST_MAX = 3;
-// 🍲 화덕 요리 (3-3): 하나만, 30분
-const MEAL_MS = 30 * 60 * 1000;
-const MEALS = [
-  { id: 'stew',  icon: '🍲', pic: 'MEAL_STEW', ko: '고기 스튜',   en: 'Meat stew',    needs: { meat: 2, carrot: 2 }, desc: ['공격 +20%', 'Attack +20%'] },
-  { id: 'pie',   icon: '🥧', pic: 'MEAL_PIE', ko: '사과 파이',   en: 'Apple pie',    needs: { apple: 3, honey: 1 }, desc: ['HP +20', 'HP +20'] },
-  { id: 'grill', icon: '🍢', pic: 'MEAL_GRILL', ko: '생선 구이',   en: 'Grilled fish', needs: { fish: 2, wood: 1 },   desc: ['마나 2배 빨리', 'Mana 2x faster'] },
-  { id: 'salad', icon: '🥗', pic: 'MEAL_SALAD', ko: '당근 샐러드', en: 'Carrot salad', needs: { carrot: 3, flower: 1 }, desc: ['빠르기 +15%', 'Speed +15%'] },
-];
+const BRAVE_ATK = 30; // 🦁 용맹 물약: 공격력 +%
 // 🥕 밭: 내 밭 4칸 (이름마다). 심고 기다리면 3개
 const FARM_PLOTS = 4;
 const CROPS = {
@@ -3006,7 +3006,7 @@ const HD_ICONS = {
     g.fillStyle = '#f9a825'; g.font = 'bold 4px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('꿀', 12, 15.6);
     shine(7.2, 12.8, 0.9, 2.6, 0, 0.55);
   },
-  CAKE: ({ g, L, P, ell, rr, shine, line }) => {
+  CANDY: ({ g, L, P, ell, rr, shine, line }) => {
     P(() => { g.moveTo(4, 11); g.lineTo(4, 18.2); g.ellipse(12, 18.2, 8, 3, 0, Math.PI, 0, true); g.lineTo(20, 11); g.closePath(); }, L(4, 0, 20, 0, '#f8bbd0', '#f48fb1', '#d81b60'), { base: '#f06292' });
     line([[4.4, 15], [19.6, 15]], '#fff3e0', 1.2, 0.9);
     P(ell(12, 11, 8, 3.1), L(0, 8, 0, 14, '#ffffff', '#fff3e0'), { base: '#e0c9b0' });
@@ -3182,7 +3182,11 @@ const HD_ICONS = {
   },
   POTION_R: d => hdPotion(d, '#ff8a80', '#e53935', '#a31515'),
   POTION_B: d => hdPotion(d, '#90caf9', '#1e88e5', '#0d47a1'),
-  POTION_Y: d => hdPotion(d, '#fff59d', '#fdd835', '#c79a00'),
+  POTION_HP2: d => hdPotion(d, '#ff8a80', '#e53935', '#a31515'),
+  POTION_MP2: d => hdPotion(d, '#90caf9', '#1e88e5', '#0d47a1'),
+  POTION_EYE: d => hdPotion(d, '#fff59d', '#fdd835', '#c79a00'),
+  POTION_RUN: d => hdPotion(d, '#b9f6ca', '#43c463', '#1b7a35'),
+  POTION_LION: d => hdPotion(d, '#ffcc80', '#fb8c00', '#b45309'),
 };
 function hdPotion({ g, L, B, P, ell, rr, shine }, l, m, dk) {
   const flask = () => { g.moveTo(10, 5.6); g.lineTo(10, 9.6); g.bezierCurveTo(5.4, 11, 4.4, 14.6, 5.2, 17); g.bezierCurveTo(6.2, 20.6, 17.8, 20.6, 18.8, 17); g.bezierCurveTo(19.6, 14.6, 18.6, 11, 14, 9.6); g.lineTo(14, 5.6); g.closePath(); };
@@ -3201,9 +3205,8 @@ function hdPotion({ g, L, B, P, ell, rr, shine }, l, m, dk) {
 // 🎨 Canva 로 그린 아이템 그림 (sprites/items/이름.png, 144px). 못 받으면 위의 HD_ICONS 로 그린다 (받는 동안은 비워 둔다)
 const ITEM_PICS = {};
 for (const n of ['HAT', 'CROWN', 'VEST', 'BOOTS', 'RING', 'AMULET', 'SHELLNECK', 'SHIELD', 'AXE', 'BOW', 'SWORD', 'STAFF',
-  'APPLE', 'CARROT', 'MEAT', 'FISH', 'HONEY', 'CAKE', 'POTION_R', 'POTION_B', 'POTION_Y',
-  'LOG', 'STONE', 'SPOOL', 'LEATHER', 'THORN', 'LUCKY', 'GEM', 'SHELL', 'PSTONE_B', 'PSTONE_Y', 'PSTONE_O', 'HEART', 'TOWER', 'SNARE',
-  'MEAL_STEW', 'MEAL_PIE', 'MEAL_GRILL', 'MEAL_SALAD']) ITEM_PICS[n] = null;
+  'APPLE', 'CARROT', 'MEAT', 'FISH', 'HONEY', 'CANDY', 'POTION_R', 'POTION_B', 'POTION_HP2', 'POTION_MP2', 'POTION_EYE', 'POTION_RUN', 'POTION_LION',
+  'LOG', 'STONE', 'SPOOL', 'LEATHER', 'THORN', 'LUCKY', 'GEM', 'SHELL', 'PSTONE_B', 'PSTONE_Y', 'PSTONE_O', 'HEART', 'TOWER', 'SNARE']) ITEM_PICS[n] = null;
 function itemPic(name) {
   let e = ITEM_PICS[name];
   if (!e) {
@@ -3280,7 +3283,7 @@ const giftDef = type => (ITEMS[type] && ITEMS[type].kind !== 'heart' ? ITEMS[typ
 const uiIcon = id => `<img class="ui-ico" src="sprites/ui/${id}.png?v=${ART_V}" alt="">`;
 function iconHtml(def) {
   if (def.ui) return uiIcon(def.ui);
-  if (def.icon in ITEM_PICS && !HD_ICONS[def.icon] && itemPic(def.icon).bad) return def.emoji; // 그림을 못 받은 요리
+  if (def.icon in ITEM_PICS && !HD_ICONS[def.icon] && itemPic(def.icon).bad) return def.emoji; // 그림을 못 받음
   if (def.tile || def.icon) return `<img class="tile-icon${def.tile || def.icon in ITEM_PICS || HD_ICONS[def.icon] ? ' hd' : ''}${def.tile === 'FLOWER' || def.tile === 'SAPLING' ? ' blk' : ''}" src="${itemIcon(def).url}" alt="">`;
   return def.fix ? `<span class="emo-${def.fix}">${def.emoji}</span>` : def.emoji;
 }
@@ -5293,7 +5296,7 @@ const World = {
     const g = this.mini.getContext('2d'), tt = this.tile(x, y), gr = GROUND[this.region(x, y)];
     // 풀/나무/물/모래는 구역 색으로 (작은 지도에서 네 구역이 보이게)
     const own = { [TILE.GRASS]: gr.grass[0], [TILE.FLOWER]: gr.grass[2], [TILE.TREE]: gr.leaf[0], [TILE.LOCK_TREE]: gr.leaf[0], [TILE.WATER]: gr.water[0], [TILE.SAND]: gr.sand[0] }[tt];
-    g.fillStyle = ((tt === TILE.GRASS || tt === TILE.FLOWER) && Crew.yard(x, y) ? '#b8aea5' : own) || MINI_COLORS[tt] || '#5cb85c';
+    g.fillStyle = ((tt === TILE.GRASS || tt === TILE.FLOWER) && Crew.yard(x, y) ? '#a9cf83' : own) || MINI_COLORS[tt] || '#5cb85c';
     g.fillRect(x, y, 1, 1);
   },
 
@@ -5670,41 +5673,26 @@ const World = {
 
     // ---------- 땅 ----------
     const ground = (c0) => { g.fillStyle = c0; g.fillRect(X, Y, T, T); };
-    // ⚒️ 대장간 땅: 넓적한 돌바닥 + 둘레 돌담 턱 (밟고 지나갈 수 있다). 네 모서리는 둥글게
-    const paving = e => {
-      const rr = 13, cr = [e.l + e.t, e.r + e.t, e.r + e.b, e.l + e.b].map(v => (v ? 0 : rr));
-      ground(gr.grass[0]);
-      g.save();
-      g.beginPath(); g.roundRect(X, Y, T, T, cr); g.clip();
-      ground('#a39a92');
-      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
-        const k = i + j * 2, off = j ? 5 : 0, col = ['#c9c1b8', '#bfb6ad', '#d2cbc3', '#c4bab0'][Math.floor(r(400 + k) * 4) % 4];
-        g.fillStyle = col; g.beginPath(); g.roundRect(X + i * 16 + 0.8, Y + j * 16 + 0.8, 14.4, 14.4, 3.2); g.fill();
-        g.fillStyle = 'rgba(255,255,255,.22)'; g.beginPath(); g.roundRect(X + i * 16 + 2, Y + j * 16 + 1.8, 9 - off * 0.5, 2, 1); g.fill();
+    // ⚒️ 대장간 땅: 풀밭 위에 은은하게 다져진 흙빛 + 드문드문 납작돌 (배경처럼. 가장자리는 풀밭으로 번진다)
+    const yardTint = e => {
+      const col = '222,200,150', A = 0.5, soft = 1.5 * T;
+      const at = (px, py) => { // 가장자리까지 거리 (모서리는 둥글게) → 진하기
+        const dx = Math.max(0, soft - Math.min(e.l * T + px, e.r * T + T - px)), dy = Math.max(0, soft - Math.min(e.t * T + py, e.b * T + T - py));
+        const k = clamp(1 - Math.hypot(dx, dy) / soft, 0, 1);
+        return A * k * k * (3 - 2 * k);
+      };
+      if (Math.min(e.l, e.r, e.t, e.b) >= 2) { g.fillStyle = `rgba(${col},${A})`; g.fillRect(X, Y, T, T); }
+      else for (let j = 0; j < T; j += 2) for (let i = 0; i < T; i += 2) { const a = at(i + 1, j + 1); if (a > 0.004) { g.fillStyle = `rgba(${col},${a.toFixed(3)})`; g.fillRect(X + i, Y + j, 2, 2); } }
+      const k = at(T / 2, T / 2) / A;
+      if (k > 0.25 && r(400) < 0.3) { // 납작돌
+        g.globalAlpha = 0.5 * k;
+        path('#cfc3a6', oval(9 + r(401) * 14, 9 + r(402) * 14, 5 + r(403) * 3, 3.2 + r(404) * 1.6, r(405) - 0.5), '#b5a988', 0.5);
+        if (r(406) < 0.5) path('#cfc3a6', oval(6 + r(407) * 20, 23 + r(408) * 4, 2.6, 1.8), '#b5a988', 0.5);
+        g.globalAlpha = 1;
       }
-      if (r(410) < 0.25) { g.fillStyle = '#8bbf6a'; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(X + 14 + k * 2.2, Y + 16 + (k % 2) * 1.6, 1.5, 0, 7); g.fill(); } } // 돌 틈 이끼
-      if (r(411) < 0.18) { g.fillStyle = 'rgba(70,55,45,.22)'; g.beginPath(); g.ellipse(X + 8 + r(412) * 16, Y + 8 + r(413) * 16, 6, 3.5, r(414) * 3, 0, 7); g.fill(); } // 검댕
-      g.restore();
-      // 둘레 턱: 큼직한 진한 돌
-      const curb = (x0, y0, w, h) => { g.fillStyle = '#6f655e'; g.beginPath(); g.roundRect(x0, y0, w, h, 2.6); g.fill(); g.fillStyle = '#8f847b'; g.beginPath(); g.roundRect(x0 + 0.8, y0 + 0.6, w - 1.6, h - 2.4, 2); g.fill(); };
-      for (let k = 0; k < 2; k++) {
-        const a = k * 16 + 0.5;
-        if (!e.t && !(cr[0] && !k) && !(cr[1] && k)) curb(X + a, Y, 15, 7);
-        if (!e.b && !(cr[3] && !k) && !(cr[2] && k)) curb(X + a, Y + T - 7, 15, 7);
-        if (!e.l && !(cr[0] && !k) && !(cr[3] && k)) curb(X, Y + a, 7, 15);
-        if (!e.r && !(cr[1] && !k) && !(cr[2] && k)) curb(X + T - 7, Y + a, 7, 15);
-      }
-      // 모서리: 큰 둥근 돌
-      cr.forEach((v, i) => {
-        if (!v) return;
-        const cx = X + (i === 1 || i === 2 ? T - 9 : 9), cy = Y + (i > 1 ? T - 9 : 9);
-        path('#6f655e', () => g.arc(cx, cy, 8.5, 0, 7), null); path('#9d9188', () => g.arc(cx, cy - 1, 7.2, 0, 7), null); path('#ff9d3b', () => g.arc(cx, cy - 1, 3.4, 0, 7), '#5a4032', 0.8);
-      });
     };
     const grass = () => {
       if (bare) return;
-      const yd = Crew.yard(x, y);
-      if (yd) { paving(yd); return; }
       const [g0, g1, g2] = gr.grass;
       ground(g0);
       // 구역 경계를 둥글게: 두 옆이 같은 다른 구역이면 그 모서리를 그 구역 색으로 둥글게 채운다 (계단 대신 부드러운 곡선)
@@ -5746,6 +5734,8 @@ const World = {
         for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(fx + Math.cos(k * 1.57) * 1.1, fy + Math.sin(k * 1.57) * 1.1, 0.9, 0, 7); g.fill(); }
         g.fillStyle = '#ffb300'; g.beginPath(); g.arc(fx, fy, 0.6, 0, 7); g.fill();
       }
+      const yd = Crew.yard(x, y);
+      if (yd) yardTint(yd);
     };
     const WET = new Set([TILE.WATER, TILE.SEA, TILE.BRIDGE, TILE.CHASM]);
     const water = (c0, c1, foam = true) => {
@@ -5827,7 +5817,6 @@ const World = {
       case TILE.CHASM: chasm(); break;
       case TILE.FLOWER: {
         grass();
-        if (!bare && Crew.yard(x, y)) { path('#7a5a3c', oval(16, 25, 10, 4.6)); path('#79c25e', oval(16, 23.8, 8.6, 3.4), null); } // 돌바닥에서는 작은 꽃밭
         if (TileArt.draw(g, X, Y, ['flower_red', 'flower_yellow', 'flower_pink'][Math.floor(r(9) * 3) % 3], 21, 23, 29)) break;
         const fx = 10 + r(7) * 12, fy = 9 + r(8) * 9, color = r(9) > 0.5 ? '#ef5350' : '#ffca28';
         g.strokeStyle = '#2e7d32'; g.lineWidth = 0.95;
@@ -7001,7 +6990,7 @@ const Monsters = {
     }
   },
 
-  // 좋아하는 음식인지 (🎂 케이크는 모두 좋아한다)
+  // 좋아하는 음식인지 (🍬 사탕은 모두 좋아한다)
   likes(m, food) { return food === 'cake' || !m.def.likes || m.def.likes === food; },
 
   // 좋아하지 않는 음식: 고개를 젓고, 먹이는 그 자리에 떨어진다. 무엇을 좋아하는지 알려 준다
@@ -7547,7 +7536,7 @@ const Town = {
 };
 
 // ============================================================
-// 🏘️ Village — 다시 지은 건물의 쓸모 (3-3): ⚒️ 강화, 🍲 요리, 🥕 밭, 🐾 우리, 🏛️ 마을 모습
+// 🏘️ Village — 다시 지은 건물의 쓸모 (3-3): ⚒️ 강화, 🥕 밭, 🐾 우리, 🏛️ 마을 모습
 // ============================================================
 const Village = {
   needHtml(needs) {
@@ -7642,21 +7631,6 @@ const Village = {
     Quests.onAct('fix');
     Sfx.success();
     toast(`🔨 ${tr('마을을 고쳤어요!', 'Village repaired!')} +${FIX_HP}`);
-  },
-  cook(id) {
-    const m = MEALS.find(x => x.id === id);
-    if (!m || !this.hasAll(m.needs)) return;
-    this.pay(m.needs);
-    Game.meal = { id, until: Date.now() + MEAL_MS };
-    Quests.onAct('cook');
-    Game.mealShown = null;
-    Game.renderMp(true);
-    if (id === 'pie') { Game.hearts = Math.min(Game.maxHearts, Game.hearts + 20); }
-    Game.renderHearts();
-    Sfx.success(); burst();
-    toast(`${iconHtml({ icon: m.pic, emoji: m.icon })} ${tr(m.ko, m.en)}! ${tr(...m.desc)} · 30${tr('분', ' min')}`);
-    if (Store.settings.lang === 'en') Speech.speak(`Yummy ${m.en}!`, 'en'); else Speech.speak(`냠냠! ${m.ko}!`, 'ko');
-    Game.writeSave();
   },
   // 🥕 밭
   plant(i, c) {
@@ -8768,7 +8742,7 @@ const Quests = {
     if (q.k === 'kill') { const d = MONSTERS[q.t]; return { ko: `${d.emoji} ${d.ko} ${q.n}마리 잡기`, en: `Defeat ${q.n} ${d.emoji} ${d.en}`, icon: d.emoji }; }
     if (q.k === 'bring') { const d = ITEMS[q.t]; return { ko: `${d.emoji} ${d.ko} ${q.n}개 가져오기`, en: `Bring ${q.n} ${d.emoji} ${d.en}`, icon: d.emoji }; }
     if (q.k === 'build') { const d = Town.def(q.t); return { ko: `${d.emoji} ${d.ko} 다시 짓기`, en: `Rebuild the ${d.emoji} ${d.en}`, icon: d.emoji }; }
-    const A = { fish: ['🎣', '섬에서 낚시하기', 'Catch something at the island'], chest: ['🎁', '미로 보물 상자 열기', 'Open a maze chest'], enhance: ['✨', '장비 강화 해 보기', 'Upgrade gear once'], cook: ['🍲', '요리 하나 만들기', 'Cook a meal'],
+    const A = { fish: ['🎣', '섬에서 낚시하기', 'Catch something at the island'], chest: ['🎁', '미로 보물 상자 열기', 'Open a maze chest'], enhance: ['✨', '장비 강화 해 보기', 'Upgrade gear once'], cook: ['🍲', '화덕에서 하나 만들기', 'Make something at the kitchen'],
       harvest: ['🥕', '밭에서 거두기', 'Harvest the farm'], block: ['🧱', '블록 만들기', 'Make blocks'], fix: ['🔨', '습격 때 마을 고치기', 'Repair the village in a raid'], raid: ['🌙', '밤 습격 막아 내기', 'Defend a night raid'], tame: ['💕', '동물 길들이기', 'Tame an animal'], pen: ['🐾', '우리에 동물 맡기기', 'Leave an animal in the pen'] }[q.t];
     return { ko: `${A[0]} ${A[1]}`, en: `${A[0]} ${A[2]}`, icon: A[0] };
   },
@@ -8984,7 +8958,7 @@ const Skills = {
         if (m) { this.hitAll(Monsters.foesIn(tr.x, tr.y, 1.2 * T), tr.p); this.ring(tr.x, tr.y, 1.2 * T, '#ffcc80'); Sfx.hit(); }
       }
     }
-    Game.mp = Math.min(MP_MAX, Game.mp + dt * 5 * (Game.mealOn('grill') ? 2 : 1));
+    Game.mp = Math.min(MP_MAX, Game.mp + dt * 5);
     this.paint(false);
   },
   // 단추: 남은 시간(어둡게 돌아가는 원) / 마나 모자라면 흐리게
@@ -9224,7 +9198,7 @@ const Player = {
     if ((Particles.dustT -= dt) <= 0 && !(this.jumpT > 0)) { Particles.dustT = 0.16; Particles.dust(this.x, this.y + 6); }
     if (Math.abs(v.x) > Math.abs(v.y)) this.dir = v.x < 0 ? 'left' : 'right';
     else this.dir = v.y < 0 ? 'up' : 'down';
-    const speed = CONFIG.PLAYER_SPEED * T * (Game.buffLeft('speed') > 0 ? 1.5 : 1) * (1 + Game.stats().spd / 100); // 🏃 파란 물약, 👟 장비
+    const speed = CONFIG.PLAYER_SPEED * T * (Game.buffLeft('speed') > 0 ? 1.5 : 1) * (1 + Game.stats().spd / 100); // 🏃 달리기 물약, 👟 장비
     const nx = this.x + v.x * speed * dt;
     if (this.canStand(nx, this.y)) this.x = nx;
     const ny = this.y + v.y * speed * dt;
@@ -11090,7 +11064,7 @@ const Render = {
   drawSwampDark() {
     const home = Math.hypot(Player.x - (World.door.x * T + T / 2), Player.y - (World.door.y * T + T / 2)) < CONFIG.SAFE_RADIUS * T;
     const play = Game.state !== 'title', lightBuff = Game.buffLeft('light') > 0;
-    let want = play && DARK_REGIONS.has(World.regionAtPx(Player.x, Player.y)) && !home && !lightBuff ? 1 : 0; // 집 앞, 💡 노란 물약은 밝게
+    let want = play && DARK_REGIONS.has(World.regionAtPx(Player.x, Player.y)) && !home && !lightBuff ? 1 : 0; // 집 앞, 💡 눈알 물약은 밝게
     // 🌙 밤에는 마을 · 섬마을 말고 어디나 어두워진다 (늪보다는 덜). 💡 물약은 밤에도 밝게
     if (play && !lightBuff) want = Math.max(want, DayNight.here().dark * 0.8);
     this.dark = (this.dark || 0) + (want - (this.dark || 0)) * 0.04;
@@ -12554,17 +12528,15 @@ const Game = {
   equip: {}, // 입은 옷/방패: 입는 곳 → id (가방 inventory 에는 없다)
   gear: [], // 💎 전리품 장비 (입은 것도 여기 있다, equip 에는 'g:번호')
   level: 1, xp: 0, cls: null, kid: false, mp: MP_MAX,
-  meal: null, farm: [], pen: [], oldPen: [], quests: [], // pen: 🐾 공동 우리 (Firebase 에서), oldPen: 옮기기 전 내 가방 우리
-  mealOn(id) { return !!this.meal && this.meal.until > Date.now() && (!id || this.meal.id === id); },
-  // ❤️ 최대 HP: 레벨마다 늘어난다 (+ 기사 +20, 🥧 파이 +20)
-  get maxHearts() { return CONFIG.MAX_HEARTS + (this.level - 1) * CONFIG.HP_PER_LV + ((CLASSES[this.cls] || {}).hearts || 0) * 20 + (this.mealOn('pie') ? 20 : 0); },
+  farm: [], pen: [], oldPen: [], quests: [], // pen: 🐾 공동 우리 (Firebase 에서), oldPen: 옮기기 전 내 가방 우리
+  // ❤️ 최대 HP: 레벨마다 늘어난다 (+ 기사 +20)
+  get maxHearts() { return CONFIG.MAX_HEARTS + (this.level - 1) * CONFIG.HP_PER_LV + ((CLASSES[this.cls] || {}).hearts || 0) * 20; },
   // 능력치: 장비 + 직업 + 레벨(공격 +4%씩) + 스킬 버프
   statsFor(equip) {
     const st = gearStats(equip), c = CLASSES[this.cls], now = performance.now();
     if (c) for (const [k, v] of Object.entries(c.stats)) st[k] += v;
     st.atk += (this.level - 1) * ATK_PER_LV;
-    if (this.mealOn('stew')) st.atk += 20;
-    if (this.mealOn('salad')) st.spd += 15;
+    if (this.buffLeft('brave') > 0) st.atk += BRAVE_ATK; // 🦁 용맹 물약
     const wall = (this.buffs.wall || 0) > now, hawk = (this.buffs.hawk || 0) > now;
     if (wall) st.block += 40;
     if (hawk) { st.crit += 30; st.spd += 20; }
@@ -12630,13 +12602,12 @@ const Game = {
     this.renderMp(true);
   },
   renderMp(force) {
-    // 🍲 요리: 남은 분
-    const ml = this.mealOn() ? `${MEALS.find(m => m.id === this.meal.id).icon}${Math.ceil((this.meal.until - Date.now()) / 60000)}'` : '';
-    if (ml !== this.mealShown) {
-      this.mealShown = ml;
-      const sp = document.querySelector('#lvbar .meal');
+    // ⚗️ 물약 힘: 남은 초
+    const ml = [['🏃', 'speed'], ['🦁', 'brave'], ['💡', 'light']].map(([e, k]) => { const n = Math.ceil(this.buffLeft(k)); return n ? `${e}${n}` : ''; }).filter(Boolean).join(' ');
+    if (ml !== this.buffShown) {
+      this.buffShown = ml;
+      const sp = document.querySelector('#lvbar .buffs');
       if (sp) sp.textContent = ml;
-      if (!ml && this.meal) { this.meal = null; this.hearts = Math.min(this.hearts, this.maxHearts); this.renderHearts(); }
     }
     const v = Math.round(this.mp);
     if (!force && v === this.mpShown) return;
@@ -12724,7 +12695,7 @@ const Game = {
   },
 
   seen: new Set(), // 한 번이라도 얻은 아이템 (제작대에서 모르는 재료는 ??? 로)
-  buffs: { speed: 0, light: 0 }, // 물약 힘이 끝나는 시각 (performance.now)
+  buffs: { speed: 0, light: 0, brave: 0 }, // 물약 힘이 끝나는 시각 (performance.now)
   // 가진 무기 종류 (무기 칸에 끼운 것)
   get weapons() { const g = gearOf(this.equip.weapon); return new Set(g ? [g.b] : []); },
   picked: null, // 고른 것 (무기 또는 블록). 블록을 다 놓으면 lastWeapon 으로 돌아간다
@@ -13054,7 +13025,6 @@ const Game = {
     this.xp = Math.max(0, bag.xp | 0);
     this.cls = CLASSES[bag.cls] ? bag.cls : null;
     this.kid = !!bag.kid;
-    this.meal = bag.meal && MEALS.some(m => m.id === bag.meal.id) ? bag.meal : null;
     this.farm = Array.from({ length: FARM_PLOTS }, (_, i) => { const p = (bag.farm || [])[i]; return p && CROPS[p.c] ? { c: p.c, at: +p.at || 0 } : null; });
     // 🐾 예전 (v173 까지) 내 우리: 공동 우리로 옮길 때까지 가방에 둔다 (Village.migratePen)
     this.oldPen = (bag.pen || []).map(p => penNorm(p && p.id || penId(), p)).filter(Boolean);
@@ -13065,7 +13035,7 @@ const Game = {
   },
 
   bagItems() {
-    return { v: BAG_V, gv: 2, inventory: this.inventory, equip: this.equip, gear: this.gear || [], quick: this.quick, seen: [...this.seen], picked: this.picked, lastWeapon: this.lastWeapon, kills: this.kills, lv: this.level, xp: this.xp, cls: this.cls, kid: this.kid, meal: this.meal, farm: this.farm, pen: this.oldPen || [], quests: this.quests };
+    return { v: BAG_V, gv: 2, inventory: this.inventory, equip: this.equip, gear: this.gear || [], quick: this.quick, seen: [...this.seen], picked: this.picked, lastWeapon: this.lastWeapon, kills: this.kills, lv: this.level, xp: this.xp, cls: this.cls, kid: this.kid, farm: this.farm, pen: this.oldPen || [], quests: this.quests };
   },
 
   // 가방 + 누구 것인지(owner: 이름) + 마지막으로 바뀐 때(t). 바뀌었을 때만 t 를 새로
@@ -14249,8 +14219,7 @@ const Game = {
 
   // 가방에서 먹을 것 (하트 먼저)
   edible() {
-    return Object.keys(ITEMS).find(type => ITEMS[type].kind === 'food' && this.inventory[type] > 0) ||
-      (this.inventory.redpot > 0 ? 'redpot' : null);
+    return [...Object.keys(ITEMS).filter(id => ITEMS[id].kind === 'food' && id !== 'cake'), 'redpot', 'bigred', 'cake'].find(id => this.inventory[id] > 0) || null;
   },
 
   // 하나 먹기 (💬 칸의 😋, HP 가 1/4 이하일 때 저절로, 🤝 놀아주기). 먹었으면 true
@@ -14414,7 +14383,7 @@ const Game = {
   // 손에 든 것 (블록, 먹이, 물약 또는 무기)
   get held() { return this.heldBlock || this.heldFood || this.heldPotion || this.weapon; },
 
-  // 물약 마시기: 빨강 ❤️ (다쳤을 때만, 가득이면 아껴 둔다) / 파랑 🏃 빨리 달리기 / 노랑 💡 어두운 곳이 밝다
+  // 물약 마시기: HP ❤️ · MP 💧 (가득이면 아껴 둔다) / 토끼 🏃 빨리 달리기 / 사자 🦁 공격력 / 눈알 💡 어두운 곳이 밝다
   drink(id) {
     const def = ITEMS[id];
     if (def.heal && this.hearts >= Game.maxHearts) {
@@ -14422,15 +14391,22 @@ const Game = {
       toast(tr('HP 가 가득해요! 다치면 마셔요', 'HP is full! Drink it when you get hurt'));
       return;
     }
+    if (def.mp && this.mp >= MP_MAX - 1) {
+      Sfx.soft();
+      toast(tr('MP 가 가득해요! 스킬을 쓰고 마셔요', 'MP is full! Drink it after using skills'));
+      return;
+    }
     this.inventory[id]--;
     if (!this.inventory[id]) this.picked = this.lastWeapon;
+    if (def.mp) { this.mp = Math.min(MP_MAX, this.mp + def.mp); this.renderMp(true); }
+    if (def.brave) this.buffs.brave = performance.now() + def.brave * 1000;
     if (def.heal) this.hearts = Math.min(Game.maxHearts, this.hearts + def.heal);
     if (def.speed) this.buffs.speed = performance.now() + def.speed * 1000;
     if (def.light) this.buffs.light = performance.now() + def.light * 1000;
     Sfx.success();
-    const fx = def.heal ? '❤️' : def.speed ? '💨' : '💡';
+    const fx = def.heal ? '❤️' : def.mp ? '💧' : def.brave ? '🦁' : def.speed ? '💨' : '💡';
     for (let i = 0; i < 5; i++) Floaters.add(Player.x + randFloat(-14, 14), Player.y - randFloat(14, 36), i % 2 ? '✨' : fx, 14);
-    const what = def.heal ? `HP +${def.heal}` : def.speed ? tr(`🏃 ${def.speed}초 빨리!`, `🏃 Fast for ${def.speed}s!`) : tr(`💡 ${def.light}초 환하게!`, `💡 Bright for ${def.light}s!`);
+    const what = def.heal ? `HP +${def.heal}` : def.mp ? `MP +${def.mp}` : def.brave ? tr(`🦁 ${def.brave}초 공격력 +${BRAVE_ATK}%!`, `🦁 Attack +${BRAVE_ATK}% for ${def.brave}s!`) : def.speed ? tr(`🏃 ${def.speed}초 빨리!`, `🏃 Fast for ${def.speed}s!`) : tr(`💡 ${def.light}초 환하게!`, `💡 Bright for ${def.light}s!`);
     toast(`${iconHtml(def)} ${itemNames(def).main} ${what}`);
     this.renderInventory();
     this.renderHearts();
@@ -14926,7 +14902,7 @@ const Game = {
       return;
     }
     // 다쳤을 때 음식을 주우면 바로 먹는다
-    if (def.kind === 'food' && this.hearts < Game.maxHearts) {
+    if (def.kind === 'food' && type !== 'cake' && this.hearts < Game.maxHearts) {
       this.hearts = Math.min(Game.maxHearts, this.hearts + (def.heal || 20));
       this.showGain(def, `😋 HP +${def.heal || 20}`, '#e53935');
       this.renderHearts();
@@ -15279,8 +15255,7 @@ const Buddy = {
     // 아이가 다쳤으면 (하트 3개 이하) 내 물약/먹이를 갖다 준다
     this.eatT -= dt;
     if (this.eatT <= 0 && (!this.task || !['hunt', 'gift'].includes(this.task.kind))) {
-      const gift = f && f.hearts <= (f.mh || CONFIG.MAX_HEARTS) * 0.5 && ((Game.inventory.redpot > 0 && 'redpot') ||
-        Object.keys(ITEMS).find(id => ITEMS[id].kind === 'food' && Game.inventory[id] > 0));
+      const gift = f && f.hearts <= (f.mh || CONFIG.MAX_HEARTS) * 0.5 && (Game.inventory.redpot > 0 ? 'redpot' : Game.edible());
       if (gift) {
         this.eatT = 8;
         this.start('gift', { item: gift }, 10);
@@ -15377,7 +15352,7 @@ const Buddy = {
 
     const choices = [];
     const myPets = Monsters.list.filter(m => m.owner === Multi.sid).length;
-    // 좋아하는 음식을 가진 동물만 (없으면 🎂 케이크)
+    // 좋아하는 음식을 가진 동물만 (없으면 🍬 사탕)
     const liked = m => [m.def.likes, 'cake'].find(id => id && Game.inventory[id] > 0);
     const wild = Monsters.list.filter(m => Monsters.tameable(m) && !m.owner && this.dist(m, a) < 5 * T && liked(m))
       .sort((x, y) => this.dist(x, me) - this.dist(y, me))[0];
