@@ -1249,7 +1249,7 @@ body:not(.touch) #btn-jump.side-btn::after { left: auto; right: -4px; bottom: -6
 @media (max-height: 380px) { .t-enh .fg-info { padding-top: 2px; padding-bottom: 2px; } .t-enh .fg-info p { font-size: 10px; line-height: 1.2; margin: 1px 0; } }
 
 /* ---------- v192: 화덕 · 블럭공방 · 텐트도 대장간과 같은 창 ---------- */
-.fg-face.emo { display: flex; align-items: center; justify-content: center; font-size: 30px; font-style: normal; } .fg-face.f-cook { background-size: 88% auto; background-position: 50% 8%; }
+.fg-face.emo { display: flex; align-items: center; justify-content: center; font-size: 30px; font-style: normal; } .fg-face.f-cook { background-size: 88% auto; background-position: 50% 8%; } .fg-face.f-carpenter { background-size: auto 170%; background-position: 50% 4%; }
 .fg-more { margin-left: auto; padding: 8px 16px; border: 3px solid #a1887f; border-radius: 14px; background: #fff8e1; font: 900 16px/1 var(--font-ui); color: #5d4037; cursor: pointer; touch-action: manipulation; } .forge-panel .bag-head .fg-more + .bag-close { margin-left: 10px; }
 .fg-text > small { font: 900 14px/1 var(--font-ui); color: #8d6e63; } .fg-guide .tile-icon { width: 28px; height: 28px; margin-right: 6px; }
 .t-kitchen .g-make, .t-workshop .g-make, .t-station .g-make { --g: 12px; }

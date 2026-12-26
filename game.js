@@ -528,7 +528,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 199;
+const GAME_V = 200;
 const ART_V = 184; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -2307,7 +2307,7 @@ const NPCS = {
 };
 const townSize = b => (b.def || b).size || 2; // 터 크기 (칸)
 // 🎨 마을 사람 그림 (Canva). 아직 없거나 못 받으면 이모지
-const NPC_ART = ['smith', 'cook', 'farmer', 'granny', 'mole', 'fox', 'dino'];
+const NPC_ART = ['smith', 'cook', 'farmer', 'granny', 'carpenter', 'mole', 'fox', 'dino'];
 // ⚒️ 대장간 앞마당 일꾼 셋 (창은 Forge). at: 집(왼쪽 위) 기준 발밑 자리 (칸). 맵의 칸은 안 바꾼다 (마을 사람처럼 막지 않는다)
 const CREW = [
   { id: 'mole', job: 'make', at: [14.6, -0.3], emoji: '🔨', icon: '🔨', ko: '두더지', en: 'Mole', act: '제작', actEn: 'Make', hi: ['뚝딱뚝딱! 뭘 만들어 줄까?', 'Clang clang! What shall I make?'] },
@@ -2321,7 +2321,7 @@ const FARM_FIELD = { x: -15, y: -8, w: 11, h: 9 };
 const CROPS = { carrot: { plant: TILE.CARROT_PLANT, ripe: TILE.CARROT_RIPE }, apple: { plant: TILE.APPLE_PLANT, ripe: TILE.APPLE_RIPE } };
 const RIPE = new Set(Object.values(CROPS).map(c => c.ripe));
 const CROP_TILES = new Set(Object.values(CROPS).flatMap(c => [c.plant, c.ripe]));
-const CROP_FIRST = 30, CROP_EVERY = 60; // 심고(나고) 처음 옆에 하나 늘 때까지 / 그다음 (초). 한 포기마다 옆 8칸 가운데 빈칸 하나에
+const CROP_FIRST = 180, CROP_EVERY = 300; // 심고(나고) 처음 옆에 하나 늘 때까지 / 그다음 (초). 한 포기마다 옆 8칸 가운데 빈칸 하나에
 const Farm = {
   at: new Map(), // 심은 칸 → 다음에 늘어날 시각 (서버 · 혼자 할 때만 쓴다)
   // 밭이면 가장자리까지 거리 { l, t, r, b }
@@ -3241,6 +3241,7 @@ function hdPotion({ g, L, B, P, ell, rr, shine }, l, m, dk) {
 const ITEM_PICS = {};
 for (const n of ['HAT', 'CROWN', 'VEST', 'BOOTS', 'RING', 'AMULET', 'SHELLNECK', 'SHIELD', 'AXE', 'BOW', 'SWORD', 'STAFF',
   'APPLE', 'CARROT', 'MEAT', 'FISH', 'HONEY', 'CANDY', 'POTION_R', 'POTION_B', 'POTION_HP2', 'POTION_MP2', 'POTION_EYE', 'POTION_RUN', 'POTION_LION',
+  'VEST_BACK', 'BOOT', // 입은 모습 (뒤 · 옆에서 본 갑옷, 신은 장화 한 짝)
   'LOG', 'STONE', 'SPOOL', 'LEATHER', 'THORN', 'LUCKY', 'GEM', 'SHELL', 'PSTONE_B', 'PSTONE_Y', 'PSTONE_O', 'HEART', 'TOWER', 'SNARE']) ITEM_PICS[n] = null;
 function itemPic(name) {
   let e = ITEM_PICS[name];
@@ -4522,7 +4523,7 @@ PixelSprite.init();
 const TileArt = {
   NAMES: ['tree0', 'tree1', 'tree2', 'sapling', 'gold_tree', 'lock_tree', 'rock0', 'rock1', 'rock2',
     'flower_red', 'flower_yellow', 'flower_pink', 'brick', 'gate', 'torch', 'thorn', 'chest',
-    'clover0', 'clover1', 'lucky0', 'lucky1', 'tent', 'forge', 'bridge', 'house', 'rockfill', 'clifftop', 'hedge', 'tower', 'snare', 'kitchen', 'smithy', 'ws_anvil', 'ws_chest', 'ws_furnace', 'cinema', 'cine_seat', 'crop_carrot', 'crop_apple', 'plant_carrot', 'plant_apple'],
+    'clover0', 'clover1', 'lucky0', 'lucky1', 'tent', 'forge', 'bridge', 'house', 'rockfill', 'clifftop', 'hedge', 'tower', 'snare', 'kitchen', 'smithy', 'blockshop', 'ws_anvil', 'ws_chest', 'ws_furnace', 'cinema', 'cine_seat', 'crop_carrot', 'crop_apple', 'plant_carrot', 'plant_apple'],
   img: {},
   started: false,
   start() {
@@ -7655,7 +7656,7 @@ const Village = {
     }
     // ⚒️ 대장간 · 🍲 화덕 · 🧱 블럭공방: 만드는 것은 모두 Forge 창 (여기는 부탁만)
     if (id === 'farm') return `<div class="vg-sec"><b>🥕 ${tr('밭에서 기르기', 'Growing in the field')}</b><div class="vg-now">${tr('🥕 당근이나 🍎 사과를 들고 밭에서 ✋ → 앞에 심어요', 'Hold a 🥕 or 🍎 in the field and press ✋ to plant')}</div>` +
-      `<small>${tr('옆 땅이 비어 있으면 1분마다 하나씩 늘어나요. 손이나 무기로 거둬요', 'If the ground beside it is empty, a new one grows every minute. Pick it by hand or weapon')}</small></div>`;
+      `<small>${tr('옆 땅이 비어 있으면 5분마다 하나씩 늘어나요. 손이나 무기로 거둬요', 'If the ground beside it is empty, a new one grows every 5 minutes. Pick it by hand or weapon')}</small></div>`;
     if (id === 'pen') {
       const mine = Monsters.list.filter(m => m.owner === Multi.sid && m.def);
       const ready = Game.pen.reduce((a, p) => a + this.penReady(p), 0);
@@ -9266,7 +9267,13 @@ const LOOKS = [
 // 그림 캐릭터 (이미지 생성으로 만든 머리/몸/다리 부품, sprites/chars/<id>). h: 게임 속 키 (월드 px)
 // hair: 머리색 고정 (지율), fixed: 색 안 바꿈 (공주 드레스)
 // 그림을 받는 동안에는 그리지 않는다 (예전 코드 캐릭터 drawChibi 는 그림을 끝내 못 받았을 때만)
-const HERO_SETS = { jiyul: { h: 34, hair: '#212121' }, princess: { h: 32, fixed: true }, boy: { h: 38 }, girl: { h: 38 } };
+// torso / arm: 옆모습 몸 그림에서 몸통 [왼쪽, 위, 오른쪽, 아래] 과 팔 (0~1). 옆에서 본 갑옷은 몸통에만 입히고 팔은 그 위로
+const HERO_SETS = {
+  jiyul: { h: 34, hair: '#212121', torso: [0.06, 0.04, 0.95, 0.95], arm: [0.45, 0.3, 0.8, 1] },
+  princess: { h: 32, fixed: true, torso: [0.25, 0, 0.73, 0.6], arm: [0.375, 0.04, 0.635, 0.72] },
+  boy: { h: 38, torso: [0.09, 0.05, 1, 0.94], arm: [0.47, 0.32, 0.87, 1] },
+  girl: { h: 38, torso: [0, 0, 0.56, 0.82], arm: [0.235, 0.2, 0.475, 1] },
+};
 function heroSetFor(name, gender) {
   const n = String(name || '').trim();
   if (gender === 'f') return n === '해인' ? 'princess' : 'girl';
@@ -9336,14 +9343,43 @@ const Hero = {
     s.cache.set(key, cv);
     return cv;
   },
+  // 옆모습 몸 + 갑옷: 몸통 모양 안에만 갑옷을 입히고, 소매와 팔은 그 위에 다시 그린다
+  vested(s, p, col, fx, cfg) {
+    const base = this.part(s, p, col, fx), pic = itemPic('VEST_BACK');
+    if (!pic.ok) return base;
+    const key = 'vest|' + p.img + (col ? col.shirt + col.pants + col.hair : '') + fx;
+    let cv = s.cache.get(key);
+    if (cv) return cv;
+    const W = base.width, H = base.height, [l, t, rt, b] = cfg.torso, [al, at, ar, ab] = cfg.arm;
+    cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    g.drawImage(base, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.drawImage(fx === 'red' ? this.red('VEST_BACK', pic) : pic.canvas, l * W, t * H, (rt - l) * W, (b - t) * H);
+    g.globalCompositeOperation = 'source-over';
+    g.beginPath(); g.roundRect(al * W, at * H, (ar - al) * W, (ab - at) * H + 2, [(ar - al) * W * 0.4, (ar - al) * W * 0.4, 0, 0]); g.clip();
+    g.drawImage(base, 0, 0);
+    s.cache.set(key, cv);
+    return cv;
+  },
+  // 맞았을 때 빨개진 옷 그림
+  red(name, p) {
+    this.reds = this.reds || {};
+    if (this.reds[name]) return this.reds[name];
+    const cv = document.createElement('canvas'), g = cv.getContext('2d');
+    cv.width = p.canvas.width; cv.height = p.canvas.height;
+    g.drawImage(p.canvas, 0, 0);
+    g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,60,60,.55)'; g.fillRect(0, 0, cv.width, cv.height);
+    return (this.reds[name] = cv);
+  },
   // 월드 좌표 (gy = 발바닥). 그림이 아직 없으면 false (예전 캐릭터로)
   draw(c, x, gy, dir, e, look, wear, hat, flash, id) {
     const s = id && HERO_SETS[id] && this.get(id);
     if (!s) return false;
     const cfg = HERO_SETS[id], view = dir === 'up' ? 'back' : dir === 'down' ? 'front' : 'side';
     const V = s.info[view], k = cfg.h / -s.info.front.head.y;
-    const vest = wear.includes('vest');
-    const col = cfg.fixed ? null : { shirt: vest ? '#a8723f' : look.shirt, pants: look.pants, hair: cfg.hair || look.hair };
+    const vest = wear.includes('vest'), boots = wear.includes('boots'), acc = wear.find(id => ITEMS[id]?.slot === 'acc');
+    const col = cfg.fixed ? null : { shirt: look.shirt, pants: look.pants, hair: cfg.hair || look.hair };
     const fx = flash ? 'red' : '';
     const mv = e.moving, w = mv ? Math.sin((e.walkT || 0) * 12) : 0;
     const now = performance.now() / 1000;
@@ -9354,6 +9390,9 @@ const Hero = {
     c.scale(k, k);
     c.imageSmoothingEnabled = true;
     c.imageSmoothingQuality = 'high';
+    // 👕 입은 것: 가방 그림과 같은 그림을 몸에 맞춰 그린다 (가운데 x, 위 y, 폭, 높이)
+    const put = (name, cx, top, gw, gh) => { const p = itemPic(name); if (p.ok) c.drawImage(flash ? this.red(name, p) : p.canvas, cx - gw / 2, top, gw, gh); };
+    const boot = (cx, bottom, bw, flip) => { c.save(); c.translate(cx, 0); if (flip) c.scale(-1, 1); put('BOOT', 0, bottom - 46, bw, 46); c.restore(); }; // 왼쪽을 보는 한 짝
     // 다리: 앞/뒤는 왼다리 오른다리를 번갈아 들고, 옆은 엉덩이를 축으로 앞뒤로 흔든다
     const L = V.legs;
     if (view === 'side') {
@@ -9362,6 +9401,7 @@ const Hero = {
         c.save();
         c.translate(hx, hy); c.rotate(ang); c.translate(-hx, -hy);
         c.drawImage(this.part(s, L, col, fx || f), L.x, L.y, L.w, L.h);
+        if (boots) boot(L.x + L.w * 0.45, L.y + L.h + 3, 52);
         c.restore();
       }
     } else {
@@ -9374,10 +9414,17 @@ const Hero = {
         c.clip();
         c.drawImage(img, L.x, L.y - lift, L.w, L.h - lift * 0.3);
         c.restore();
+        if (boots) boot(L.x + L.w / 2 + sd * L.w * 0.25, L.y + L.h + 3 - lift * 1.3, 44, sd > 0);
       }
     }
     const B = V.body;
-    c.drawImage(this.part(s, B, col, fx), B.x, B.y - bob, B.w, B.h);
+    const side = view === 'side', bx = B.x + B.w * (side ? cfg.torso[0] * 0.7 + cfg.torso[2] * 0.3 : 0.5);
+    c.drawImage(side && vest ? this.vested(s, B, col, fx, cfg) : this.part(s, B, col, fx), B.x, B.y - bob, B.w, B.h);
+    if (vest && !side) put(view === 'back' ? 'VEST_BACK' : 'VEST', bx, B.y + 2 - bob, B.w * 0.72, B.h * 1.06);
+    if (acc && acc !== 'ring' && view !== 'back') { // 📿 목걸이: 줄 위쪽은 턱에 가려진다
+      put(ITEMS[acc].icon, bx, B.y - 13 - bob, side ? 34 : 50, 54);
+    }
+    if (acc === 'ring' && view === 'front') put('RING', B.x + 7, B.y + B.h * 0.72 - bob, 27, 27); // 💍 손에
     // 머리: 목을 축으로 살짝 까딱. 아프면/기쁘면 그 표정 머리로 (뒷모습은 그대로)
     const face = heroFace(e), Hd = (face && V.faces && V.faces[face]) || V.head, tilt = mv ? w * 0.035 : Math.sin(now * 1.3) * 0.02;
     c.translate(0, V.neck - bob * 1.1); c.rotate(tilt); c.translate(0, -V.neck);
@@ -11823,11 +11870,11 @@ const Render = {
       rect(cx - 5, by - 18, 10, 14, '#6d4c41');
       rect(cx - 14, top - 2, 28, 4, '#5d4037'); rect(cx - 8, top - 13, 16, 11, '#fff59d'); rect(cx - 1, top - 13, 2, 11, '#5d4037');
       c.fillStyle = d.roof; c.beginPath(); c.moveTo(cx - 12, top - 12); c.lineTo(cx, top - 24); c.lineTo(cx + 12, top - 12); c.closePath(); c.fill();
-    } else if ((b.id === 'kitchen' && TileArt.img.kitchen) || (b.id === 'forge' && TileArt.img.smithy)) {
-      // 🍪 화덕: 과자집 그림 + 굴뚝 연기 / ⚒️ 대장간: 돌집 그림 + 굴뚝 불티
-      const fg = b.id === 'forge', im = TileArt.img[fg ? 'smithy' : 'kitchen'], ww = T * 2.5, hh = ww * im.height / im.width;
+    } else if ((b.id === 'kitchen' && TileArt.img.kitchen) || (b.id === 'forge' && TileArt.img.smithy) || (b.id === 'workshop' && TileArt.img.blockshop)) {
+      // 🍪 화덕: 과자집 그림 + 굴뚝 연기 / ⚒️ 대장간: 돌집 그림 + 굴뚝 불티 / 🧱 블럭공방: 블록집 그림
+      const fg = b.id === 'forge', im = TileArt.img[{ forge: 'smithy', kitchen: 'kitchen', workshop: 'blockshop' }[b.id]], ww = T * (b.id === 'workshop' ? 2.7 : 2.5), hh = ww * im.height / im.width;
       c.drawImage(im, cx - ww / 2, by + 2 - hh, ww, hh);
-      for (let i = 0; i < 3; i++) {
+      if (b.id !== 'workshop') for (let i = 0; i < 3; i++) {
         const k = (time * 0.5 + i / 3) % 1;
         c.fillStyle = fg ? `rgba(255,${150 + 80 * k | 0},60,${0.7 * (1 - k)})` : `rgba(255,240,245,${0.6 * (1 - k)})`;
         c.beginPath(); c.arc(cx + ww * (fg ? 0.3 : 0.25) + Math.sin(k * 6 + i) * 3, by + 2 - hh - k * 18, 3 + k * 4, 0, Math.PI * 2); c.fill();
@@ -11887,7 +11934,7 @@ const Render = {
     });
     // 이름 / 진행 막대 (글자는 맨 위에)
     this.later(ctx => {
-      const sx = cx, sy = built ? (b.id === 'pen' ? y0 + T * 0.45 - 24 : by - T * (b.id === 'light' ? 3.7 : b.id === 'kitchen' || b.id === 'forge' ? 2.65 : 2.3)) : by - T * 1.45;
+      const sx = cx, sy = built ? (b.id === 'pen' ? y0 + T * 0.45 - 24 : by - T * (b.id === 'light' ? 3.7 : b.id === 'workshop' ? 2.8 : b.id === 'kitchen' || b.id === 'forge' ? 2.65 : 2.3)) : by - T * 1.45;
       ctx.save();
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if (built) {
@@ -12592,6 +12639,9 @@ const Render = {
       c.save();
       if (blink) c.globalAlpha *= 0.4;
       if (wait) { c.restore(); return; }
+      const worn = new Set(wear), sideways = dir === 'left' || dir === 'right';
+      const shield = cx => { c.save(); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(hdIcon('SHIELD').canvas, cx - 6.5, y - 10, 13, 13); c.restore(); };
+      if (worn.has('shield') && sideways) shield(x + (dir === 'left' ? 6 : -6));
       if (!Hero.draw(c, x, y + 6, dir, e, look, wear, hat, flash, look.hero)) this.drawChibi(c, x, y + 6, dir, e, look, wear, hat, flash);
 
       if (e.swingT > 0) {
@@ -12605,13 +12655,8 @@ const Render = {
         c.stroke();
       }
 
-      // 🛡️ 방패: 든 손 반대쪽 팔에 (옆을 보면 몸 뒤쪽)
-      const worn = new Set(wear);
-      c.imageSmoothingEnabled = false;
-      if (worn.has('shield') && dir !== 'right') {
-        const sx = dir === 'left' ? x + 3 : x - 17;
-        c.drawImage(hdIcon('SHIELD').canvas, sx, y - 9, 12, 12);
-      }
+      // 🛡️ 방패: 든 손 반대쪽 팔에 (옆을 보면 몸 뒤에 메서 살짝 보인다: 몸보다 먼저 그린다)
+      if (worn.has('shield') && !sideways) shield(x - 9.5);
 
       // 손에 든 것 (휘두르면 앞으로 돌아간다)
       if (held && held !== 'hand') {
@@ -12631,7 +12676,6 @@ const Render = {
         else c.fillText(holdEmoji(held), 0, 0);
         c.restore();
       }
-      if (worn.has('shield') && dir === 'right') c.drawImage(hdIcon('SHIELD').canvas, x - 15, y - 9, 12, 12);
       c.restore();
     });
 
