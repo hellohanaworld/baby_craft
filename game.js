@@ -526,9 +526,9 @@ function itemNames(def) {
 // Store — localStorage 래퍼 (기기 안에만 저장)
 // ============================================================
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
-const NET_URL = './net.js?v=37';
+const NET_URL = './net.js?v=38';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 209;
+const GAME_V = 210;
 const ART_V = 202; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -10343,6 +10343,9 @@ const AQ_ORDER = [0, 11, 1, 8, 2, 10, 3, 9, 4, 5, 6, 7]; // 넣는 차례대로 
 const AQ = { SNAPPER: 8, ROCK: 9, BEAK: 10, FLAT: 11 };
 const AQ_SIZE = [0.15, 0.2, 0.18, 0.18, 0.21, 0.23, 0.13, 0.25, 0.27, 0.22, 0.21, 0.27]; // 종류마다 몸길이 (수조 높이의 몇 배)
 const MORAY = { len: 0.78, fat: 0.092, leg: 64, seg: 36 }; // 🐍 곰치: 몸길이 · 그림 높이 (수조 높이의 몇 배), 한 굴에서 다음 굴까지 (초), 몸 마디 수
+// 🦈 사냥: 우럭 · 광어 · 곰치가 제 입보다 작은 물고기 (bite: 몸길이) 를 노린다. 수족관 안에 누가 있을 때만, keep 마리보다 많을 때만.
+// first 초 뒤 처음, 그다음 every 초마다. win: 잡을 확률 (나머지는 도망친다). 장면 (초): stalk 살금살금 → go 덮치기 → hit 꿀꺽 → end 제자리
+const HUNT = { keep: 10, first: 35, every: 150, win: 0.6, stalk: 2.3, go: 2.72, hit: 3, end: 7, eel: 99, bite: { [AQ.ROCK]: 0.185, [AQ.FLAT]: 0.185, eel: 0.205 } };
 const Aquarium = {
   on: false, img: {}, born: {}, last: {}, river: [], fins: {}, me: null, say: '', sayT: 0,
   count(k) { return clamp(Town.have('tank', k), 0, TANK_MAX[k]); },
@@ -10351,6 +10354,22 @@ const Aquarium = {
 
   // i 번째 물고기가 t 초에 있는 곳 (0~1: x 왼쪽→오른쪽, y 위→아래, z 앞→뒤). 같은 종류는 앞 친구를 조금 늦게 따라간다
   kind(i) { return AQ_ORDER[i % AQ_ORDER.length]; },
+  // 원근: z 는 유리에서 뒤로 간 거리. 멀수록 작아지고 (persp) 바닥은 지평선 (0.62) 쪽으로 올라간다. 자리 계산은 모두 유리 앞 높이 (바닥 0.965) 로 하고 그릴 때 (things) 바꾼다
+  persp(z) { return 1 / (1 + 0.72 * Math.max(0, z)); },
+  floorY(z) { return 0.62 + 0.345 * this.persp(z); },
+  toY(y, z) { return this.floorY(z) - (0.965 - y) * this.persp(z) ** 0.55; },
+  fromY(y, z) { return 0.965 - (this.floorY(z) - y) / this.persp(z) ** 0.55; },
+  // i 번째 물고기가 갈 수 있는 가장 먼 곳: 물고기가 많을수록 수조가 뒤로 길어진다 (이미 있던 물고기 자리는 안 바뀐다)
+  far(i) { return 0.8 + i * 0.066; },
+  fog(z) { return Math.min(0.62, 0.34 * z / (1 + 0.26 * z)); },
+  // 살아 있는 물고기 번호들. 먹힌 번호는 빈자리 (goneA: 0~25, goneB: 26~51 번 비트) 로 남아서, 줄어도 다른 물고기는 그대로다
+  slots(raw) {
+    const h = this.hunt;
+    if (h && !raw) return h.hit && this.mealAge(h) > HUNT.hit + 0.15 ? h.ids.filter(i => i !== h.prey) : h.ids;
+    const n = this.count('fish'), A = Town.have('tank', 'goneA'), B = Town.have('tank', 'goneB'), key = n + '|' + A + '|' + B;
+    if (this.slotKey !== key) { this.slotKey = key; this.slotL = []; for (let i = 0; this.slotL.length < n; i++) if (!(i < 26 ? A >> i & 1 : i < 52 ? B >> (i - 26) & 1 : 0)) this.slotL.push(i); }
+    return this.slotL;
+  },
   asp: 2.3, // 수조 폭 / 높이 (drawWater 가 적는다)
   // 배경 사진의 가로 자리 (0~1) → 화면 자리. 양옆 산호는 넓은 화면에서도 안 늘어난다
   reefX(b) { const e = Math.min(0.5, 0.56 / this.asp); return b < 0.31 ? b / 0.31 * e : b > 0.69 ? 1 - (1 - b) / 0.31 * e : e + (b - 0.31) / 0.38 * (1 - 2 * e); },
@@ -10375,7 +10394,7 @@ const Aquarium = {
     const o = this.tour(t - pal * 0.9 + r(3) * 60, P, n => {
       const w = h(n, 60), q = (this.rnd(i, 8) - 0.5) * 0.09;
       if (w < 0.24) return { x: 0.34 + h(n, 61) * 0.32 + q, y: 0.4 + h(n, 62) * 0.2 + q, z: 0, look: 1 }; // 유리 앞
-      if (w < 0.42) return { x: 0.3 + h(n, 61) * 0.4 + q, y: 0.79, z: 0.35 + h(n, 62) * 0.3, floor: 1 }; // 모래 위 조개
+      if (w < 0.42) return { x: 0.3 + h(n, 61) * 0.4 + q, y: 0.875, z: 0.35 + h(n, 62) * 0.3, floor: 1 }; // 모래 위 조개
       return h(n, 63) < 0.5 ? { x: this.reefX(0.285 + h(n, 61) * 0.02) + 0.05 + q * 0.4, y: 0.34 + h(n, 62) * 0.42, z: 0.45, side: -1 } : { x: this.reefX(0.715 - h(n, 61) * 0.02) - 0.05 + q * 0.4, y: 0.34 + h(n, 62) * 0.42, z: 0.45, side: 1 };
     }, 0.36);
     const { a, b, f, e, go } = o, there = clamp((e - go) / 0.6, 0, 1) * clamp((P - e) / 0.6, 0, 1), beat = (t * 1.15 + r(4)) % 3, hit = b.look ? 0 : there * (beat < 2 ? Math.max(0, Math.sin(beat * Math.PI * 2)) ** 6 : 0); // 톡톡 두 번, 쉬고
@@ -10384,15 +10403,15 @@ const Aquarium = {
   },
   // 🫓 광어: 모래를 덮고 눈만 내놓고 있다가 (b 1), 모래를 확 날리며 떠올라 (b 0) 바닥 위를 너울너울 간 다음 내려앉아 몸을 떨며 모래를 덮는다
   atFlat(i, t) {
-    const r = k => this.rnd(i, k), P = 19 + r(1) * 13, h = (n, k) => this.rnd(i * 53 + n % 9973, k), lane = Math.floor(i / AQ_KINDS.fish) % 4;
-    const o = this.tour(t + r(3) * 120, P, n => ({ x: 0.27 + h(n, 70) * 0.46, y: 0, z: 0.06 + (lane * 0.23 + h(n, 71) * 0.2) % 0.72 }), 0.17);
+    const r = k => this.rnd(i, k), P = 19 + r(1) * 13, h = (n, k) => this.rnd(i * 53 + n % 9973, k), lane = Math.floor(i / AQ_KINDS.fish) % 4, deep = 1 + 0.35 * lane;
+    const o = this.tour(t + r(3) * 120, P, n => ({ x: 0.27 + h(n, 70) * 0.46, y: 0, z: 0.06 + ((lane * 0.23 + h(n, 71) * 0.2) % 0.72) * deep }), 0.17);
     const { a, b, n, e, go, f } = o, x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f, up = Math.min(clamp(e / 0.7, 0, 1), clamp((go - e) / 1.1, 0, 1)), lift = 0.075 * up * up * (3 - 2 * up);
     const set = e - go; // 내려앉은 뒤 초
     const bury = e < go ? 1 - clamp(e / 0.32, 0, 1) : clamp((set - 0.35) / 2.1, 0, 1), wig = set > 0.2 && set < 2.3 ? Math.sin((set - 0.2) / 2.1 * Math.PI) : 0;
-    const way = m => { const A = { x: 0.27 + h(m, 70) * 0.46, z: 0.06 + (lane * 0.23 + h(m, 71) * 0.2) % 0.72 }, B = { x: 0.27 + h(m + 1, 70) * 0.46, z: 0.06 + (lane * 0.23 + h(m + 1, 71) * 0.2) % 0.72 }; return Math.atan2((B.z - A.z) * 0.36, -(B.x - A.x) * this.asp); };
+    const way = m => { const A = { x: 0.27 + h(m, 70) * 0.46, z: 0.06 + ((lane * 0.23 + h(m, 71) * 0.2) % 0.72) * deep }, B = { x: 0.27 + h(m + 1, 70) * 0.46, z: 0.06 + ((lane * 0.23 + h(m + 1, 71) * 0.2) % 0.72) * deep }; return Math.atan2((B.z - A.z) * 0.36, -(B.x - A.x) * this.asp); };
     let w0 = way(n - 1), w1 = way(n), dw = Math.atan2(Math.sin(w1 - w0), Math.cos(w1 - w0));
-    const floor = 0.962 - z * 0.15, sp = e < go ? 6 * (e / go) * (1 - e / go) / go : 0;
-    return { flat: 1, x, z, floor, y: floor - lift, yaw: w0 + dw * clamp(e / 0.8, 0, 1), bury, wig, lift, e, go, set, sx: a.x, sz: a.z, id: n, run: up, sp, dig: 0 };
+    const floor = 0.962, sp = e < go ? 6 * (e / go) * (1 - e / go) / go : 0;
+    return { flat: 1, x, z, floor, y: floor - lift, yaw: w0 + dw * clamp(e / 0.8, 0, 1), bury, wig, lift, e, go, set, sx: a.x, sz: a.z, id: n, run: up, sp, dig: 0, wait: P - e };
   },
   EEL: [8 / 2048, 520 / 1024, 2032 / 2048, 224 / 1024], // 곰치 몸 그림 자리, 아래턱 (경첩 px, py)
   JAW: { U: [8 / 2048, 790 / 1024, 350 / 2048, 130 / 1024], w: 350 / 2816, h: 130 / 310, px: 262 / 350, py: 12 / 130, x: 262 / 2816, y: 192 / 310, open: 0.36 },
@@ -10416,6 +10435,7 @@ const Aquarium = {
     this.wayKey = key;
     return this.way = { pts, start, end, len, d };
   },
+  onWay(w, q) { q = clamp(q, 0, w.len); let lo = 0, hi = w.pts.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (w.pts[m][2] <= q) lo = m; else hi = m; } const A = w.pts[lo], B = w.pts[hi], k = (q - A[2]) / Math.max(1e-6, B[2] - A[2]); return [A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k]; },
   moray(t) {
     const T0 = MORAY.leg, n = Math.floor(t / T0), e = t - n * T0, w = this.morayWay(n), L = MORAY.len, h = k => this.rnd(n % 9973 + 77, k), ez = (f) => { f = clamp(f, 0, 1); return f * f * (3 - 2 * f); };
     const swim = 40, go = 13; // 이때부터 헤엄 (초), 걸리는 초
@@ -10423,11 +10443,12 @@ const Aquarium = {
     const s1 = 8 + h(3) * 2, s2 = 24 + h(4) * 3, b1 = 31 + h(5) * 4;
     const shy = s => ez((e - s) / 0.28) * (1 - ez((e - s - 2.2) / 3)); // 놀라서 쏙 → 천천히 다시
     out *= 1 - 0.92 * Math.max(shy(s1), shy(s2));
-    const bite = ez((e - b1) / 0.16) * (1 - ez((e - b1 - 0.3) / 1.3)); // 덥석
+    let bite = ez((e - b1) / 0.16) * (1 - ez((e - b1 - 0.3) / 1.3)); // 덥석
     out += bite * L * 0.2;
+    if (this.hunt && this.hunt.by === HUNT.eel) { const H = this.mealAge(this.hunt), g = ez(H / 1.6) * (1 - ez((H - 5.2) / 1.8)); bite = ez((H - HUNT.go) / 0.24) * (1 - ez((H - HUNT.hit - 0.1) / 1.4)); out = out * (1 - g) + (L * 0.24 + bite * L * 0.28) * g; }
     const f = clamp((e - swim) / go, 0, 1), all = w.end + L * 1.12 - w.start, move = f * f * (3 - 2 * f), run = Math.min(1, f * 6, (1 - f) * 6);
     const head = w.start + out * (1 - move) + all * move, P = [], side = w.d; // 머리가 길의 어디까지 왔는지
-    const on = (q) => { q = clamp(q, 0, w.len); let lo = 0, hi = w.pts.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (w.pts[m][2] <= q) lo = m; else hi = m; } const A = w.pts[lo], B = w.pts[hi], k = (q - A[2]) / Math.max(1e-6, B[2] - A[2]); return [A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k]; };
+    const on = q => this.onWay(w, q);
     const S = MORAY.seg;
     for (let k = 0; k <= S; k++) {
       const u = k / S, q = head - u * L, [x, y] = on(q), [x2, y2] = on(q + 0.01), [x1, y1] = on(q - 0.01), dx = x2 - x1, dy = y2 - y1, l = Math.hypot(dx, dy) || 1;
@@ -10435,31 +10456,32 @@ const Aquarium = {
       const free = clamp((q - w.start) / 0.1, 0, 1), off = run * (0.008 + 0.034 * u) * Math.sin(u * 11 - e * 7.5) + (1 - run) * free * 0.012 * Math.sin(e * 1.1 + u * 5) * (1 - u);
       P.push([x + dy / l * off, y - dx / l * off]);
     }
-    return { P, side, run, gape: clamp(0.38 + 0.3 * Math.sin(t * 2.3) + bite * 1.2, 0.05, 1.25), out: head - w.start, headX: P[0][0] / this.asp, headY: P[0][1], bite };
+    return { P, side, run, gape: clamp(0.38 + 0.3 * Math.sin(t * 2.3) + bite * 1.2 - (this.hunt && this.hunt.by === HUNT.eel && this.hunt.hit && this.mealAge(this.hunt) > HUNT.hit + 0.08 ? 1.5 * (1 - ez((this.mealAge(this.hunt) - 4) / 1)) : 0), 0.05, 1.25), out: head - w.start, headX: P[0][0] / this.asp, headY: P[0][1], bite };
   },
   at(i, t) {
     const s = this.kind(i);
     if (s === AQ.FLAT) return this.atFlat(i, t);
     if (s === AQ.ROCK) return this.atRock(i, t);
     if (s === AQ.BEAK) return this.atBeak(i, t);
-    const n = Math.floor(i / AQ_KINDS.fish), sn = s === AQ.SNAPPER, r = k => this.rnd(s, k), q = k => this.rnd(i, k + 20) - 0.5, u = t - (sn ? n * 1.7 : (n % 2) * 2.6 + (n >> 1) * 23); // 둘씩 짝지어 다닌다
+    const n = Math.floor(i / AQ_KINDS.fish), sn = s === AQ.SNAPPER, r = k => this.rnd(s, k), q = k => this.rnd(i, k + 20) - 0.5, u = t - (sn ? n * 1.7 : (n % 2) * 2.6 + (n >> 1) * 23), far = sn ? 1.9 : this.far((n >> 1) * 24 + i % 12 + 6); // 둘씩 짝지어 다닌다
     // W: 헤엄친 만큼 가는 시간. 꼬리를 치고 스르르 미끄러지다 (빠름) 잠깐 멈춰 떠 있고 (느림), 가끔 휙 달아난다
     const o = 0.5 + r(6) * 0.35, gap = 19 + r(7) * 15, n0 = Math.floor(u / gap), e = clamp((u - n0 * gap) / 1.5, 0, 1);
     const W = u + 0.6 / o * Math.sin(u * o + r(8) * 6.28) + 0.3 / (o * 1.9) * Math.sin(u * o * 1.9 + r(9) * 6.28) + 2.4 * (n0 + e * e * (3 - 2 * e));
-    const w = 0.1 + r(1) * 0.09, z = clamp(0.5 + 0.42 * Math.sin(W * w * 0.8 + r(5) * 6.28) + q(3) * 0.4, 0, 1);
+    const w = (0.1 + r(1) * 0.09) / (1 + 0.16 * (far - 1)), z = clamp(far * (0.5 + 0.48 * Math.sin(W * w * 0.8 + r(5) * 6.28 + (n >> 1) * 2.4)) + q(3) * 0.4, 0, far);
     // 가운데는 고르게 지나가고 끝에서 돈다. 맨 뒤 (산호 뒤)에 있을 때는 끝까지 안 가서, 산호에 다 가려지는 일이 없다 (세면 늘 그 수)
-    const x = 0.29 * Math.asin(0.97 * Math.sin(W * w * 1.3 + r(2) * 6.28 + 0.6 * Math.sin(W * w * 0.43 + r(3) * 6.28))) + q(1) * 0.06, back = clamp((z - 0.5) / 0.22, 0, 1);
+    const x = 0.29 * Math.asin(0.97 * Math.sin(W * w * 1.3 + r(2) * 6.28 + 0.6 * Math.sin(W * w * 0.43 + r(3) * 6.28))) + q(1) * 0.06, back = clamp((z - 0.5) / 0.22, 0, 1), deep = clamp((z - 1.2) / 1.5, 0, 1);
     // 가끔 바닥으로 내려가 모래를 콕콕 뒤진다 (dig 0~1). 떠 있을 때도 살짝 오르내린다
     const dig = Math.max(0, Math.sin(u * (0.07 + r(10) * 0.04) + r(11) * 6.28)) ** (sn ? 5 : 12), y = clamp((sn ? 0.5 : 0.14 + ((s * 5) % 8) / 8 * 0.52) + 0.08 * Math.sin(W * w * 1.7 + r(4) * 6.28) + 0.009 * Math.sin(u * 0.9 + i) + q(2) * 0.26, 0.09, 0.76);
-    return { x: 0.5 + x * (1 - 0.42 * back * back * (3 - 2 * back)), z, y: y + (0.8 - y) * 0.9 * dig + 0.006 * dig * Math.sin(u * 5), dig };
+    return { x: 0.5 + x * (1 - 0.42 * back * back * (3 - 2 * back)) * (1 - 0.2 * deep), z, y: y + (0.89 - y) * 0.9 * dig + 0.006 * dig * Math.sin(u * 5), dig };
   },
   swim(i, t) {
     const a = this.at(i, t - 0.05), b = this.at(i, t + 0.05), p = this.at(i, t), vx = (b.x - a.x) * 25, vz = (b.z - a.z) * 6, vy = (b.y - a.y) * 10;
-    const k = this.drop('fish', i, 2.4);
+    const k = this.drop('fish', i, 2.4), m = this.meal;
+    if (k < 1) p.z *= k; // 물 앞쪽에 퐁당, 그다음 제 깊이로
     if (p.flat) return this.swimFlat(i, p, k);
     const o = { ...p, y: p.y * k - 0.12 * (1 - k), yaw: p.yaw ?? Math.atan2(vz, -vx), v: Math.hypot(vx, vz), tilt: clamp(vy * 0.7, -0.38, 0.38) + 0.32 * p.dig + (p.lean || 0) };
-    const m = this.meal;
     if (this.leave && this.leave.fish === i) return this.toExit(o, this.leave);
+    if (this.hunt) return this.toHunt(o, this.hunt, i);
     return m && m.fish === i ? this.toMeal(o, m, i) : o;
   },
   // 광어: 새로 넣으면 팔랑팔랑 내려앉고, 바다로 갈 때는 모래에서 떠올라 나간다
@@ -10467,6 +10489,7 @@ const Aquarium = {
     const o = { ...p, v: 0.3, tilt: 0 };
     if (k < 1) { o.y = p.floor * k - 0.12 * (1 - k); o.lift = p.floor - o.y; o.bury = 0; o.run = 1; o.wig = 0; o.x += Math.sin(k * 14) * 0.02 * (1 - k); o.dust = 0; }
     const l = this.leave;
+    if (this.hunt && this.hunt.by === i) return this.pounce(o, this.hunt);
     if (l && l.fish === i) { const e = this.mealAge(l), f = clamp(e / 1.5, 0, 1), q = f * f * (3 - 2 * f); o.x += (0.88 + 0.3 * clamp((e - 1.1) / (FREE.gone - 1.1), 0, 1) ** 1.4 - o.x) * q; o.y += (0.72 - o.y) * q; o.lift = Math.max(0, o.floor - o.y); o.bury = Math.min(o.bury, 1 - clamp(e / 0.3, 0, 1)); o.run = q; o.yaw += Math.atan2(Math.sin(Math.PI - o.yaw), Math.cos(Math.PI - o.yaw)) * q; }
     return o;
   },
@@ -10476,7 +10499,7 @@ const Aquarium = {
     if (!m.side) m.side = o.x < q.x ? -1 : 1;
     const ease = f => { f = clamp(f, 0, 1); return f * f * (3 - 2 * f); }, k = e < MEAL.go ? ease(e / MEAL.go) : e < MEAL.end ? 1 : 1 - ease((e - MEAL.end) / (MEAL.back - MEAL.end));
     const eat = e >= MEAL.go && e < MEAL.end, f = eat ? ((e - MEAL.go) / (MEAL.end - MEAL.go) * MEAL.left.length) % 1 : 0, peck = eat ? Math.sin(f * Math.PI) ** 4 * 0.022 : 0;
-    const x = q.x + m.side * (sz * 0.4 / asp + 0.012 * this.mealLeft(m) - peck), y = 0.965 - q.z * 0.15 - 0.03 - 0.02 * this.mealLeft(m) - sz * 0.18 + peck * 0.8, z = Math.min(q.z, 0.6), yaw = m.side > 0 ? 0 : Math.PI;
+    const x = q.x + m.side * (sz * 0.5 * this.persp(q.z) / asp + 0.012 * this.mealLeft(m) - peck), y = 0.965 - 0.03 - 0.02 * this.mealLeft(m) - sz * 0.18 + peck * 0.8, z = q.z, yaw = m.side > 0 ? 0 : Math.PI;
     let d = yaw - o.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
     return { x: o.x + (x - o.x) * k, y: o.y + (y - o.y) * k, z: o.z + (z - o.z) * k, yaw: o.yaw + d * Math.min(1, k * 1.6), v: o.v + (1.1 - o.v) * k, tilt: o.tilt + ((eat ? 0.42 + peck * 9 : 0.3) - o.tilt) * k };
   },
@@ -10485,6 +10508,51 @@ const Aquarium = {
     const e = this.mealAge(l), f = clamp(e / 1.5, 0, 1), k = f * f * (3 - 2 * f), x = 0.88 + 0.3 * clamp((e - 1.1) / (FREE.gone - 1.1), 0, 1) ** 1.4;
     let d = Math.PI - o.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
     return { x: o.x + (x - o.x) * k, y: o.y + (0.72 - o.y) * k, z: o.z + (0.25 - o.z) * k, yaw: o.yaw + d * Math.min(1, k * 1.8), v: 1.6, tilt: o.tilt * (1 - k) };
+  },
+  // 🦈 사냥 준비: 만나는 자리 q (유리 앞 높이로), 덮치는 쪽 dir
+  meet(h, t) {
+    const a = this.asp, prey = this.at(h.prey, t + HUNT.hit);
+    if (h.by === HUNT.eel) { const w = this.morayWay(Math.floor(t / MORAY.leg)), [x, y] = this.onWay(w, w.start + MORAY.len * 0.52); h.dir = w.d; h.q = { x: (x + w.d * 0.02) / a, y: this.fromY(y, 0.6), z: 0.6 }; return; }
+    const p = this.at(h.by, t);
+    if (p.flat) { const L = AQ_SIZE[AQ.FLAT] * 1.4 * this.persp(p.z), c = Math.cos(p.yaw); h.dir = c > 0 ? -1 : 1; h.q = { x: p.x - (c * L * 0.5 + Math.sign(c) * 0.05) / a, y: 0.875, z: clamp(p.z - 0.1, 0, 2) }; return; }
+    h.q = { x: clamp(prey.x, 0.34, 0.66), y: clamp(prey.y, 0.35, 0.8), z: clamp(prey.z, 0.1, 0.6) }; h.dir = p.x < h.q.x ? 1 : -1;
+  },
+  toHunt(o, h, i) {
+    const e = this.mealAge(h), q = h.q, a = this.asp, ease = f => { f = clamp(f, 0, 1); return f * f * (3 - 2 * f); }, way = h.dir > 0 ? Math.PI : 0;
+    const go = (x, y, z, k, v, tilt, yk = k) => { let d = way - o.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); return { ...o, dig: 0, x: o.x + (x - o.x) * k, y: o.y + (y - o.y) * k, z: o.z + (z - o.z) * k, yaw: o.yaw + d * Math.min(1, yk * 1.6), v: o.v + (v - o.v) * k, tilt: o.tilt + (tilt - o.tilt) * k }; };
+    if (i === h.prey) { // 아무것도 모르고 다가오다가, 들키면 휙 달아난다
+      const dash = h.hit ? 0 : 1 - (1 - clamp((e - HUNT.go - 0.06) / 0.7, 0, 1)) ** 3, k = e < 4 ? ease(e / 2.2) : 1 - ease((e - 4) / 2.8);
+      const p = go(q.x + h.dir * dash * 0.34 / a, q.y - dash * 0.16 + 0.006 * Math.sin(e * 3), q.z, k, 0.25 + (dash > 0 && dash < 0.98 ? 2.2 : 0), -0.3 * h.dir * h.dir * (dash > 0 && dash < 0.95 ? 1 : 0));
+      p.gulp = h.hit ? 1 - clamp((e - HUNT.hit + 0.02) / 0.14, 0, 1) : 1;
+      return p;
+    }
+    const s = AQ_SIZE[this.kind(i)] * 1.25 * this.persp(q.z);
+    if (i === h.by) { // 뒤에서 살금살금 → 확 덮친다 → 꿀꺽 → 바위로
+      const pl = AQ_SIZE[this.kind(h.prey)] * 1.25 * this.persp(q.z), lunge = ease((e - HUNT.go) / (HUNT.hit - HUNT.go)), k = e < 4.3 ? ease(e / HUNT.stalk) : 1 - ease((e - 4.3) / 2.6), chew = e > HUNT.hit && e < 4.3 && h.hit ? Math.sin((e - HUNT.hit) * 14) * 0.06 : 0;
+      return go(q.x - h.dir * (s * 0.42 + (pl * 0.4 + 0.17) * (1 - lunge)) / a, q.y + 0.012, q.z, k, e > HUNT.go && e < HUNT.hit ? 2.6 : 0.12, chew);
+    }
+    // 다른 물고기들은 깜짝 놀라 흩어졌다 돌아온다
+    const f = e - HUNT.go; if (f < 0 || f > 3.4) return o;
+    const dx = (o.x - q.x) * a, dy = o.y - q.y, dd = Math.hypot(dx, dy, (o.z - q.z) * 0.5) || 1, away = 0.17 * Math.exp(-((dd / 0.5) ** 2)) * ease(f / 0.35) * (1 - ease((f - 0.9) / 2.5));
+    return { ...o, x: o.x + dx / dd * away / a, y: Math.min(0.9, o.y + dy / dd * away), v: o.v + (f < 0.5 ? 9 * away : 0) };
+  },
+  // 광어: 모래 속에서 기다리다가 확 솟아올라 문다. 그 자리에 내려앉아 다시 모래를 덮는다
+  pounce(o, h) {
+    const e = this.mealAge(h), f = e - HUNT.go, ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+    if (f < 0) return { ...o, bury: 1, lift: 0, wig: 0, run: 0, e: 99, set: 99, y: o.floor };
+    const up = ease(f / 0.26) * (1 - ease((f - 0.7) / 0.9)), lift = 0.085 * up, set = f - 1.6;
+    return { ...o, x: o.x - Math.cos(o.yaw) * 0.05 * up / this.asp, lift, y: o.floor - lift, e: f, set, sx: o.x, sz: o.z, run: up, wig: set > 0 && set < 2.1 ? Math.sin(set / 2.1 * Math.PI) : 0, bury: set < 0.2 ? 1 - clamp(f / 0.2, 0, 1) : clamp((set - 0.2) / 1.8, 0, 1) };
+  },
+  // 🖥️ 누가 누구를 노릴지: 준비된 사냥꾼 중에서, 가장 가까이 있는 작은 물고기를 → 알릴 숫자 (번째 · 먹이 · 사냥꾼)
+  pickHunt() {
+    const t = this.now(), ids = this.slots(true).filter(i => i < 52), e = t % MORAY.leg, H = ids.filter(i => { const k = this.kind(i); return k === AQ.ROCK || (k === AQ.FLAT && (p => p.set > 2.6 && p.wait > HUNT.end + 1 && p.z < 1.3)(this.atFlat(i, t))); });
+    if (e > 6 && e < 30) H.push(HUNT.eel, HUNT.eel);
+    for (; H.length;) {
+      const by = H.splice(Math.floor(Math.random() * H.length), 1)[0], eel = by === HUNT.eel, max = HUNT.bite[eel ? 'eel' : this.kind(by)], me = eel ? (w => ({ x: w.d > 0 ? 0.25 : 0.75, y: 0.7, z: 0.6 }))(this.morayWay(Math.floor(t / MORAY.leg))) : this.at(by, t);
+      const L = ids.filter(i => i !== by && AQ_SIZE[this.kind(i)] <= max).map(i => { const p = this.at(i, t); return { i, d: Math.hypot((p.x - me.x) * this.asp, p.y - me.y, p.z - me.z) }; }).sort((a, b) => a.d - b.d);
+      if (L.length) return (Math.floor(Town.have('tank', 'hunt') / 10000) % 2e5 + 1) * 10000 + L[0].i * 100 + by;
+    }
+    return 0;
   },
   mealAge(m) { return (performance.now() - m.t0) / 1000; },
   // 먹히는 조개의 남은 크기 (0 = 다 먹었다)
@@ -10496,6 +10564,7 @@ const Aquarium = {
     if (on && !Multi.visiblePeers().length) return;
     const seen = this.on || this.friends().length > 0;
     if (seen && !this.seen) this.firstT = Math.max(now + MEAL_SEC.first * 1000, (this.fedT || 0) + MEAL_SEC.gap * 1000);
+    if (seen && !this.seen) this.huntT = Math.max(now + HUNT.first * 1000, (this.huntedT || 0) + HUNT.every * 1000);
     if (!seen) this.firstT = 0;
     this.seen = seen;
     const bad = e => console.warn('[Aquarium] 쓰기 실패', e), local = (k, d) => { Town.prog.tank = { ...(Town.prog.tank || {}), [k]: Math.max(0, Town.have('tank', k) + d) }; };
@@ -10506,11 +10575,25 @@ const Aquarium = {
     else if (free && nf <= FREE.keep) down('free');
     if (now < (this.sceneT || 0)) return; // 앞 장면이 끝난 다음에
     if (nf && ns && (now >= this.ateT + (seen ? MEAL_SEC.near : MEAL_SEC.far) * 1000 || (this.firstT && now >= this.firstT))) { this.ateT = this.fedT = now; this.firstT = 0; show('eat', 'shell', MEAL.end); }
+    else if (seen && nf > HUNT.keep && now >= this.huntT && this.slots(true)[nf - 1] < 52) {
+      const v = this.pickHunt();
+      this.huntT = now + (v ? HUNT.every : 5) * 1000;
+      if (v) {
+        const add = (k, d) => { if (on) Multi.net.addTown('tank', k, d, 2e9).catch(bad); else local(k, d); }, p = Math.floor(v / 100) % 100;
+        this.huntedT = now; this.sceneT = now + HUNT.end * 1000 + 3500;
+        add('hunt', v - Town.have('tank', 'hunt'));
+        if (this.caught(v)) setTimeout(() => { add(p < 26 ? 'goneA' : 'goneB', 2 ** (p % 26)); down('fish'); }, HUNT.hit * 1000 + 400);
+        console.log(`[Aquarium] 사냥: ${v % 100 === HUNT.eel ? '곰치' : v % 100}번이 ${p}번을 ${this.caught(v) ? '꿀꺽' : '놓침'} (${nf}마리)`);
+      }
+    }
+    // 빈자리가 많이 쌓이면 아무도 없을 때 번호를 다시 매긴다
+    else if (!seen && nf && this.slots(true)[nf - 1] - nf > 10) { for (const k of ['goneA', 'goneB']) if (Town.have('tank', k)) { if (on) Multi.net.setTown('tank', k, 0).catch(bad); else local(k, -Town.have('tank', k)); } this.sceneT = now + 5000; }
     else if (free && nf > FREE.keep && now >= (this.outT || 0)) { this.outT = now + FREE.sec * 1000 - 500; show('out', 'fish', FREE.gone); }
   },
+  caught(v) { return this.rnd(Math.floor(v / 10000), 88) < HUNT.win; },
   // 이번에 먹을 물고기: 쪼아 먹는 줄돔 · 도미가 있으면 자주 그 물고기가, 납작한 광어는 빼고
   eater(id) {
-    const n = this.count('fish'), all = Array.from({ length: n }, (_, i) => i), best = all.filter(i => [AQ.BEAK, AQ.SNAPPER].includes(this.kind(i))), rest = all.filter(i => this.kind(i) !== AQ.FLAT), L = best.length && this.rnd(id, 71) < 0.7 ? best : rest.length ? rest : all;
+    const all = this.slots(), best = all.filter(i => [AQ.BEAK, AQ.SNAPPER].includes(this.kind(i))), rest = all.filter(i => this.kind(i) !== AQ.FLAT), L = best.length && this.rnd(id, 71) < 0.7 ? best : rest.length ? rest : all;
     return L[Math.floor(this.rnd(id, 70) * L.length)];
   },
   // i 번째 조개 자리: 모래 위에 골고루
@@ -10530,17 +10613,33 @@ const Aquarium = {
     const out = Town.have('tank', 'out');
     if (this.leave && this.mealAge(this.leave) > FREE.gone + 4) this.leave = null;
     if (fresh && out !== this.outId && this.count('fish')) {
-      const i = this.count('fish') - 1; // 줄어들면 맨 뒤 물고기가 없어지니 그 물고기가 간다
+      const i = this.slots().slice(-1)[0]; // 줄어들면 맨 뒤 물고기가 없어지니 그 물고기가 간다
       this.leave = { t0: now, fish: i };
       this.river.push({ t0: now + FREE.gone * 850, s: this.kind(i) });
       if (this.on) this.tell(tr('🌊 물고기가 바다로 돌아가요. 안녕! 👋', '🌊 A fish is going home to the sea. Bye! 👋'));
     }
     this.outId = out;
+    const hv = Town.have('tank', 'hunt'), H = this.hunt;
+    if (H && this.on) {
+      const e = this.mealAge(H);
+      if (!H.snd && e > HUNT.go) { H.snd = 1; Sfx.plop(); }
+      if (!H.told && e > HUNT.hit + 0.1) {
+        H.told = 1; if (H.hit) Sfx.munch(); else Sfx.soft();
+        const eel = H.by === HUNT.eel, flat = !eel && this.kind(H.by) === AQ.FLAT;
+        this.tell(H.hit ? tr(`😮 ${eel ? '곰치가' : flat ? '광어가' : '우럭이'} 작은 물고기를 꿀꺽!`, `😮 The ${eel ? 'moray eel' : flat ? 'flounder' : 'rockfish'} gulped a little fish!`) : tr('💨 휴! 작은 물고기가 도망쳤어요!', '💨 Phew! The little fish got away!'));
+      }
+    }
+    if (H && this.mealAge(H) > HUNT.end) this.hunt = null;
+    if (fresh && hv !== this.huntId && hv) {
+      const prey = Math.floor(hv / 100) % 100, by = hv % 100, ids = this.slots(true).slice();
+      if (ids.includes(prey) && (by === HUNT.eel || ids.includes(by))) { const h = { t0: now, prey, by, ids, hit: this.caught(hv) }; this.meet(h, this.now()); this.meal = null; this.hunt = h; }
+    }
+    this.huntId = hv;
     for (const k of ['fish', 'shell']) {
       const n = this.count(k), l = this.last[k];
       if (k === 'shell' && l != null && n < l && this.meal) this.meal.done = true; // 서버가 줄였다
       if (k === 'fish' && l != null && n < l && this.leave) this.leave.done = true;
-      if (l != null && n > l && n - l < 4) for (let i = l; i < n; i++) this.born[k + i] = performance.now();
+      if (l != null && n > l && n - l < 4) for (let i = l; i < n; i++) this.born[k + (k === 'fish' ? this.slots(true)[i] : i)] = performance.now();
       this.last[k] = n;
     }
   },
@@ -10640,6 +10739,10 @@ const Aquarium = {
     void main(){
       if (M < .5) { // 뒤 (M 0) · 산호만 다시 (M .3: 물고기가 산호 뒤로 지나가게): 산호와 모래 사진 + 물결 · 햇살 · 바닥의 물빛. 넓은 화면에서는 가운데 빈 물만 늘인다
         float e = min(.5, S.y / S.x * .56), x = v.x < e ? v.x / e * .31 : v.x > 1. - e ? 1. - (1. - v.x) / e * .31 : .31 + (v.x - e) / max(.001, 1. - 2. * e) * .38;
+        if (M > .1 && M < .25) { // 멀리 있는 산호: U 바깥 끝, 크기, 바닥, 흐림 (G.x 1 이면 왼쪽 오른쪽을 바꿔서)
+          float d = (min(v.x, 1. - v.x) - U.x) / (U.y * e) * .31, y = .95 - (U.z - v.y) / U.y; if (d < 0. || d > .31 || y < .01 || y > .99) discard;
+          vec2 f = vec2((v.x < .5) == (G.x < .5) ? d : 1. - d, y); f += vec2(sin(y * 22. + t * .8), 0.) * .0013;
+          float al = texture2D(Y, f).r * smoothstep(0., .05, d) * smoothstep(.99, .9, y) * N; gl_FragColor = vec4(mix(texture2D(X, f).rgb, vec3(.03, .33, .56), U.w) * al, al); return; }
         vec2 q = vec2(x, v.y); q += vec2(sin(v.y * 22. + t * .9), cos(v.x * 17. + t * .7)) * .0013;
         vec3 c = texture2D(X, clamp(q, .002, .998)).rgb;
         float a = S.x / S.y, sand = smoothstep(.7, .86, v.y), dy = max(.03, v.y - .62);
@@ -10699,24 +10802,36 @@ const Aquarium = {
   },
   // 수조 안에 그릴 것들 (뒤 → 앞)
   things(t) {
-    const L = [], nf = this.count('fish'), ns = this.count('shell');
+    const L = [], ids = this.slots().slice(), ns = this.count('shell');
     const m = this.meal, left = m ? this.mealLeft(m) : 1;
     for (let i = 0; i < Math.max(ns, m && left ? m.shell + 1 : 0); i++) {
       const bit = m && m.shell === i && !(m.done && i < ns), sc = bit ? left : 1;
       if (!sc) continue;
-      const r = this.rest(i), y = 0.965 - r.z * 0.15, sh = bit && sc < 1 ? Math.sin(performance.now() / 28) * 0.0022 : 0;
+      const r = this.rest(i), y = this.floorY(r.z), sh = bit && sc < 1 ? Math.sin(performance.now() / 28) * 0.0022 : 0;
       L.push({ k: 'shell', i, s: (i + (i >> 3) * 3) % AQ_KINDS.shell, x: r.x + sh, y: y * r.k - 0.1 * (1 - r.k), floor: y, z: r.z, size: 0.125 * (1 - r.z * 0.38) * sc });
     }
     const lv = this.leave, going = lv && this.mealAge(lv) < FREE.gone;
-    for (let i = 0; i < Math.max(nf, going ? lv.fish + 1 : 0); i++) { if (lv && lv.fish === i && !going && !(lv.done && i < nf)) continue; const p = this.swim(i, t), s = this.kind(i); if (p.flat && p.lift < 0.004) p.z = Math.min(1.2, p.z + 0.2); L.push({ k: 'fish', i, s, ...p, size: AQ_SIZE[s] * (1.25 - 0.3 * clamp((nf - 12) / 18, 0, 1) - 0.13 * clamp((nf - 30) / 20, 0, 1)) * (1.1 - p.z * 0.45) * (0.92 + this.rnd(i, 9) * 0.16) }); }
+    if (going && !ids.includes(lv.fish)) ids.push(lv.fish);
+    for (const i of ids) {
+      if (lv && lv.fish === i && !going && !lv.done) continue;
+      const p = this.swim(i, t), s = this.kind(i), k = this.persp(p.z);
+      p.y = this.toY(p.y, p.z);
+      if (p.flat) { p.floor = this.floorY(p.z) - 0.003; p.lift = Math.max(0, p.floor - p.y); p.ord = p.lift < 0.004 ? p.z + 0.2 : p.z; }
+      L.push({ k: 'fish', i, s, ...p, size: AQ_SIZE[s] * 1.25 * k * (0.92 + this.rnd(i, 9) * 0.16) * (p.gulp ?? 1) });
+    }
+    // 멀리 있는 산호: 수조가 깊어질수록 하나씩 나타난다
+    const nf = this.count('fish'), to = this.far(nf); this.deep = this.deep ? this.deep + (to - this.deep) * 0.02 : to;
+    if (this.img.reef) for (const [z, x, sw] of [[1.9, 0.165, 0], [3.1, 0.245, 1]]) { const al = clamp((this.deep - z + 0.15) / 0.5, 0, 1); if (al) L.push({ k: 'reef2', z, x, sw, al }); }
     if (this.img.reef) L.push({ k: 'reef', z: 0.72 });
     if (this.img.fish2) L.push({ k: 'moray', z: 0.721, ...this.moray(t) }); // 산호 바로 뒤: 굴에서 나온 만큼만 보인다
-    const top = o => (going && o.k === 'fish' && o.i === lv.fish ? 2 : m && ((o.k === 'fish' && o.i === m.fish) || (o.k === 'shell' && o.i === m.shell && !m.done)) && this.mealAge(m) > 1.2 && this.mealAge(m) < MEAL.end + 0.8 ? (o.k === 'fish' ? 2 : 1) : 0); // 먹는 물고기와 조개는 가려지지 않게 맨 앞에
-    return L.sort((a, b) => top(a) - top(b) || b.z - a.z);
+    const hu = this.hunt, act = hu && this.mealAge(hu) > 0.8 && this.mealAge(hu) < 5;
+    const top = o => (act && o.k === 'fish' && (o.i === hu.prey || o.i === hu.by) ? (o.i === hu.by ? 2 : 1) : going && o.k === 'fish' && o.i === lv.fish ? 2 : m && ((o.k === 'fish' && o.i === m.fish) || (o.k === 'shell' && o.i === m.shell && !m.done)) && this.mealAge(m) > 1.2 && this.mealAge(m) < MEAL.end + 0.8 ? (o.k === 'fish' ? 2 : 1) : 0); // 먹는 물고기와 조개는 가려지지 않게 맨 앞에
+    return L.sort((a, b) => top(a) - top(b) || (b.ord ?? b.z) - (a.ord ?? a.z));
   },
   // 먹는 동안 카메라가 다가간다 { x, y, w } (물 그림의 0~1, w 보이는 폭 · 높이 비율)
   zoom() {
-    const m = this.meal;
+    const m = this.meal, h = this.hunt;
+    if (h) { const e = this.mealAge(h), f = clamp(Math.min((e - 0.5) / 1.9, (HUNT.end - e) / 2), 0, 1), w = 1 / (1 + 0.8 * f * f * (3 - 2 * f)); return { w, x: clamp(h.q.x - w / 2, 0, 1 - w), y: clamp(this.toY(h.q.y, h.q.z) - w / 2, 0, 1 - w) }; }
     if (!m) return { x: 0, y: 0, w: 1 };
     const e = this.mealAge(m), q = this.rest(m.shell), f = clamp(Math.min((e - 0.6) / 2.2, (MEAL.back - e) / 2), 0, 1), w = 1 / (1 + 0.95 * f * f * (3 - 2 * f));
     return { w, x: clamp(q.x - w / 2, 0, 1 - w), y: clamp(0.78 - w / 2, 0, 1 - w) };
@@ -10754,13 +10869,13 @@ const Aquarium = {
     gl.clearColor(0.02, 0.2, 0.38, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     if (this.tex('bg')) draw(0, this.tex('bg'), [0.5, 0.5, 1, 1]);
     for (const o of this.things(t)) {
-      const fog = o.z * 0.42, blur = o.z * 1.1 - 0.4;
+      const fog = this.fog(o.z), blur = Math.min(1, o.z * 0.6 - 0.2);
       if (o.k === 'fish') {
         const two = o.s > 7, sheet = this.tex(two ? 'fish2' : 'fish'), cell = two ? o.s - 8 : o.s;
         if (!sheet) continue;
         if (o.flat) { this.drawFlounder(o, draw, sheet, a, t); continue; }
         const b = this.body(o), c = Math.cos(b.yaw), s = Math.sin(b.yaw), c2 = Math.sign(c || 1) * Math.max(0.07, Math.abs(c) ** 0.7), L = o.size * 1.18;
-        draw(3, null, [o.x, 0.93 - o.z * 0.13, L / a * 0.9, 0.035], { a: 0.2 * o.y });
+        draw(3, null, [o.x, this.floorY(o.z) - 0.02, L / a * 0.9, 0.05 * this.persp(o.z)], { a: 0.2 * o.y });
         draw(1, sheet, [o.x, o.y, L / a, L], { F: [c2, b.ph % 6.28318, b.amp, s * 0.75], G: [o.tilt * -Math.sign(c), fog, Math.max(0, blur), b.bend], U: [(cell % 4) / 4 + 0.002, (cell >> 2) / 2 + 0.004, 0.246, 0.492] });
       } else if (o.k === 'shell') {
         if (!this.tex('shell')) continue;
@@ -10768,11 +10883,18 @@ const Aquarium = {
         draw(2, this.tex('shell'), [o.x, o.y - o.size * 0.4, o.size / a * (o.i % 2 ? -1 : 1), o.size], { F: [0, 0, 0, 0], G: [0, fog * 0.6, blur, 0], U: [(o.s % 4) / 4 + 0.002, (o.s >> 2) / 2 + 0.004, 0.246, 0.492] });
       } else if (o.k === 'moray') {
         if (this.tex('fish2')) this.drawMoray(o, draw, a);
+      } else if (o.k === 'reef2') {
+        if (!this.tex('bg') || !this.tex('reef')) continue;
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tex('reef')); gl.activeTexture(gl.TEXTURE0);
+        draw(0.2, this.tex('bg'), [0.5, 0.5, 1, 1], { a: o.al, G: [o.sw, 0, 0, 0], U: [o.x, this.persp(o.z) * 1.1, this.floorY(o.z) + 0.004, this.fog(o.z) * 1.15] });
       } else if (this.tex('bg') && this.tex('reef')) {
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tex('reef')); gl.activeTexture(gl.TEXTURE0);
         draw(0.3, this.tex('bg'), [0.5, 0.5, 1, 1]);
       }
     }
+    // 사냥: 덮칠 때 물방울이 확
+    const hu = this.hunt, hf = hu ? this.mealAge(hu) - HUNT.hit + 0.12 : -1;
+    if (hf > 0 && hf < 1.6) { const x = hu.q.x, y = this.toY(hu.q.y, hu.q.z); for (let k = 0; k < 20; k++) { const g = 1 - Math.exp(-hf * 5), an = this.rnd(k, 45) * 6.283, d = (0.02 + 0.075 * this.rnd(k, 46)) * g, q = 0.005 + this.rnd(k, 47) * 0.011; draw(4, null, [x + Math.cos(an) * d / a, y + Math.sin(an) * d * 0.7 - hf * hf * 0.07, q * 2 / a, q * 2], { a: 0.9 * (1 - hf / 1.6) }); } }
     // 공기 방울: 산호 사이 두 곳 + 새로 들어온 친구
     for (let i = 0; i < 26; i++) {
       const f = (t * (0.13 + this.rnd(i, 31) * 0.07) + this.rnd(i, 30)) % 1, side = i % 2 ? 0.17 * 1.78 / a : 1 - 0.15 * 1.78 / a, r = (0.008 + this.rnd(i, 32) * 0.012) * (0.7 + f * 0.6);
@@ -10788,13 +10910,13 @@ const Aquarium = {
     const L = o.size * 1.12, U = [3 / 4 + 0.002, 0.004, 0.246, 0.492], wave = 0.13 * o.run + 0.05 * o.wig, ph = t * (o.wig ? 26 : 7.5) + o.i;
     if (o.lift > 0.002) draw(3, null, [o.x, o.floor + 0.006, L / a * (0.9 + o.lift), L * 0.3], { a: 0.42 * clamp(1 - o.lift * 4, 0.2, 1) });
     else if (o.bury > 0) draw(3, null, [o.x, o.floor + 0.008, L / a * 0.86, L * 0.3], { a: 0.2 * o.bury }); // 볼록한 모래
-    draw(5, sheet, [o.x, o.y, L, 0], { F: [Math.cos(o.yaw), Math.sin(o.yaw), ph % 6.28318, wave], G: [o.bury, o.z * 0.2, (t * (3 + 9 * Math.max(o.run, o.wig))) % 6.28318, a], U });
+    draw(5, sheet, [o.x, o.y, L, 0], { F: [Math.cos(o.yaw), Math.sin(o.yaw), ph % 6.28318, wave], G: [o.bury, this.fog(o.z) * 0.6, (t * (3 + 9 * Math.max(o.run, o.wig))) % 6.28318, a], U });
     // 모래: 확 떠오를 때, 갈 때 뒤로 살짝, 내려앉아 덮을 때 양옆으로
     const puff = (x, y, s, al, k) => { if (al > 0.01) draw(8, null, [x, y, s / a, s * 0.62], { a: al, U: [k * 3.7, k * 1.3, 1, 1] }); };
     const r = (k, j) => this.rnd(o.i * 7 + o.id % 997 + k, 100 + j);
     if (o.dust === 0) return;
-    if (o.e < 2.6) for (let k = 0; k < 16; k++) { const f = o.e / (1.5 + r(k, 1) * 1.1); if (f >= 1) continue; const g = 1 - (1 - f) ** 2.6, an = r(k, 2) * 6.283; puff(o.sx + Math.cos(an) * (0.02 + 0.085 * g * (0.5 + r(k, 3))) * 2.2 / a, 0.962 - o.sz * 0.15 + Math.sin(an) * 0.022 - g * (0.02 + 0.075 * r(k, 4)) + f * f * 0.03, L * (0.22 + 0.5 * g), 0.62 * (1 - f) ** 1.3, k); }
-    if (o.e < 1.3) for (let k = 0; k < 22; k++) { const f = o.e / (0.6 + r(k, 5) * 0.6), an = r(k, 6) * 6.283; if (f < 1) puff(o.sx + Math.cos(an) * f * 0.1 * 2.2 / a, 0.96 - o.sz * 0.15 - Math.sin(f * Math.PI) * (0.03 + 0.08 * r(k, 7)), 0.009 + r(k, 8) * 0.008, 0.95 * (1 - f), k + 30); } // 모래알
+    if (o.e < 2.6) for (let k = 0; k < 16; k++) { const f = o.e / (1.5 + r(k, 1) * 1.1); if (f >= 1) continue; const g = 1 - (1 - f) ** 2.6, an = r(k, 2) * 6.283; puff(o.sx + Math.cos(an) * (0.02 + 0.085 * g * (0.5 + r(k, 3))) * 2.2 / a, this.floorY(o.sz) - 0.003 + Math.sin(an) * 0.022 - g * (0.02 + 0.075 * r(k, 4)) + f * f * 0.03, L * (0.22 + 0.5 * g), 0.62 * (1 - f) ** 1.3, k); }
+    if (o.e < 1.3) for (let k = 0; k < 22; k++) { const f = o.e / (0.6 + r(k, 5) * 0.6), an = r(k, 6) * 6.283; if (f < 1) puff(o.sx + Math.cos(an) * f * 0.1 * 2.2 / a, this.floorY(o.sz) - 0.005 - Math.sin(f * Math.PI) * (0.03 + 0.08 * r(k, 7)), 0.009 + r(k, 8) * 0.008, 0.95 * (1 - f), k + 30); } // 모래알
     if (o.set > 0 && o.set < 3) for (let k = 0; k < 12; k++) { const f = (o.set - 0.1 - k * 0.14) / 1.1; if (f <= 0 || f >= 1) continue; const sd = k % 2 ? 1 : -1; puff(o.x + (r(k, 9) - 0.5) * L * 0.7 / a, o.floor + sd * L * 0.1 - Math.sin(f * Math.PI) * 0.035, L * (0.16 + 0.26 * f), 0.5 * (1 - f), k + 60); }
   },
   drawMoray(o, draw, a) {
@@ -10814,7 +10936,7 @@ const Aquarium = {
   crumbs(c, g, zm) {
     const m = this.meal;
     if (!m) return;
-    const e = this.mealAge(m), q = this.rest(m.shell), x = g.x + (q.x - zm.x) / zm.w * g.w, y = g.y + (0.965 - q.z * 0.15 - 0.05 - zm.y) / zm.w * g.h, n = MEAL.left.length, step = (MEAL.end - MEAL.go) / n;
+    const e = this.mealAge(m), q = this.rest(m.shell), x = g.x + (q.x - zm.x) / zm.w * g.w, y = g.y + (this.floorY(q.z) - 0.05 - zm.y) / zm.w * g.h, n = MEAL.left.length, step = (MEAL.end - MEAL.go) / n;
     c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
     for (let b = 0; b < n; b++) {
       const f = e - MEAL.go - (b + 0.5) * step;
@@ -10847,7 +10969,7 @@ const Aquarium = {
     if (this.img.bg) c.drawImage(this.img.bg, 0, 0, W, H); else { c.fillStyle = '#05466f'; c.fillRect(0, 0, W, H); }
     for (const o of this.things(t)) {
       if (o.k === 'moray') { this.eelLine(c, o, x => x / this.asp * W, y => y * H, MORAY.fat * H * 0.6); continue; }
-      const im = o.k === 'fish' && o.s > 7 ? this.img.fish2 : this.img[o.k]; if (!im || o.k === 'reef') continue;
+      const im = o.k === 'fish' && o.s > 7 ? this.img.fish2 : this.img[o.k]; if (!im || o.k === 'reef' || o.k === 'reef2') continue;
       const cw = im.width / 4, ch = im.height / 2, s = o.size * H, m = o.k === 'fish' && Math.cos(o.yaw) < 0 ? -1 : 1, x = o.x * W, y = o.k === 'fish' ? o.y * H : o.y * H - s / 2, cell = o.k === 'fish' && o.s > 7 ? o.s - 8 : o.s;
       c.save(); c.translate(x, y); if (o.flat) { c.globalAlpha = 1 - 0.75 * o.bury; c.scale(1, 0.42); c.rotate(o.yaw); } else c.scale(m, 1); c.drawImage(im, (cell % 4) * cw, (cell >> 2) * ch, cw, ch, -s / 2, -s / 2, s, s); c.restore();
     }
@@ -13130,14 +13252,14 @@ const Render = {
     if (A.bg) c.drawImage(A.bg, cx - rx - 2, top + 2, rx * 2 + 4, gh + ry - 2);
     c.fillStyle = 'rgba(190,240,255,.1)'; for (let n = 0; n < 4; n++) { const a = cx + rx * (-0.7 + n * 0.42) + Math.sin(time * 0.5 + n * 2) * 7; c.beginPath(); c.moveTo(a, top); c.lineTo(a + 13, top); c.lineTo(a - 6, bot); c.lineTo(a - 32, bot); c.fill(); }
     // 🐚 · 🐟 (뒤에서 앞으로)
-    const L = Aquarium.things(t).filter(o => o.k !== 'reef'), y0 = top + ry - 1, hh = bot + ry - y0;
+    const L = Aquarium.things(t).filter(o => o.k !== 'reef' && o.k !== 'reef2'), y0 = top + ry - 1, hh = bot + ry - y0;
     for (const o of L) {
       if (o.k === 'moray') { Aquarium.eelLine(c, o, x => cx + (x / Aquarium.asp - 0.5) * (rx * 2 - 22), y => y0 + y * hh, MORAY.fat * hh * 0.6); continue; }
       const fish = o.k === 'fish', pic = A[o.k], sz = o.size * hh * (fish ? 1.12 : 1.35), cs = Math.cos(o.yaw || 0), xx = cx + (o.x - 0.5) * (rx * 2 - 22);
       const yy = fish ? y0 + o.y * hh : y0 + o.y * hh - sz / 2 - 13 * (1 - Math.sqrt(Math.max(0, 1 - ((xx - cx) / rx) ** 2)));
       c.save(); c.translate(xx, yy);
       if (o.flat) { c.globalAlpha = 1 - 0.72 * o.bury; c.scale(1, 0.42); c.rotate(o.yaw); }
-      else if (fish) { c.rotate(Math.sin(time * 5 + o.i) * 0.05); c.scale((cs < 0 ? -1 : 1) * Math.max(0.3, Math.abs(cs)), 1); c.globalAlpha = 1 - o.z * 0.25; }
+      else if (fish) { c.rotate(Math.sin(time * 5 + o.i) * 0.05); c.scale((cs < 0 ? -1 : 1) * Math.max(0.3, Math.abs(cs)), 1); c.globalAlpha = 1 - Aquarium.fog(o.z); }
       if (pic) c.drawImage(pic, (o.s % 4) * 128, (o.s >> 2) * 128, 128, 128, -sz / 2, -sz / 2, sz, sz);
       else { const p = itemPic(fish ? 'FISH' : 'SHELL'); if (p.ok) c.drawImage(p.canvas, -sz / 2, -sz / 2, sz, sz); }
       c.restore();
