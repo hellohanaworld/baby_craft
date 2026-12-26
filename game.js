@@ -217,6 +217,7 @@ const CRAFT_AT = {
 };
 const INN_BEDS = 4, SLEEP_SEC = 6; // 🏨 집 = 방 4개 여관: 한 방에 한 명씩 자고 간다 (넷이 다 자고 있으면 못 들어간다)
 const FIX_COST = { wood: 3, stone: 3 }, FIX_HP = 30; // 🛡️ 습격 때 촌장 집에서 마을 고치기
+const RAIDS_ON = false; // 🌙 마을 밤 습격을 쓰나 (v193: 끔. 마을에는 몬스터가 오지 않는다. true 로 바꾸면 예전처럼)
 const RAID_AT = 0.56; // 🌙 밤 습격이 오는 때 (하루 중)
 // 제작대 줄: 무기(+방패) / 옷 / 블록(+재료) / 음식 / 물약
 const recipeGroup = r => {
@@ -240,8 +241,8 @@ const REGIONS = [
   { emoji: '🌴', ko: '정글 미로', en: 'Jungle Maze' },  // 4탄: 동글동글 덤불 사이 길 (3탄보다 길이 길고 구불구불)
   { emoji: '🏔️', ko: '골짜기 미로', en: 'Canyon Maze' }, // 5탄: 낭떠러지 사이 좁은 길 (더 크고 구불구불)
   { emoji: '🌊', ko: '바다 미로', en: 'Sea Maze' },     // 6탄: 섬과 다리. 끊어진 다리는 🌉 다리를 놓아서 건넌다
-  { emoji: '🏘️', ko: '마을',     en: 'Village' },     // 가운데: 건물과 마을 사람. 사냥 몬스터는 없다 (밤 습격만)
-  { emoji: '🏝️', ko: '섬마을',   en: 'Island Village' }, // 바다 미로 끝에서 ⛵ 배로. 쉬는 곳 (몬스터 · 습격 없음)
+  { emoji: '🏘️', ko: '마을',     en: 'Village' },     // 가운데: 건물과 마을 사람. 사냥 몬스터도 밤도 습격도 없다
+  { emoji: '🏝️', ko: '섬마을',   en: 'Island Village' }, // 바다 미로 끝에서 ⛵ 배로. 쉬는 곳 (몬스터 · 밤 · 습격 없음)
 ];
 // 구역 색감 (soft-light 로 얹는 색 r, g, b, 세기): 숲은 깊은 초록, 호수는 맑은 파랑, 늪은 보라, 초원은 따뜻한 햇살,
 // 절벽은 흙빛, 정글은 눅눅한 초록, 골짜기는 노을, 바다는 청록
@@ -520,7 +521,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 192;
+const GAME_V = 193;
 const ART_V = 184; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -2255,7 +2256,7 @@ const SKILL_KEYS = ['KeyZ', 'KeyX', 'KeyV', 'KeyR'];
 // open: 처음부터 다 지어진 건물 (🏘️ 마을 1: 재료 모으기가 너무 힘들어서). 나중에 마을 2 건물은 open 없이 → 재료를 채워서 짓는다
 const TOWN = [
   { id: 'hall',    open: true, emoji: '🏛️', ko: '촌장 집',   en: 'Chief hall', at: [3, -9],  needs: { wood: 20, stone: 15, brick: 6, clover: 3 },
-    roof: '#1e88e5', wall: '#ffe0b2', desc: ['마을 사람들의 부탁을 한눈에 · 밤 습격 때 마을 고치기', 'All village requests · repair the village in a raid'] },
+    roof: '#1e88e5', wall: '#ffe0b2', desc: ['마을 사람들의 부탁을 한눈에', 'All village requests'] },
   { id: 'forge',   open: true, emoji: '⚒️', ko: '대장간',    en: 'Forge',      at: [9, -3],  needs: { stone: 25, wood: 10, gem: 3 },
     roof: '#616161', wall: '#bcaaa4', desc: ['앞마당: 🔨 두더지 제작 · ✨ 여우 강화 · 🔥 공룡 분해', 'In the yard: 🔨 Mole makes · ✨ Fox upgrades · 🔥 Dino salvages'] },
   { id: 'kitchen', open: true, emoji: '🍲', ko: '화덕',      en: 'Kitchen',    at: [-9, -3], needs: { stone: 15, wood: 10, meat: 5, honey: 3 },
@@ -7563,7 +7564,7 @@ const Village = {
       const board = `<div class="vg-sec vg-board"><b>📋 ${tr('마을 할 일판', 'Village request board')}</b>${others.map(k => Quests.panelHtml(k)).join('')}</div>`;
       // 🛡️ 마을 지키기: 다음 밤까지 · 습격 중이면 재료로 마을 고치기
       const raid = ['warn', 'wave', 'break'].includes(Raid.st), toNight = Math.ceil(((RAID_AT - DayNight.phase() + 1) % 1) * DayNight.CYCLE / 60000);
-      const guard = `<div class="vg-sec"><b>🛡️ ${tr('마을 지키기', 'Village defense')}</b>` + (raid
+      const guard = !RAIDS_ON ? '' : `<div class="vg-sec"><b>🛡️ ${tr('마을 지키기', 'Village defense')}</b>` + (raid
         ? `<div class="vg-row"><span class="vg-ic">🏠</span><i>${tr('마을', 'Village')} ${Math.round(Raid.hp)}/${Raid.maxHp}<small>${tr(`고치면 +${FIX_HP}`, `Repair +${FIX_HP}`)}</small></i><span class="vg-need">${this.needHtml(FIX_COST)}</span>` +
           `<button data-act="fix"${this.hasAll(FIX_COST) && Raid.hp < Raid.maxHp ? '' : ' disabled'}>🔨 ${tr('고치기', 'Repair')}</button></div>`
         : `<div class="vg-now">🌙 ${tr(`다음 밤 습격까지 ${toNight}분`, `Next night raid in ${toNight} min`)} · ${tr('🧱 블럭공방에서 울타리 · 망루를 만들어 둬요', 'Build fences and towers at the 🧱 workshop')}</div>`) + '</div>';
@@ -7960,7 +7961,7 @@ const Village = {
 };
 
 // ============================================================
-// 🌙 Raid — 밤 습격 (4-1). 방장/혼자 기기가 돌리고 손님에게는 상태만 보낸다.
+// 🌙 Raid — 밤 습격 (4-1). v193 부터 꺼 두었다 (RAIDS_ON). 방장/혼자 기기가 돌리고 손님에게는 상태만 보낸다.
 // 마을 건물을 하나라도 다시 지었으면, 밤마다 몹 무리가 3번 (웨이브) 마을로 온다. 🏠 마을 체력이 0 이 되면 실패 (잃는 것은 없다).
 // 다 막으면 마을에 있던 사람 모두 경험치 + 장비. 새벽이 오면 남은 몹은 도망간다
 // ============================================================
@@ -8199,7 +8200,7 @@ const Raid = {
 
   // ---- 방장/혼자 ----
   update(dt) {
-    if (Multi.isGuest) return;
+    if (Multi.isGuest || !RAIDS_ON) return;
     const people = this.people();
     this.t -= dt;
     if (this.st === 'none') {
@@ -8739,7 +8740,7 @@ const Quests = {
     if (npc === 'chief') {
       const unbuilt = TOWN.filter(b => !Town.built(b.id));
       if (unbuilt.length && r < 0.3) q = { k: 'build', t: pick(unbuilt).id, n: 1 };
-      else if (Town.count() >= 1 && r < 0.45) q = { k: 'act', t: 'raid', n: 1 };
+      else if (RAIDS_ON && Town.count() >= 1 && r < 0.45) q = { k: 'act', t: 'raid', n: 1 };
       else if (lv >= 6 && r < 0.42) q = { k: 'act', t: 'chest', n: 1 };
       else { const f = this.foes(); q = { k: 'kill', t: pick(f.length ? f : ['wolf']), n: kidN(Math.min(8, 3 + Math.floor(lv / 4))) }; }
     } else if (npc === 'smith') q = r < 0.3 ? { k: 'act', t: 'enhance', n: 1 } : bring([['stone', 8], ['wood', 8], ['leather', 3]]);
@@ -9405,6 +9406,8 @@ const DayNight = {
     const t = (p - c) / (1 - c);
     return { dark: 1 - smooth(t), glow: Math.sin(Math.PI * t), moon: t < 0.5 };
   },
+  // 내가 있는 맵의 밤낮 (화면용): 🏘️ 마을 · 🏝️ 섬마을은 늘 낮. 시계와 다른 맵의 밤 (밤 몬스터) 은 그대로
+  here() { return [MAP.VILLAGE, MAP.ISLE].includes(World.stageAtPx(Player.x, Player.y)) ? { dark: 0, glow: 0, moon: false } : this.state(); },
 };
 
 // ============================================================
@@ -10965,7 +10968,7 @@ const Render = {
     g.fillRect(0, 0, w, h);
     // 🌅 노을/새벽: 붉은 주황빛, 🌙 밤: 푸른빛
     if (Game.state !== 'title') {
-      const dn = DayNight.state();
+      const dn = DayNight.here();
       g.globalCompositeOperation = 'multiply';
       if (dn.glow > 0.01) { g.fillStyle = `rgba(255,150,90,${(0.45 * dn.glow).toFixed(3)})`; g.fillRect(0, 0, w, h); }
       if (dn.dark > 0.01) { g.fillStyle = `rgba(70,90,190,${(0.6 * dn.dark).toFixed(3)})`; g.fillRect(0, 0, w, h); }
@@ -11088,8 +11091,8 @@ const Render = {
     const home = Math.hypot(Player.x - (World.door.x * T + T / 2), Player.y - (World.door.y * T + T / 2)) < CONFIG.SAFE_RADIUS * T;
     const play = Game.state !== 'title', lightBuff = Game.buffLeft('light') > 0;
     let want = play && DARK_REGIONS.has(World.regionAtPx(Player.x, Player.y)) && !home && !lightBuff ? 1 : 0; // 집 앞, 💡 노란 물약은 밝게
-    // 🌙 밤에는 어디나 어두워진다 (늪보다는 덜). 💡 물약은 밤에도 밝게
-    if (play && !lightBuff) want = Math.max(want, DayNight.state().dark * 0.8);
+    // 🌙 밤에는 마을 · 섬마을 말고 어디나 어두워진다 (늪보다는 덜). 💡 물약은 밤에도 밝게
+    if (play && !lightBuff) want = Math.max(want, DayNight.here().dark * 0.8);
     this.dark = (this.dark || 0) + (want - (this.dark || 0)) * 0.04;
     if (this.dark < 0.01) return;
     // 어둠은 따로 그린 다음 횃불 자리를 지워서 (destination-out) 화면에 얹는다
@@ -11254,7 +11257,7 @@ const Render = {
     g.globalAlpha = 1;
     // 지금 낮인지 밤인지 (왼쪽 위)
     {
-      const dn = DayNight.state(), m = 9 * z * this.dpr;
+      const dn = DayNight.here(), m = 9 * z * this.dpr;
       g.font = `${Math.round(13 * z * this.dpr)}px ${FONT_EMOJI}`;
       g.fillText(dn.moon ? '🌙' : dn.glow > 0.3 ? '🌅' : '☀️', m + 2, m + 2);
     }
@@ -11353,7 +11356,7 @@ const Render = {
     } else if (b.id === 'light') {
       // 🗼 등대: 빨강 하양 줄무늬 탑 + 돌아가는 불빛
       const top = by - T * 2.7, half = y => 10 + (y - top) / (by - top) * 9;
-      const a = time * 0.9, night = DayNight.state().moon ? 0.4 : 0.16;
+      const a = time * 0.9, night = DayNight.here().moon ? 0.4 : 0.16;
       for (const k of [0, Math.PI]) {
         c.fillStyle = `rgba(255,241,150,${night})`;
         c.beginPath(); c.moveTo(cx, top - 6); c.lineTo(cx + Math.cos(a + k - 0.16) * T * 4, top - 6 + Math.sin(a + k - 0.16) * T * 1.8); c.lineTo(cx + Math.cos(a + k + 0.16) * T * 4, top - 6 + Math.sin(a + k + 0.16) * T * 1.8); c.closePath(); c.fill();
@@ -11395,7 +11398,7 @@ const Render = {
         }
       }
       rect(cx - 6, by - 18, 12, 16, '#6d4c41'); c.fillStyle = '#ffd54f'; c.fillRect(cx + 3, by - 10, 2, 2);
-      const lit = DayNight.state().moon ? '#ffe082' : '#b3e5fc';
+      const lit = DayNight.here().moon ? '#ffe082' : '#b3e5fc';
       rect(x0 + 10, top + 8, 10, 9, lit); rect(x0 + w - 20, top + 8, 10, 9, lit);
       c.fillStyle = '#5d4037'; c.fillRect(x0 + 14.5, top + 8, 1, 9); c.fillRect(x0 + w - 15.5, top + 8, 1, 9);
       if (b.id === 'hall') {
@@ -13055,7 +13058,7 @@ const Game = {
     this.farm = Array.from({ length: FARM_PLOTS }, (_, i) => { const p = (bag.farm || [])[i]; return p && CROPS[p.c] ? { c: p.c, at: +p.at || 0 } : null; });
     // 🐾 예전 (v173 까지) 내 우리: 공동 우리로 옮길 때까지 가방에 둔다 (Village.migratePen)
     this.oldPen = (bag.pen || []).map(p => penNorm(p && p.id || penId(), p)).filter(Boolean);
-    this.quests = (bag.quests || []).filter(q => q && NPCS[q.npc] && q.npc !== 'granny').slice(0, QUEST_MAX);
+    this.quests = (bag.quests || []).filter(q => q && NPCS[q.npc] && q.npc !== 'granny' && (RAIDS_ON || !(q.k === 'act' && ['raid', 'fix'].includes(q.t)))).slice(0, QUEST_MAX);
     for (const r of RECIPES) if (r.unlock > 0 && this.kills >= r.unlock) this.unlockShown.add(r.result);
     this.bagJson = JSON.stringify(this.bagItems());
     this.bagT = bag.t || 0;
