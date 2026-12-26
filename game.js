@@ -528,7 +528,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 202;
+const GAME_V = 203;
 const ART_V = 202; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -4894,6 +4894,9 @@ const World = {
       for (let dy = -1; dy <= n; dy++) for (let dx = -1; dx <= n; dx++) t[at(x + dx, y + dy)] = dx >= 0 && dy >= 0 && dx < n && dy < n ? TILE.STATION : TILE.GRASS;
       this.town.push({ id: b.id, def: b, x: X + x, y: Y + y, isle: true });
     }
+    // 🐠 한가운데 큰 어항 (5x2 칸, 길 바로 위). 나무 · 바위가 안 나는 자리라 다른 칸은 그대로
+    this.tank = { id: 'tank', tank: true, x: X + cx - 2, y: Y + cy - 2, w: 5, h: 2 };
+    for (let y = cy - 2; y < cy; y++) for (let x = cx - 2; x <= cx + 2; x++) t[at(x, y)] = TILE.STATION;
     this.regionCenters[REGION.ISLE] = { x: X + cx, y: Y + cy - 5 };
     // ⛵ 바다 미로 보물 섬 (2x2 모래)에서 배를 대는 칸: 옆이 깊은 바다인 칸
     const g = this.mazes.find(m => m.stage === MAP.SEA).goal, free = [[g.x, g.y - 1], [g.x + 1, g.y - 1], [g.x + 1, g.y]];
@@ -7594,6 +7597,7 @@ const Town = {
     }
     const w = Crew.list().map(e => [Crew.dist(e), e]).sort((a, b) => a[0] - b[0])[0]; // ⚒️ 앞마당 일꾼
     if (w && w[0] < T * 1.4) { this.near = w[1]; return; }
+    if (Aquarium.near()) { this.near = World.tank; return; } // 🐠 섬마을 어항
     const barn = n.b.id === 'farm'; // 헛간은 농부가 밭에 나가 있어도 열린다
     if (n.a.nx != null && !barn) return;
     if ((barn ? n.box : n.d) > T * 1.8) return;
@@ -7608,6 +7612,11 @@ const Town = {
       if (Math.abs(wx - w.x) > T * 1.2 || wy < w.y - T * 2.3 || wy > w.y + 6) continue;
       if (Crew.dist(w) > T * 3.2) { Sfx.soft(); toast(`${w.def.emoji} ${tr('가까이 가서 눌러요', 'Walk closer first')}`); return true; }
       Crew.open(w);
+      return true;
+    }
+    const tk = World.tank;
+    if (tk && wx > tk.x * T && wx < (tk.x + tk.w) * T && wy > (tk.y + tk.h) * T - 118 && wy < (tk.y + tk.h) * T + 6) {
+      if (Aquarium.dist() > T * 3.2) { Sfx.soft(); toast(`🐠 ${tr('가까이 가서 눌러요', 'Walk closer first')}`); } else this.open(tk);
       return true;
     }
     for (const b of World.town || []) {
@@ -7626,6 +7635,7 @@ const Town = {
   },
   async open(b, panel) {
     if (b.crew) return Crew.open(b);
+    if (b.tank) return Aquarium.open();
     const npc0 = this.npcAt(b.id);
     if (b.id === 'pen' && Town.built('pen')) {
       Game.state = 'card';
@@ -10187,6 +10197,363 @@ const Cinema = {
 };
 
 // ============================================================
+// 🐠 Aquarium — 섬마을 가운데 큰 어항 (World.tank). 잡아 온 🐟 생선 · 🐚 조개를 넣으면 그 수만큼 헤엄친다.
+// 넣은 수는 채널 모두 같이 (rooms/{채널}/town/tank), 혼자 하면 이 기기 저장에. 밖에서는 아이템 그림으로, ✋ 를 누르면 진짜 수족관처럼 (WebGL) 크게.
+// 물고기 자리는 번호와 시계로만 정한다 (swim): 밖 · 안 · 다른 기기에서 마리 수도 자리도 같다. 안에서는 영화관처럼 걸어 다닌다
+// ============================================================
+const TANK_MAX = { fish: 30, shell: 30 };
+const AQ_KINDS = { fish: 8, shell: 8 }; // 그림 종류 (sprites/aqua/fish.webp 4x2 칸, shell.webp 도 4x2 칸, 물고기는 왼쪽을 본다)
+const AQ_SIZE = [0.15, 0.2, 0.18, 0.18, 0.21, 0.23, 0.13, 0.25]; // 종류마다 몸길이 (수조 높이의 몇 배)
+const FISH_ICON_DIR = 1; // 🐟 아이템 그림이 왼쪽을 보면 1, 오른쪽이면 -1
+const Aquarium = {
+  on: false, img: {}, born: {}, last: {}, me: null, say: '', sayT: 0,
+  count(k) { return clamp(Town.have('tank', k), 0, TANK_MAX[k]); },
+  rnd(i, k) { const v = Math.sin(i * 91.7 + k * 47.3 + 3.1) * 43758.5453; return v - Math.floor(v); },
+  now() { return Date.now() / 1000 % 86400; },
+
+  // i 번째 물고기가 t 초에 있는 곳 (0~1: x 왼쪽→오른쪽, y 위→아래, z 앞→뒤). 같은 종류는 앞 친구를 조금 늦게 따라간다
+  at(i, t) {
+    const s = i % AQ_KINDS.fish, n = Math.floor(i / AQ_KINDS.fish), r = k => this.rnd(s, k), q = k => this.rnd(i, k + 20) - 0.5, u = t - (n % 2) * 2.6 - (n >> 1) * 23; // 둘씩 짝지어 다닌다
+    const w = 0.1 + r(1) * 0.09, z = clamp(0.5 + 0.42 * Math.sin(u * w * 0.8 + r(5) * 6.28) + q(3) * 0.4, 0, 1);
+    // 가운데는 고르게 지나가고 끝에서 돈다. 맨 뒤 (산호 뒤)에 있을 때는 끝까지 안 가서, 산호에 다 가려지는 일이 없다 (세면 늘 그 수)
+    const x = 0.29 * Math.asin(0.97 * Math.sin(u * w * 1.3 + r(2) * 6.28 + 0.6 * Math.sin(u * w * 0.43 + r(3) * 6.28))) + q(1) * 0.06, back = clamp((z - 0.5) / 0.22, 0, 1);
+    return {
+      x: 0.5 + x * (1 - 0.42 * back * back * (3 - 2 * back)), z,
+      y: clamp(0.14 + ((s * 5) % 8) / 8 * 0.52 + 0.07 * Math.sin(u * w * 1.7 + r(4) * 6.28) + q(2) * 0.26, 0.09, 0.76),
+    };
+  },
+  swim(i, t) {
+    const a = this.at(i, t - 0.05), b = this.at(i, t + 0.05), p = this.at(i, t), vx = (b.x - a.x) * 25, vz = (b.z - a.z) * 6, vy = (b.y - a.y) * 10;
+    const k = this.drop('fish', i, 2.4);
+    return { ...p, y: p.y * k - 0.12 * (1 - k), yaw: Math.atan2(vz, -vx), v: Math.hypot(vx, vz), tilt: clamp(vy * 0.5, -0.3, 0.3) };
+  },
+  // i 번째 조개 자리: 모래 위에 골고루
+  rest(i) { const k = this.drop('shell', i, 1.8); return { x: 0.2 + 0.6 * ((i * 0.618034 + 0.31) % 1), z: (this.rnd(i, 60) * 0.5 + ((i * 0.7548777) % 1) * 0.5), k }; },
+  // 새로 넣은 것은 물 위에서 퐁당 (0 → 1)
+  drop(k, i, sec) { const b = this.born[k + i]; if (!b) return 1; const f = (performance.now() - b) / 1000 / sec; if (f >= 1) { delete this.born[k + i]; return 1; } return 1 - (1 - f) ** 3; },
+  track() {
+    for (const k of ['fish', 'shell']) {
+      const n = this.count(k), l = this.last[k];
+      if (l != null && n > l && n - l < 4) for (let i = l; i < n; i++) this.born[k + i] = performance.now();
+      this.last[k] = n;
+    }
+  },
+
+  // 어항 옆 (칸 밖까지 거리)
+  dist() { const k = World.tank; return k ? Math.hypot(Math.max(k.x * T - Player.x, 0, Player.x - (k.x + k.w) * T), Math.max(k.y * T - Player.y, 0, Player.y - (k.y + k.h) * T)) : Infinity; },
+  near() {
+    const d = this.dist(), k = World.tank;
+    if (d > T * 1.3) return false;
+    const [fx, fy] = FACING[Player.dir], dx = clamp(Player.x, k.x * T, (k.x + k.w) * T) - Player.x, dy = clamp(Player.y, k.y * T, (k.y + k.h) * T) - Player.y;
+    return d < T * 0.5 || dx * fx + dy * fy > 0;
+  },
+
+  // 하나 넣기 (여럿이 같이 넣어도 최대를 넘지 않게)
+  async put(k) {
+    if (this.busy) return;
+    const it = ITEMS[k], full = this.count(k) >= TANK_MAX[k];
+    if (full || !((Game.inventory[k] | 0) > 0)) {
+      Sfx.soft();
+      this.tell(full ? tr(`${it.emoji} 가득 찼어요!`, `${it.emoji} It is full!`) : tr(`${it.emoji} ${it.ko === '생선' ? '물고기가' : '조개가'} 없어요. 섬 바닷가에서 낚시해 와요 🎣`, `No ${it.en} yet. Go fishing on the island shore 🎣`));
+      return;
+    }
+    this.busy = true;
+    let added = 1;
+    try {
+      const prog = Town.prog.tank || {};
+      if (Multi.online && Multi.net && Multi.net.addTown) {
+        const r = await Multi.net.addTown('tank', k, 1, TANK_MAX[k]);
+        added = r.add;
+        Town.prog.tank = { ...(Town.prog.tank || prog), [k]: Math.max(Town.have('tank', k), r.total) };
+      } else Town.prog.tank = { ...prog, [k]: Town.have('tank', k) + 1 };
+    } catch (e) { console.warn('[Aquarium] 넣기 실패', e); added = 0; }
+    this.busy = false;
+    if (!(added > 0)) { Sfx.soft(); this.tell(tr('다시 해 봐요', 'Try again')); return; }
+    Game.inventory[k] -= added;
+    Game.renderInventory();
+    Game.gainXp(2);
+    Sfx.pickup();
+    this.tell(tr(`${it.emoji} 퐁당! ${this.count(k)}${k === 'fish' ? '마리' : '개'}`, `${it.emoji} Splash! ${this.count(k)}`));
+    Game.writeSave();
+    this.buttons();
+  },
+  tell(text) { this.say = text; this.sayT = performance.now() + 2600; if (this.el) { const e = this.el.querySelector('.aq-say'); e.textContent = text; e.classList.add('on'); } },
+  buttons() {
+    if (!this.el) return;
+    const h = ['fish', 'shell'].map(k => `<button data-k="${k}"${(Game.inventory[k] | 0) > 0 ? '' : ' class="no"'}>${iconHtml(ITEMS[k])}<span>${tr('넣기', 'Put in')}</span><b>${Game.inventory[k] | 0}</b></button>`).join('');
+    if (h !== this.btnHtml) { this.btnHtml = h; this.el.querySelector('.aq-put').innerHTML = h; }
+  },
+
+  // ---------- 같이 보기 ----------
+  packet() { return this.on && this.me ? [Math.round(this.me.x / this.scene().wall * 1000), Math.round(this.me.y), DIRS.indexOf(this.me.dir), this.me.moving ? 1 : 0] : 0; },
+  read(p, d) {
+    if (!Array.isArray(d)) { p.aq = null; return; }
+    const old = p.aq, q = { x: clamp(Number(d[0]) || 0, -1000, 1000) / 1000, y: clamp(Number(d[1]) || 0, 0, 900), dir: DIRS[d[2]] || 'up', moving: !!d[3], walkT: old ? old.walkT : 0 };
+    q.sx = old ? old.sx : q.x; q.sy = old ? old.sy : q.y;
+    p.aq = q;
+  },
+  friends() { return Multi.visiblePeers().filter(p => p.aq); },
+
+  // ---------- 그림 불러오기 ----------
+  load() {
+    return this.loading || (this.loading = Promise.all([['bg', 'bg.jpg'], ['fish', 'fish.webp'], ['shell', 'shell.webp'], ['reef', 'reef.png']].map(([n, f]) => new Promise(res => {
+      const i = new Image();
+      i.onload = () => { this.img[n] = i; res(); };
+      i.onerror = () => { this.loading = null; res(); };
+      i.src = `sprites/aqua/${f}?v=${ART_V}`;
+    }))));
+  },
+
+  // ---------- 물속 (WebGL) ----------
+  VS: `attribute vec2 a; uniform vec4 R, F, G; uniform vec2 S; uniform float M, N; varying vec2 v; varying float L; varying vec2 P;
+    void main(){ v = a; L = 1.; vec2 p;
+      if (M < .5) { p = a; }
+      else if (M < 1.5) { // 물고기: 몸을 옆으로 물결치며 (머리는 조금, 꼬리는 많이) 가는 쪽으로 돌린다
+        float s = a.x, w = 5.2 * s - F.y, A = F.z * (.12 + s * s), d = A * sin(w), X = (s - .42) * (1. - F.z * .5 * s);
+        float c = F.x, n = F.w, z = X * n + d, k = 1. / (1. + z * .42);
+        vec2 q = vec2((X * c - d * n) , (a.y - .5)) * k;
+        L = 1. + .55 * A * cos(w) * 5.2 * sign(c) + .1 * n;
+        float tc = cos(G.x), ts = sin(G.x); q = vec2(q.x * tc - q.y * ts, q.x * ts + q.y * tc);
+        p = R.xy + q * R.zw; }
+      else { float b = 1. - a.y; p = R.xy + (a - .5) * R.zw; p.x += b * b * F.x * sin(F.y + b * 1.6); }
+      P = p; gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., 0., 1.); }`,
+  FS: `precision highp float; varying vec2 v; varying float L; varying vec2 P; uniform sampler2D X, Y; uniform float M, N, t; uniform vec4 U, G; uniform vec2 S;
+    float ca(vec2 q){ q = mod(q, 6.2832) - 250.; vec2 i = q; float c = 1.; for (int n = 0; n < 4; n++) { float w = t * .55 * (1. - 3.5 / float(n + 1)); i = q + vec2(cos(w - i.x) + sin(w + i.y), sin(w - i.y) + cos(w + i.x)); c += 1. / length(vec2(q.x / (sin(i.x + w) / .005), q.y / (cos(i.y + w) / .005))); } c = 1.17 - pow(c / 4., 1.4); return min(1., pow(abs(c), 8.)); }
+    void main(){
+      if (M < .5) { // 뒤 (M 0) · 산호만 다시 (M .3: 물고기가 산호 뒤로 지나가게): 산호와 모래 사진 + 물결 · 햇살 · 바닥의 물빛. 넓은 화면에서는 가운데 빈 물만 늘인다
+        float e = min(.5, S.y / S.x * .56), x = v.x < e ? v.x / e * .31 : v.x > 1. - e ? 1. - (1. - v.x) / e * .31 : .31 + (v.x - e) / max(.001, 1. - 2. * e) * .38;
+        vec2 q = vec2(x, v.y); q += vec2(sin(v.y * 22. + t * .9), cos(v.x * 17. + t * .7)) * .0013;
+        vec3 c = texture2D(X, clamp(q, .002, .998)).rgb;
+        float a = S.x / S.y, sand = smoothstep(.7, .86, v.y), dy = max(.03, v.y - .62);
+        c += vec3(.75, .95, 1.) * ca(vec2((v.x - .5) * a * 2.4 / dy * .8, 2.2 / dy) + 9.) * .3 * sand;
+        float g = (v.x - .5) * a / (v.y + .55), r = sin(g * 9. + t * .23) * sin(g * 17. - t * .31) + sin(g * 31. + t * .4) * .4;
+        c += vec3(.45, .75, .95) * smoothstep(.1, 1.3, r) * (1. - v.y) * .42;
+        c += vec3(.35, .6, .7) * (1. - smoothstep(0., .05, v.y)) * .5;
+        float al = M > .1 ? texture2D(Y, clamp(q, .002, .998)).r : 1.; gl_FragColor = vec4(c * al, al); return; }
+      if (M > 3.5) { float d = length(v - .5) * 2.; float a = (1. - smoothstep(.86, 1., d)) * (.2 + .7 * smoothstep(.5, .92, d)) + 1. - smoothstep(0., .22, length(v - vec2(.33, .3))); gl_FragColor = vec4(vec3(.85, .97, 1.) * a, a) * N; return; }
+      if (M > 2.5) { float a = (1. - smoothstep(0., 1., length(v - .5) * 2.)) * N; gl_FragColor = vec4(0., .05 * a, .09 * a, a); return; }
+      vec4 c = texture2D(X, U.xy + v * U.zw, G.z);
+      vec3 k = c.rgb * clamp(L, .55, 1.4) * (1.08 - .3 * v.y);
+      k += c.a * vec3(.7, .95, 1.) * ca(P * vec2(S.x / S.y, 1.) * 8. + 4.) * .28 * (1. - v.y);
+      k = mix(k, vec3(.03, .33, .56) * c.a, G.y);
+      gl_FragColor = vec4(k, c.a) * N; }`,
+  glInit() {
+    const cv = this.gc = document.createElement('canvas'), gl = cv.getContext('webgl', { alpha: false, antialias: true });
+    if (!gl) return null;
+    const sh = (ty, src) => { const s = gl.createShader(ty); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+    const pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, this.VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, this.FS));
+    gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+    gl.useProgram(pr);
+    const pts = [], SEG = 24;
+    for (let i = 0; i <= SEG; i++) pts.push(i / SEG, 0, i / SEG, 1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    const G = { gl, n: pts.length / 2, u: {}, tex: {} };
+    for (const n of ['R', 'F', 'G', 'S', 'M', 'N', 'U', 't', 'X', 'Y']) G.u[n] = gl.getUniformLocation(pr, n);
+    gl.uniform1i(G.u.X, 0); gl.uniform1i(G.u.Y, 1);
+    return G;
+  },
+  tex(n) {
+    const { gl, tex } = this.G, im = this.img[n];
+    if (tex[n] || !im) return tex[n];
+    const x = tex[n] = gl.createTexture(), pot = !(im.width & (im.width - 1)) && !(im.height & (im.height - 1));
+    gl.bindTexture(gl.TEXTURE_2D, x);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+    for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, pot ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    if (pot) gl.generateMipmap(gl.TEXTURE_2D);
+    return x;
+  },
+  // 수조 안에 그릴 것들 (뒤 → 앞)
+  things(t) {
+    const L = [], nf = this.count('fish'), ns = this.count('shell');
+    for (let i = 0; i < ns; i++) { const r = this.rest(i), y = 0.965 - r.z * 0.15; L.push({ k: 'shell', i, s: (i + (i >> 3) * 3) % AQ_KINDS.shell, x: r.x, y: y * r.k - 0.1 * (1 - r.k), floor: y, z: r.z, size: 0.125 * (1 - r.z * 0.38) }); }
+    for (let i = 0; i < nf; i++) { const p = this.swim(i, t), s = i % AQ_KINDS.fish; L.push({ k: 'fish', i, s, ...p, size: AQ_SIZE[s] * (1.25 - 0.3 * clamp((nf - 12) / 18, 0, 1)) * (1.1 - p.z * 0.45) * (0.92 + this.rnd(i, 9) * 0.16) }); }
+    if (this.img.reef) L.push({ k: 'reef', z: 0.72 });
+    return L.sort((a, b) => b.z - a.z);
+  },
+  drawWater(t, w, h) {
+    const px = Math.min(1.5, devicePixelRatio || 1) * this.scene().k, W = Math.round(Math.min(1920, w * px)), H = Math.round(W * h / w), a = w / h;
+    if (!this.G) return this.drawFlat(t, W, H);
+    const cv = this.gc, { gl, u, n } = this.G;
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    gl.viewport(0, 0, W, H);
+    gl.uniform1f(u.t, t % 3600); gl.uniform2f(u.S, W, H);
+    const draw = (mode, tex, R, o = {}) => {
+      if (tex) gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1f(u.M, mode); gl.uniform1f(u.N, o.a ?? 1); gl.uniform4fv(u.R, R); gl.uniform4fv(u.F, o.F || [0, 0, 0, 0]); gl.uniform4fv(u.G, o.G || [0, 0, 0, 0]); gl.uniform4fv(u.U, o.U || [0, 0, 1, 1]);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, n);
+    };
+    gl.clearColor(0.02, 0.2, 0.38, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    if (this.tex('bg')) draw(0, this.tex('bg'), [0.5, 0.5, 1, 1]);
+    for (const o of this.things(t)) {
+      const fog = o.z * 0.42, blur = o.z * 1.1 - 0.4;
+      if (o.k === 'fish') {
+        if (!this.tex('fish')) continue;
+        const c = Math.cos(o.yaw), s = Math.sin(o.yaw), c2 = Math.sign(c || 1) * Math.max(0.2, Math.abs(c) ** 0.7), L = o.size * 1.18, ph = t * (5 + Math.min(4, o.v * 3)) + o.i * 1.7;
+        draw(3, null, [o.x, 0.93 - o.z * 0.13, L / a * 0.9, 0.035], { a: 0.2 * o.y });
+        draw(1, this.tex('fish'), [o.x, o.y, L / a, L], { F: [c2, ph, 0.13 + Math.min(0.09, o.v * 0.06), s * 0.75], G: [o.tilt * -Math.sign(c), fog, blur, 0], U: [(o.s % 4) / 4 + 0.002, (o.s >> 2) / 2 + 0.004, 0.246, 0.492] });
+      } else if (o.k === 'shell') {
+        if (!this.tex('shell')) continue;
+        draw(3, null, [o.x, o.floor + 0.004, o.size / a * 1.15, o.size * 0.3], { a: 0.5 });
+        draw(2, this.tex('shell'), [o.x, o.y - o.size * 0.4, o.size / a * (o.i % 2 ? -1 : 1), o.size], { F: [0, 0, 0, 0], G: [0, fog * 0.6, blur, 0], U: [(o.s % 4) / 4 + 0.002, (o.s >> 2) / 2 + 0.004, 0.246, 0.492] });
+      } else if (this.tex('bg') && this.tex('reef')) {
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tex('reef')); gl.activeTexture(gl.TEXTURE0);
+        draw(0.3, this.tex('bg'), [0.5, 0.5, 1, 1]);
+      }
+    }
+    // 공기 방울: 산호 사이 두 곳 + 새로 들어온 친구
+    for (let i = 0; i < 26; i++) {
+      const f = (t * (0.13 + this.rnd(i, 31) * 0.07) + this.rnd(i, 30)) % 1, side = i % 2 ? 0.17 * 1.78 / a : 1 - 0.15 * 1.78 / a, r = (0.008 + this.rnd(i, 32) * 0.012) * (0.7 + f * 0.6);
+      draw(4, null, [side + (Math.sin(t * 2 + i * 3) * 0.006 + (this.rnd(i, 33) - 0.5) * 0.03) / a * 1.78, 0.9 - f * 0.92, r * 2 / a, r * 2], { a: 0.75 * Math.min(1, f * 8) });
+    }
+    for (const [key, b] of Object.entries(this.born)) {
+      const f = (performance.now() - b) / 1000, i = Number(key.replace(/\D/g, '')), x = key[0] === 'f' ? this.swim(i, t).x : this.rest(i).x;
+      for (let k = 0; k < 14; k++) { const r = 0.007 + this.rnd(k, 40) * 0.014, y = this.rnd(k, 42) * 0.34 * Math.min(1, f * 2.5) - Math.max(0, f - 0.4) * 0.16; if (y > 0) draw(4, null, [x + (this.rnd(k, 41) - 0.5) * 0.13 / a * 1.78, y, r * 2 / a, r * 2], { a: Math.max(0, 1 - f / 2.2) }); }
+    }
+    return cv;
+  },
+  // WebGL 이 안 되는 기기: 그림을 그대로
+  drawFlat(t, W, H) {
+    const cv = this.fc || (this.fc = document.createElement('canvas')), c = cv.getContext('2d');
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    if (this.img.bg) c.drawImage(this.img.bg, 0, 0, W, H); else { c.fillStyle = '#05466f'; c.fillRect(0, 0, W, H); }
+    for (const o of this.things(t)) {
+      const im = this.img[o.k]; if (!im || o.k === 'reef') continue;
+      const cw = im.width / 4, ch = im.height / 2, s = o.size * H, m = o.k === 'fish' && Math.cos(o.yaw) < 0 ? -1 : 1, x = o.x * W, y = o.k === 'fish' ? o.y * H : o.y * H - s / 2, cell = o.s;
+      c.save(); c.translate(x, y); c.scale(m, 1); c.drawImage(im, (cell % 4) * cw, (cell >> 2) * ch, cw, ch, -s / 2, -s / 2, s, s); c.restore();
+    }
+    return cv;
+  },
+
+  // ---------- 들어와서 나갈 때까지 ----------
+  async open() {
+    Game.state = 'craft';
+    Input.reset();
+    Sfx.door();
+    await this.run();
+    Input.reset();
+    Game.lastInputT = Date.now(); Game.quizT = 0;
+    Sfx.door();
+    Game.state = 'play';
+  },
+  // 높이 540 이 화면에 들게, 폭은 화면만큼 (x 는 가운데가 0). glass: 유리 자리
+  scene() {
+    const k = Math.min(innerHeight / 540, innerWidth / 760), half = innerWidth / k / 2, H = innerHeight / k, bot = H - 104;
+    return { k, H, half, wall: half - 30, glass: { x: -half + 14, y: 12, w: half * 2 - 28, h: bot - 12 } };
+  },
+  run() {
+    return new Promise(done => {
+      const el = this.el = document.createElement('div');
+      el.className = 'cine aqua';
+      el.innerHTML = `<canvas></canvas><p class="aq-say"></p><div class="aq-put"></div><button class="cine-out" aria-label="exit"><i>🚪</i><span>${tr('나가기', 'Leave')}</span></button>`;
+      document.body.appendChild(el);
+      document.body.classList.add('in-cine');
+      const cv = this.cv = el.querySelector('canvas'), keys = new Set();
+      let raf = 0, last = performance.now(), go = null, err = false;
+      this.btnHtml = '';
+      this.load();
+      if (this.G === undefined || (this.G && this.G.gl.isContextLost())) { try { this.G = this.glInit(); } catch (e) { console.warn('[Aquarium] WebGL 안 됨', e); this.G = null; } }
+      this.me = { x: 0, y: this.scene().H - 26, dir: 'up', moving: false, walkT: 0 };
+      this.on = true;
+      this.track(); this.buttons();
+      if (!this.count('fish') && !this.count('shell')) this.tell(tr('아직 비어 있어요. 🐟 를 넣어 볼까요?', 'It is empty. Shall we put in some 🐟?'));
+      const finish = () => {
+        if (!this.on) return;
+        cancelAnimationFrame(raf);
+        removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true); removeEventListener('blur', bl);
+        el.remove();
+        document.body.classList.remove('in-cine');
+        this.on = false; this.me = null; this.el = null;
+        done();
+      };
+      const kd = e => {
+        e.stopImmediatePropagation();
+        if (['Escape', 'KeyQ'].includes(e.code)) { e.preventDefault(); finish(); return; }
+        if (['Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (!e.repeat) this.put((Game.inventory.fish | 0) > 0 && this.count('fish') < TANK_MAX.fish || !((Game.inventory.shell | 0) > 0) ? 'fish' : 'shell'); return; }
+        if (KEYMAP[e.code]) { e.preventDefault(); keys.add(e.code); go = null; }
+      };
+      const ku = e => { keys.delete(e.code); }, bl = () => keys.clear();
+      addEventListener('keydown', kd, true); addEventListener('keyup', ku, true); addEventListener('blur', bl);
+      el.addEventListener('click', e => {
+        const b = e.target.closest('[data-k]');
+        if (b) this.put(b.dataset.k); else if (e.target.closest('.cine-out')) finish();
+      });
+      cv.addEventListener('pointerdown', e => { e.preventDefault(); const s = this.scene(); go = { x: clamp((e.clientX - innerWidth / 2) / s.k, -s.wall, s.wall), y: clamp(e.clientY / s.k, s.H - 74, s.H - 12) }; });
+      const frame = now => {
+        raf = requestAnimationFrame(frame);
+        const dt = Math.min(0.05, (now - last) / 1000); last = now;
+        try {
+          const me = this.me, s = this.scene();
+          let vx = 0, vy = 0;
+          for (const k of keys) { vx += KEYMAP[k][0]; vy += KEYMAP[k][1]; }
+          if (!vx && !vy && go) { const dx = go.x - me.x, dy = go.y - me.y, d = Math.hypot(dx, dy); if (d < 5) go = null; else { vx = dx / d; vy = dy / d; } }
+          const d = Math.hypot(vx, vy);
+          me.moving = d > 0;
+          if (d) { me.x += vx / d * 185 * dt; me.y += vy / d * 185 * dt; me.walkT += dt; me.dir = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : vy > 0 ? 'down' : 'up'; }
+          me.x = clamp(me.x, -s.wall, s.wall); me.y = clamp(me.y, s.H - 74, s.H - 12);
+          for (const p of this.friends()) { const q = p.aq, k = Math.min(1, dt * 10); q.sx += (q.x - q.sx) * k; q.sy += (q.y - q.sy) * k; if (q.moving) q.walkT += dt; }
+          this.track(); this.buttons();
+          if (this.sayT && now > this.sayT) { this.sayT = 0; el.querySelector('.aq-say').classList.remove('on'); }
+          this.draw(this.now(), s);
+        } catch (e) { if (!err) { err = true; console.error('[Aquarium]', e); } }
+      };
+      raf = requestAnimationFrame(frame);
+    });
+  },
+  draw(t, s) {
+    const cv = this.cv, c = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr), g = s.glass, m = dpr * s.k, by = g.y + g.h;
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const water = this.drawWater(t, g.w, g.h);
+    c.setTransform(m, 0, 0, m, W / 2, 0);
+    c.fillStyle = '#04101b'; c.fillRect(-s.half, 0, s.half * 2, s.H);
+    c.drawImage(water, g.x, g.y, g.w, g.h);
+    // 유리: 가장자리 그늘 + 비스듬한 빛
+    let q = c.createLinearGradient(0, g.y, 0, by); q.addColorStop(0, 'rgba(2,16,30,.35)'); q.addColorStop(0.12, 'rgba(2,16,30,0)'); q.addColorStop(0.9, 'rgba(2,16,30,0)'); q.addColorStop(1, 'rgba(2,16,30,.55)');
+    c.fillStyle = q; c.fillRect(g.x, g.y, g.w, g.h);
+    c.fillStyle = 'rgba(255,255,255,.035)';
+    for (const [x, w] of [[-0.3, 0.07], [-0.2, 0.025], [0.24, 0.05]]) { c.beginPath(); c.moveTo(g.w * (x + 0.08), g.y); c.lineTo(g.w * (x + w + 0.08), g.y); c.lineTo(g.w * (x + w - 0.06), by); c.lineTo(g.w * (x - 0.06), by); c.fill(); }
+    // 어두운 방의 반들반들한 바닥: 수조가 비친다
+    const fh = s.H - by;
+    c.save(); c.beginPath(); c.rect(-s.half, by + 9, s.half * 2, fh); c.clip();
+    c.globalAlpha = 0.34; c.translate(0, by + 9); c.scale(1, -0.62); c.drawImage(water, 0, water.height * 0.55, water.width, water.height * 0.45, g.x, -g.h * 0.45, g.w, g.h * 0.45); c.restore();
+    q = c.createLinearGradient(0, by, 0, s.H); q.addColorStop(0, 'rgba(4,20,36,.25)'); q.addColorStop(1, 'rgba(3,10,18,.92)');
+    c.fillStyle = q; c.fillRect(-s.half, by + 9, s.half * 2, fh);
+    // 틀
+    c.fillStyle = '#0b1c2b'; c.fillRect(-s.half, by, s.half * 2, 10); c.fillStyle = 'rgba(150,215,255,.5)'; c.fillRect(-s.half, by, s.half * 2, 1.4);
+    c.strokeStyle = '#0b1c2b'; c.lineWidth = 14; c.strokeRect(g.x - 7, g.y - 7, g.w + 14, g.h + 14);
+    // 몇 마리인지 (밖의 어항과 같은 수)
+    const say = `🐟 ${this.count('fish')}   🐚 ${this.count('shell')}`;
+    c.font = `900 19px ${FONT_UI}`; c.textAlign = 'left'; c.textBaseline = 'middle';
+    const tw = c.measureText(say).width + 26; c.fillStyle = 'rgba(3,18,32,.62)'; c.beginPath(); c.roundRect(g.x + 12, g.y + 12, tw, 34, 17); c.fill();
+    c.fillStyle = '#e3f6ff'; c.fillText(say, g.x + 25, g.y + 30); c.textBaseline = 'alphabetic';
+    // 수조 앞을 지나가는 사람들
+    const D = this.friends().map(p => ({ x: p.aq.sx * s.wall, y: clamp(p.aq.sy, s.H - 74, s.H - 12), e: p.aq, look: Multi.peerLook(p), wear: p.wear || [], name: p.name }));
+    D.push({ x: this.me.x, y: this.me.y, e: this.me, look: Multi.myLook(), wear: wornList(Game.equip), name: Game.playerName, me: true });
+    for (const o of D.sort((a, b) => a.y - b.y)) this.visitor(c, o, m, s);
+  },
+  // 사람: 밝은 수조 앞이라 조금 어둡고 푸르게, 발밑에는 비친 그림자
+  visitor(c, o, m, s) {
+    const P = 200, r = Math.ceil(P * m), l = this.pc || (this.pc = document.createElement('canvas'));
+    if (l.width !== r) { l.width = r; l.height = r; }
+    const k = l.getContext('2d');
+    k.setTransform(1, 0, 0, 1, 0, 0); k.clearRect(0, 0, r, r); k.setTransform(m, 0, 0, m, 0, 0);
+    Inn.person(k, P / 2, P - 30, o.look, o.wear, o.e, 2.15);
+    k.globalCompositeOperation = 'source-atop';
+    const q = k.createLinearGradient(0, 50, 0, P - 26); q.addColorStop(0, 'rgba(16,80,130,.22)'); q.addColorStop(1, 'rgba(3,14,28,.55)');
+    k.fillStyle = q; k.fillRect(0, 0, P, P); k.globalCompositeOperation = 'source-over';
+    c.save(); c.globalAlpha = 0.2; c.translate(o.x, o.y); c.scale(1, -0.55); c.drawImage(l, -P / 2, -P + 30, P, P); c.restore();
+    c.drawImage(l, o.x - P / 2, o.y - P + 30, P, P);
+    Cinema.name(c, o.name, o.x, Math.min(s.H - 3, o.y + 13), o.me);
+  },
+};
+
+// ============================================================
 // 🐾 PenView — 펫 할머니: 그림 한 장 (왼쪽 풀밭 = 나 + 따라온 동물, 오른쪽 = 우리). 글자 · 버튼 없이
 // 동물을 누르면 (또는 끌어다 놓으면) 들어가고 나온다. 머리 위 재료 방울을 누르면 받는다. 🍼 아기는 도리도리
 // ============================================================
@@ -11070,6 +11437,7 @@ const Multi = {
       lv: Game.level, cl: Game.cls, mh: Game.maxHearts,
       st: Game.state,
       bd: Game.bed, // 🛏️ 자고 있는 방 (-1 = 안 잠)
+      aq: Aquarium.packet(), // 🐠 수족관 안: 어디 서 있는지 (0 = 밖)
       cn: Cinema.packet(), // 🎬 영화관 안: 자리와 보고 있는 장면 (0 = 밖)
       p: [r(Player.x), r(Player.y), DIRS.indexOf(Player.dir), Player.moving ? 1 : 0,
         Player.swingT > 0 ? 1 : 0, Player.invulnT > 0 ? 1 : 0, Player.hitT > 0 ? 1 : 0, Player.jumpT > 0 ? 1 : 0],
@@ -11156,7 +11524,7 @@ const Multi = {
     p.mh = Math.min(5000, Math.max(1, d.mh | 0)) || CONFIG.MAX_HEARTS;
     p.st = d.st;
     p.bed = Number.isInteger(d.bd) && d.bd >= 0 && d.bd < INN_BEDS ? d.bd : -1;
-    Cinema.read(p, d.cn);
+    Cinema.read(p, d.cn); Aquarium.read(p, d.aq);
     p.tx = pos[0];
     p.ty = pos[1];
     p.dir = DIRS[pos[2]] || 'down';
@@ -11621,7 +11989,7 @@ const Render = {
     const myWear = wornList(Game.equip);
     drawables.push({ y: Player.y, draw: () => this.drawCharacter(Player, Multi.myLook(), Game.held, `Lv${Game.level} ${Game.playerName}`, true, showHearts ? Game.hearts : null, myWear) });
     for (const p of peers) {
-      if (p.bed >= 0 || p.cn) continue; // 🛏️ 집 안에서 자는 중, 🎬 영화관 안
+      if (p.bed >= 0 || p.cn || p.aq) continue; // 🐠 수족관 안, 🛏️ 집 안에서 자는 중, 🎬 영화관 안
       drawables.push({ y: p.y, draw: () => {
         this.drawCharacter(p, Multi.peerLook(p), p.held, p.lv ? `Lv${p.lv} ${p.name}` : p.name, false, p.hearts, p.wear || []);
         const icon = STATUS_ICONS[p.st];
@@ -11644,6 +12012,8 @@ const Render = {
         this.later(ctx => this.mapSign(ctx, (g.x + 0.5) * T, g.y * T + T * 1.7, '🚧', tr('준비 중', 'Coming soon'), '#757575'));
       }
     }
+    const tk = World.tank;
+    if (tk && Math.abs((tk.x + 2.5) * T - this.camX - viewW / 2) < viewW && Math.abs((tk.y + 1) * T - this.camY - viewH / 2) < viewH) drawables.push({ y: (tk.y + tk.h) * T - 1, draw: () => this.hd(c => this.drawTank(c, tk, time)) });
     const cs = World.cinema;
     if (cs && Math.abs((cs.x + 2.5) * T - this.camX - viewW / 2) < viewW && Math.abs((cs.y + 2) * T - this.camY - viewH / 2) < viewH) {
       drawables.push({ y: (cs.y + cs.h) * T - 1, draw: () => this.hd(c => this.drawCinema(c, cs, time)) });
@@ -11846,6 +12216,7 @@ const Render = {
     }
     for (const mz of World.mazes || []) if (World.tile(mz.goal.x, mz.goal.y) === TILE.CHEST) mark(mz.goal.x, mz.goal.y, '🎁');
     for (const p of World.portals || []) if (p.map === st) mark(p.x, p.y, MAP_INFO[p.toMap][0]);
+    if (st === MAP.ISLE) mark(World.tank.x + 2, World.tank.y + 0.5, '🐠');
     if (st === MAP.CINE) mark(World.cinema.x + 2, World.cinema.y + 2, '🎬');
     const bench = World.stationIn(st);
     if (bench) mark(bench.x, bench.y, STATION_EMOJI[bench.kind]);
@@ -12249,6 +12620,67 @@ const Render = {
       c.fillText(tr('영화관', 'CINEMA'), x + w * CINE_SIGN[0], y - h * (1 - CINE_SIGN[1]));
     }
     c.restore();
+  },
+  // 🐠 섬마을 큰 어항: 넣은 만큼 🐟 🐚 아이템 그림이 헤엄친다 (자리는 Aquarium 과 같다)
+  drawTank(c, k, time) {
+    const x = k.x * T + 2, w = k.w * T - 4, by = (k.y + k.h) * T - 2, base = 20, gh = 88, gy = by - base - gh, gx = x + 5, gw = w - 10, O = '#4a2c1a', t = Aquarium.now();
+    if (!Aquarium.on) Aquarium.track();
+    c.save();
+    c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(x + w / 2, by - 1, w * 0.53, 9, 0, 0, Math.PI * 2); c.fill();
+    // 받침: 돌 + 조개 장식
+    let g = c.createLinearGradient(0, by - base, 0, by); g.addColorStop(0, '#f3dcae'); g.addColorStop(1, '#c79a5f');
+    c.fillStyle = g; c.strokeStyle = O; c.lineWidth = 2; c.beginPath(); c.roundRect(x - 1, by - base - 2, w + 2, base + 2, 5); c.fill(); c.stroke();
+    c.strokeStyle = 'rgba(120,75,35,.45)'; c.lineWidth = 1.2; c.beginPath(); for (let n = 1; n < 6; n++) { const xx = x + w * n / 6; c.moveTo(xx, by - base + 3); c.lineTo(xx, by - 3); } c.stroke();
+    // 물
+    c.save(); c.beginPath(); c.roundRect(gx, gy, gw, gh, 5); c.clip();
+    g = c.createLinearGradient(0, gy, 0, gy + gh); g.addColorStop(0, '#a6ecff'); g.addColorStop(0.45, '#4cc3ee'); g.addColorStop(1, '#1b86c8');
+    c.fillStyle = g; c.fillRect(gx, gy, gw, gh);
+    c.fillStyle = 'rgba(255,255,255,.13)'; for (let n = 0; n < 4; n++) { const a = gx + gw * (0.1 + n * 0.25) + Math.sin(time * 0.5 + n * 2) * 6; c.beginPath(); c.moveTo(a, gy); c.lineTo(a + 12, gy); c.lineTo(a - 4, gy + gh); c.lineTo(a - 24, gy + gh); c.fill(); }
+    // 산호 (양옆) · 물풀
+    const branch = (bx, y, len, a, d, col) => { const ex = bx + Math.sin(a) * len, ey = y - Math.cos(a) * len; c.strokeStyle = col; c.lineWidth = d * 1.5 + 1.2; c.beginPath(); c.moveTo(bx, y); c.lineTo(ex, ey); c.stroke(); if (d > 0) { branch(ex, ey, len * 0.74, a - 0.5, d - 1, col); branch(ex, ey, len * 0.7, a + 0.45, d - 1, col); } };
+    c.lineCap = 'round';
+    const fl = gy + gh - 12;
+    for (const [bx, ln, dk, lt] of [[gx + 15, 11, '#c2305f', '#ff6f9c'], [gx + gw - 15, 12, '#d9621e', '#ffa04d'], [gx + gw - 34, 8, '#7b3fb0', '#c58cf0']]) { branch(bx, fl + 3, ln, 0, 2, dk); c.save(); c.translate(-0.9, -0.9); c.globalAlpha = 0.8; branch(bx, fl + 3, ln, 0, 2, lt); c.restore(); }
+    for (let n = 0; n < 5; n++) { const bx = gx + 30 + n * 4, sw = Math.sin(time * 1.3 + n) * 4; c.strokeStyle = n % 2 ? '#2e9d57' : '#5fcf7c'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(bx, fl + 4); c.quadraticCurveTo(bx - sw * 0.6, fl - 12, bx + sw, fl - 20 - (n % 3) * 6); c.stroke(); }
+    c.fillStyle = '#f6e0a6'; c.beginPath(); c.moveTo(gx, gy + gh); c.lineTo(gx, fl); for (let n = 0; n <= 8; n++) c.lineTo(gx + gw * n / 8, fl + Math.sin(n * 1.9) * 2); c.lineTo(gx + gw, gy + gh); c.fill();
+    // 🐚 조개 · 🐟 물고기: 가방에서 보던 그림 그대로
+    const L = [], pf = itemPic('FISH'), ps = itemPic('SHELL');
+    for (let i = 0; i < Aquarium.count('shell'); i++) { const q = Aquarium.rest(i), yy = fl + 9 - q.z * 9; L.push({ z: q.z + 0.5, p: ps, x: q.x, y: (gy - 8) * (1 - q.k) + yy * q.k - 5, s: 13, m: i % 2 ? -1 : 1, e: '🐚', a: 0 }); }
+    for (let i = 0; i < Aquarium.count('fish'); i++) { const q = Aquarium.swim(i, t); L.push({ z: q.z, p: pf, x: q.x, y: gy + 4 + q.y * (gh - 14), s: 21 - q.z * 6, m: Math.cos(q.yaw) >= 0 ? 1 : -1, e: '🐟', a: Math.sin(time * 6 + i) * 0.07 }); }
+    for (const o of L.sort((a, b) => b.z - a.z)) {
+      c.save(); c.translate(gx + 10 + o.x * (gw - 20), o.y); c.rotate(o.a); c.scale(o.m * FISH_ICON_DIR, 1);
+      if (o.p.ok) c.drawImage(o.p.canvas, -o.s / 2, -o.s / 2, o.s, o.s); else { c.font = `${o.s * 0.8}px ${FONT_EMOJI}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#000'; c.fillText(o.e, 0, 0); }
+      c.restore();
+    }
+    for (let n = 0; n < 9; n++) { const f = (time * (0.16 + n * 0.013) + n * 0.37) % 1; c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.arc(gx + (n % 2 ? 24 : gw - 24) + Math.sin(time * 2 + n) * 3, fl - f * (gh - 14), 0.9 + (n % 3) * 0.6, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(gx, gy + 3 + Math.sin(time * 2) * 0.6, gw, 1.4);
+    c.fillStyle = 'rgba(255,255,255,.17)'; for (const [a, b] of [[0.06, 0.09], [0.18, 0.03], [0.8, 0.05]]) { c.beginPath(); c.moveTo(gx + gw * a + 14, gy); c.lineTo(gx + gw * (a + b) + 14, gy); c.lineTo(gx + gw * (a + b) - 14, gy + gh); c.lineTo(gx + gw * a - 14, gy + gh); c.fill(); }
+    c.restore();
+    // 유리 테두리 + 나무 틀
+    c.strokeStyle = O; c.lineWidth = 5; c.beginPath(); c.roundRect(gx - 1, gy - 1, gw + 2, gh + 2, 6); c.stroke();
+    c.strokeStyle = '#d99a5b'; c.lineWidth = 2.4; c.stroke();
+    g = c.createLinearGradient(0, gy - 11, 0, gy + 1); g.addColorStop(0, '#e9b071'); g.addColorStop(1, '#a9652f');
+    c.fillStyle = g; c.strokeStyle = O; c.lineWidth = 2; c.beginPath(); c.roundRect(x - 3, gy - 10, w + 6, 11, 4); c.fill(); c.stroke();
+    c.restore();
+    this.later(ctx => { // 받침돌에 몇 마리인지
+      const say = `🐟 ${Aquarium.count('fish')}  🐚 ${Aquarium.count('shell')}`, yy = by - base / 2;
+      ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `900 11px ${FONT_UI}`;
+      for (const xx of [x + 40, x + w - 40]) { ctx.fillStyle = 'rgba(62,39,35,.82)'; ctx.beginPath(); ctx.roundRect(xx - 37, yy - 8, 74, 16, 8); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(say, xx, yy + 0.5); }
+      ctx.restore();
+    });
+    this.later(ctx => {
+      ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const cx = x + w / 2;
+      if (Town.near === k) {
+        const label = document.body.classList.contains('touch') ? tr('✋ 누르기', '✋ Tap') : tr('✋ Space', '✋ Space');
+        ctx.font = `900 11px ${FONT_UI}`;
+        const tw = ctx.measureText(label).width + 12, yy = Math.max(gy + 14, this.camY + 74) - Math.abs(Math.sin(time * 4)) * 2;
+        ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.strokeStyle = '#5d4037'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.roundRect(cx - tw / 2, yy - 9, tw, 18, 9); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#3e2723'; ctx.fillText(label, cx, yy + 0.5);
+      }
+      ctx.restore();
+    });
   },
   // 🎬 영화관 앞 "상영중" 간판: 지금 상영하는 영상의 대표 그림 + 제목 (Cinema.now 와 같이 저절로 바뀐다)
   drawNowShowing(c, b, time) {
@@ -14154,7 +14586,7 @@ const Game = {
     const t0 = performance.now();
     try {
       this.step(ts);
-      if (!Cinema.on) Render.draw(ts / 1000); // 🎬 영화관 안에서는 마을을 그리지 않는다 (영상이 끊기지 않게)
+      if (!Cinema.on && !Aquarium.on) Render.draw(ts / 1000); // 🎬 영화관 안에서는 마을을 그리지 않는다 (영상이 끊기지 않게)
       if (Card.active) Card.el.mic.style.setProperty('--level', Meter.read().toFixed(2));
     } catch (e) {
       const k = String(e && e.message);

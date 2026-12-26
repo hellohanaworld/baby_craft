@@ -1282,5 +1282,14 @@ body:not(.touch) #btn-jump.side-btn::after { left: auto; right: -4px; bottom: -6
 /* 볼 때는 커튼 위 작은 단추 (영상을 가리지 않게) */
 .cine.watch .cine-out { top: auto; bottom: 8px; right: 1px; min-width: 0; width: 50px; padding: 3px 0 5px; border-width: 2px; font-size: 10px; white-space: nowrap; opacity: .8; }
 .cine.watch .cine-out i { display: block; margin: 0 0 2px; }
+.aqua { background: #04101b; }
+.aq-put { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 10px; }
+.aq-put button { position: relative; display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 4px 14px 4px 8px; border: 3px solid #5d4037; border-radius: 16px; background: #fff8e1; color: #4e342e; font: 900 16px/1 var(--font-ui); cursor: pointer; }
+.aq-put button > :first-child { width: 38px; height: 38px; font-size: 28px; }
+.aq-put button.no { opacity: .5; }
+.aq-put button:active { transform: scale(.95); }
+.aq-put b { min-width: 22px; padding: 3px 6px; border-radius: 10px; background: #0288d1; color: #fff; font-size: 14px; text-align: center; }
+.aq-say { position: absolute; left: 50%; top: 15%; margin: 0; padding: 10px 20px; border-radius: 18px; background: rgba(255, 255, 255, .93); color: #01579b; font: 900 clamp(15px, 2.4vw, 21px)/1.3 var(--font-ui); text-align: center; pointer-events: none; opacity: 0; transform: translate(-50%, -8px); transition: opacity .25s, transform .25s; }
+.aq-say.on { opacity: 1; transform: translate(-50%, 0); }
 body.in-cine #toast-layer { display: none; }
 
