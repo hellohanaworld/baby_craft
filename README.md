@@ -456,7 +456,7 @@ server/      채널을 돌리는 컴퓨터용 (server/README.md)
 
 ## 촌장 집은 없앴다 (v197)
 
-- 🥕 **밭** (`FARM_FIELD`, `Farm`): 마을 왼쪽 위 땅 그림만 흙빛 (칸은 그대로 풀밭). 심을 수 있는 것은 `CROPS` (당근 · 사과 = 동물 `likes`, 사탕 빼고). 칸 `*_PLANT` 옆 빈칸에 `*_RIPE` 가 생긴다 (`Farm.grow`, 서버만, `CROP_FIRST` 30초 / `CROP_EVERY` 60초). 심기는 `Game.plantFood` → `updatePlanting` → `finishPlanting`
+- 🥕 **밭** (`FARM_FIELD`, `Farm`): 마을 왼쪽 위 땅 그림만 흙빛 (칸은 그대로 풀밭). 심을 수 있는 것은 `CROPS` (당근 · 사과 = 동물 `likes`, 사탕 빼고). 손으로 심은 칸은 `*_PLANT`, 옆 빈칸에 저절로 늘어난 칸은 `*_RIPE` (그림 `plant_*.png` 과 하는 일은 같다. 농부 부탁 · 경험치는 `*_RIPE` 만) (`Farm.grow`, 서버만, `CROP_FIRST` 30초 / `CROP_EVERY` 60초). 심기는 `Game.plantFood` → `updatePlanting` → `finishPlanting`
 - 촌장 집 · 촌장님 · 마을 할 일판은 없다. 부탁은 마을 사람마다 직접 받는다. 집이 있던 2x2칸(`OLD_LOTS`)은 풀밭이고, 다른 칸은 예전 기본 맵 그대로라 `WORLD_GEN` 은 3 그대로 (채널을 처음부터 시작하지 않는다).
 - 습격(`RAIDS_ON`)을 다시 켜면 마을 고치기는 새로 둘 곳을 정해야 한다 (예전에는 촌장 집에 있었다).
 - 🧱 블럭공방은 벽돌 · 문 · 다리 · 횃불 · 가시 울타리만 만든다 (v198). 망루 · 덫은 못 만들지만 아이템과 칸은 남아 있다: 마을 문 앞 망루, 이미 만들었거나 놓은 것은 그대로 쓴다.

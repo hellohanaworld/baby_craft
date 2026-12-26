@@ -528,7 +528,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 198;
+const GAME_V = 199;
 const ART_V = 184; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -1863,7 +1863,7 @@ const Craft = {
   canMake(r) {
     return Object.entries(r.needs).every(([type, n]) => this.has(type, n));
   },
-  // 대장간 위 🔨 알림은 아직 없는 무기(방패)나 옷을 만들 수 있을 때만 (가진 것을 또 만들 수 있다고 늘 튀지 않게)
+  // 미로 제작대 🔨 알림은 아직 없는 무기(방패)나 옷을 만들 수 있을 때만 (가진 것을 또 만들 수 있다고 늘 튀지 않게)
   canMakeAny(only = CRAFT_AT.forge) { return RECIPES.some(r => only(r) && this.canMake(r) && !this.owned(r)); },
 
   make(r) {
@@ -2105,7 +2105,7 @@ const TILE = {
   JUNGLE: 22, CHASM: 23, SEA: 24, // 4탄 동글동글 덤불 벽 / 5탄 낭떠러지 / 6탄 깊은 바다. 캘 수 없다 (낭떠러지/바다 위에는 🌉 다리를 놓는다)
   CRACK: 25, BUSH: 26, // 3탄 금 간 바위 벽 / 4탄 얇은 덤불 벽: 부수면 길이 생긴다 (미로 벽의 절반쯤)
   PORTAL: 29, // 🚪 맵 사이 문 (맵 테두리. 밟으면 이어진 맵으로)
-  CARROT_PLANT: 30, CARROT_RIPE: 31, APPLE_PLANT: 32, APPLE_RIPE: 33, // 🥕 밭: 심은 것(PLANT) 옆 빈칸에 열매(RIPE)가 생긴다 (지나갈 수 있다)
+  CARROT_PLANT: 30, CARROT_RIPE: 31, APPLE_PLANT: 32, APPLE_RIPE: 33, // 🥕 밭: 손으로 심은 것(PLANT) / 옆으로 저절로 늘어난 것(RIPE). 모습과 하는 일은 같고, 저절로 난 것을 거둬야 농부 부탁 · 경험치 (지나갈 수 있다)
   TOWER: 27, SNARE: 28, // 🏹 망루 (가까운 사나운 동물에게 저절로 화살) / 🪤 덫 (밟은 사나운 동물이 다치고 느려진다. 한 번 쓰면 없어진다)
 };
 const BLOCKING = new Set([TILE.TOWER, TILE.TREE, TILE.WATER, TILE.ROCK, TILE.HOUSE, TILE.BRICK, TILE.TORCH, TILE.LOCK_TREE, TILE.GOLD_TREE, TILE.THORN, TILE.CLIFF, TILE.CHEST, TILE.STATION, TILE.SAPLING, TILE.JUNGLE, TILE.CHASM, TILE.SEA, TILE.CRACK, TILE.BUSH]);
@@ -2127,7 +2127,7 @@ const DIG = {
   [TILE.TREE]: { gives: ['wood', 'wood', 'sapling'], hand: 'TREE_HITS', tool: 1, tools: ['axe'] }, // 통나무 2 + 묘목 (심으면 다시 나무)
   [TILE.ROCK]: { gives: ['stone', 'stone'], hand: 'ROCK_HITS', tool: 'ROCK_HITS_TOOL', tools: ['axe', 'sword'] },
   [TILE.SAPLING]: { gives: ['sapling'], hand: 1 },
-  [TILE.CARROT_PLANT]: { gives: ['carrot'], hand: 3 }, [TILE.APPLE_PLANT]: { gives: ['apple'], hand: 3 }, // 심은 것을 뽑으면 심은 만큼만
+  [TILE.CARROT_PLANT]: { gives: ['carrot'], hand: 1 }, [TILE.APPLE_PLANT]: { gives: ['apple'], hand: 1 },
   [TILE.CARROT_RIPE]: { gives: ['carrot'], hand: 1 }, [TILE.APPLE_RIPE]: { gives: ['apple'], hand: 1 },
   [TILE.BRICK]: { gives: ['brick'], hand: 'ROCK_HITS', tool: 'ROCK_HITS_TOOL', tools: ['axe', 'sword'] },
   [TILE.GATE]: { gives: ['gate'], hand: 'TREE_HITS', tool: 1, tools: ['axe'] },
@@ -2320,27 +2320,28 @@ const FORGE_YARD = { x: 8, y: -3, w: 13, h: 8 };
 const FARM_FIELD = { x: -15, y: -8, w: 11, h: 9 };
 const CROPS = { carrot: { plant: TILE.CARROT_PLANT, ripe: TILE.CARROT_RIPE }, apple: { plant: TILE.APPLE_PLANT, ripe: TILE.APPLE_RIPE } };
 const RIPE = new Set(Object.values(CROPS).map(c => c.ripe));
-const CROP_FIRST = 30, CROP_EVERY = 60; // 심고 첫 열매까지 / 그다음 열매까지 (초). 한 포기마다 옆 8칸 가운데 빈칸 하나에
+const CROP_TILES = new Set(Object.values(CROPS).flatMap(c => [c.plant, c.ripe]));
+const CROP_FIRST = 30, CROP_EVERY = 60; // 심고(나고) 처음 옆에 하나 늘 때까지 / 그다음 (초). 한 포기마다 옆 8칸 가운데 빈칸 하나에
 const Farm = {
-  at: new Map(), // 심은 칸 → 다음 열매 시각 (서버 · 혼자 할 때만 쓴다)
+  at: new Map(), // 심은 칸 → 다음에 늘어날 시각 (서버 · 혼자 할 때만 쓴다)
   // 밭이면 가장자리까지 거리 { l, t, r, b }
   field(x, y) {
     const h = World.house, F = FARM_FIELD, a = x - h.x - F.x, b = y - h.y - F.y;
     return h.x && a >= 0 && b >= 0 && a < F.w && b < F.h ? { l: a, t: b, r: F.w - 1 - a, b: F.h - 1 - b } : null;
   },
   free(x, y) { return !!this.field(x, y) && World.tile(x, y) === TILE.GRASS && !Items.list.some(it => it.tx === x && it.ty === y); },
-  // 심은 것 옆 빈칸에 열매가 열린다 (5초마다, 서버 · 혼자)
+  // 심은 것 옆 빈칸에 똑같은 것이 심어진 채로 하나 늘어난다 (5초마다, 서버 · 혼자)
   grow() {
     const h = World.house, F = FARM_FIELD, now = Date.now(), live = new Set();
     for (let y = h.y + F.y; y < h.y + F.y + F.h; y++) for (let x = h.x + F.x; x < h.x + F.x + F.w; x++) {
-      const i = y * World.w + x, crop = Object.values(CROPS).find(c => c.plant === World.tiles[i]);
+      const i = y * World.w + x, crop = Object.values(CROPS).find(c => c.plant === World.tiles[i] || c.ripe === World.tiles[i]);
       if (!crop) continue;
       live.add(i);
       if (!this.at.has(i)) this.at.set(i, now + CROP_FIRST * 1000);
       if (now < this.at.get(i)) continue;
       const near = [];
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (this.free(x + dx, y + dy)) near.push((y + dy) * World.w + x + dx);
-      if (!near.length) { this.at.set(i, now + 10000); continue; } // 꽉 찼다: 거두면 다시
+      if (!near.length) { this.at.set(i, now + 10000); continue; } // 옆이 꽉 찼다: 거두면 다시
       this.at.set(i, now + CROP_EVERY * 1000);
       Multi.editTile(near[Math.floor(Math.random() * near.length)], TILE.GRASS, crop.ripe);
     }
@@ -4521,7 +4522,7 @@ PixelSprite.init();
 const TileArt = {
   NAMES: ['tree0', 'tree1', 'tree2', 'sapling', 'gold_tree', 'lock_tree', 'rock0', 'rock1', 'rock2',
     'flower_red', 'flower_yellow', 'flower_pink', 'brick', 'gate', 'torch', 'thorn', 'chest',
-    'clover0', 'clover1', 'lucky0', 'lucky1', 'tent', 'forge', 'bridge', 'house', 'rockfill', 'clifftop', 'hedge', 'tower', 'snare', 'kitchen', 'smithy', 'ws_anvil', 'ws_chest', 'ws_furnace', 'cinema', 'cine_seat', 'crop_carrot', 'crop_apple'],
+    'clover0', 'clover1', 'lucky0', 'lucky1', 'tent', 'forge', 'bridge', 'house', 'rockfill', 'clifftop', 'hedge', 'tower', 'snare', 'kitchen', 'smithy', 'ws_anvil', 'ws_chest', 'ws_furnace', 'cinema', 'cine_seat', 'crop_carrot', 'crop_apple', 'plant_carrot', 'plant_apple'],
   img: {},
   started: false,
   start() {
@@ -5689,7 +5690,7 @@ const World = {
       case TILE.STATION: grass(); break; // 텐트/대장간 그림은 Render.drawStation (칸 위로 크게)
       case TILE.CARROT_PLANT: case TILE.APPLE_PLANT: case TILE.CARROT_RIPE: case TILE.APPLE_RIPE:
         grass();
-        blob(16, 25, 8, 4, 0, () => '#6d4c41'); blob(16, 16, 6, 7, 0, () => (RIPE.has(type) ? (type === TILE.CARROT_RIPE ? '#fb8c00' : '#e53935') : '#43a047'));
+        blob(16, 25, 8, 4, 0, () => '#6d4c41'); blob(16, 16, 6, 7, 0, () => '#43a047');
         break;
       case TILE.SAPLING: {
         // 묘목: 흙 둔덕 + 가는 줄기 + 잎 두 장
@@ -6189,23 +6190,13 @@ const World = {
         break;
       }
       case TILE.CARROT_PLANT: case TILE.APPLE_PLANT: case TILE.CARROT_RIPE: case TILE.APPLE_RIPE: {
-        // 🥕 심은 것: 흙 둔덕 위 잎 (당근) / 작은 사과나무. 열매: 흙 위에 놓인 당근 · 사과
+        // 🥕 땅에 심어진 당근 / 작은 사과나무 (그림 없으면 간단히)
         if (!bare) grass();
         const carrot = type === TILE.CARROT_PLANT || type === TILE.CARROT_RIPE;
-        path(lin(21, 31, '#8d6242', '#5b3a24'), oval(16, 26.5, 11, 4.6), '#4e311f', 0.6);
-        path('rgba(255,225,185,.28)', oval(14, 24.6, 6.5, 1.5), null);
-        const leaf = (lx, ly, a, l, w) => { g.save(); g.translate(X + lx, Y + ly); g.rotate(a); g.fillStyle = '#2e7d32'; g.beginPath(); g.ellipse(0, -l / 2, w + 0.6, l / 2 + 0.6, 0, 0, 7); g.fill(); g.fillStyle = '#66bb6a'; g.beginPath(); g.ellipse(-0.3, -l / 2, w, l / 2, 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(0, -1.5); g.lineTo(0, -l + 2); g.stroke(); g.restore(); };
-        if (RIPE.has(type)) {
-          const name = carrot ? 'crop_carrot' : 'crop_apple';
-          if (!TileArt.draw(g, X, Y, name, 21, 23, 28)) path(carrot ? '#fb8c00' : '#e53935', circle(16, 18, 7), 'auto', 0.7);
-        } else if (carrot) {
-          for (const [a, l] of [[-0.95, 13], [0.95, 13], [-0.5, 17], [0.5, 17], [0, 20]]) leaf(16, 25, a, l, 2.6);
-          path('#fb8c00', oval(16, 25, 4.2, 2.4), '#c25e00', 0.6);
-        } else {
-          g.strokeStyle = '#6d4321'; g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(X + 16, Y + 26); g.lineTo(X + 16, Y + 14); g.stroke();
-          path('#2e7d32', oval(16, 10.5, 10.5, 8.6), '#1b5e20', 0.7); path('#4caf50', oval(14.5, 8.6, 7.4, 5.6), null);
-          for (const [ax, ay] of [[11, 12], [20.5, 9], [17, 15]]) { path('#e53935', circle(ax, ay, 2.3), '#8e1b1b', 0.5); path('rgba(255,255,255,.75)', circle(ax - 0.8, ay - 0.8, 0.6), null); }
-        }
+        if (TileArt.draw(g, X, Y, carrot ? 'plant_carrot' : 'plant_apple', carrot ? 27 : 31, carrot ? 28 : 31.5, 31)) break;
+        path('#8d6242', oval(16, 26.5, 11, 4.6), '#4e311f', 0.6);
+        path('#4caf50', oval(16, 15, 9, 10), '#1b5e20', 0.7);
+        path(carrot ? '#fb8c00' : '#e53935', circle(16, carrot ? 25 : 14, 3), null);
         break;
       }
       case TILE.SAPLING: {
@@ -7664,7 +7655,7 @@ const Village = {
     }
     // ⚒️ 대장간 · 🍲 화덕 · 🧱 블럭공방: 만드는 것은 모두 Forge 창 (여기는 부탁만)
     if (id === 'farm') return `<div class="vg-sec"><b>🥕 ${tr('밭에서 기르기', 'Growing in the field')}</b><div class="vg-now">${tr('🥕 당근이나 🍎 사과를 들고 밭에서 ✋ → 앞에 심어요', 'Hold a 🥕 or 🍎 in the field and press ✋ to plant')}</div>` +
-      `<small>${tr('옆 땅이 비어 있으면 1분마다 하나씩 열려요. 손이나 무기로 거둬요', 'If the ground beside it is empty, one grows every minute. Pick it by hand or weapon')}</small></div>`;
+      `<small>${tr('옆 땅이 비어 있으면 1분마다 하나씩 늘어나요. 손이나 무기로 거둬요', 'If the ground beside it is empty, a new one grows every minute. Pick it by hand or weapon')}</small></div>`;
     if (id === 'pen') {
       const mine = Monsters.list.filter(m => m.owner === Multi.sid && m.def);
       const ready = Game.pen.reduce((a, p) => a + this.penReady(p), 0);
@@ -11556,7 +11547,6 @@ const Render = {
     Particles.draw(ctx, false);
     Monsters.arrows.forEach(a => this.drawArrow(a));
     for (const p of peers) p.arrows.forEach(a => this.drawArrow(a));
-    this.drawCraftHint(time);
     this.drawHouseLabel();
   },
 
@@ -11627,7 +11617,7 @@ const Render = {
   drawTarget(time) {
     if (Game.state !== 'play') return;
     const ctx = this.ctx, block = Game.heldBlock;
-    const seed = Game.seedTile(), spot = seed ? (seed.ok || RIPE.has(World.tile(seed.x, seed.y)) ? seed : null) : block ? Game.placeTile() : Game.digTile();
+    const seed = Game.seedTile(), spot = seed ? (seed.ok || CROP_TILES.has(World.tile(seed.x, seed.y)) ? seed : null) : block ? Game.placeTile() : Game.digTile();
     const t = spot || Game.frontTile();
     let color = null;
     if (seed && seed.ok) color = 'rgba(255,241,118,.95)';
@@ -12973,8 +12963,6 @@ const Render = {
     });
   },
 
-  // 만들 수 있는 무기가 있으면 집 위에 🔨 가 통통 튄다
-  // 만들 수 있는 무기 · 옷이 있으면 두더지 위에 🔨 가 통통 튄다
   // 🏠 가운데 집 위에 '집' 이름 (마을 건물 이름처럼)
   drawHouseLabel() {
     if (!World.house || World.stageAtPx(Player.x, Player.y) !== MAP.VILLAGE) return;
@@ -12987,24 +12975,6 @@ const Render = {
       ctx.restore();
     });
   },
-  drawCraftHint(time) {
-    const w = Crew.list()[0];
-    if (!w || Town.near === w || !Craft.canMakeAny()) return;
-    const x = w.x, y = w.y - 106 + Math.sin(time * 5) * 4;
-    this.later(ctx => this.drawHammer(ctx, x, y));
-  },
-  drawHammer(ctx, x, y) {
-    ctx.fillStyle = 'rgba(255,255,255,.9)';
-    ctx.beginPath();
-    ctx.arc(x, y, 13, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#000';
-    ctx.font = `16px ${FONT_EMOJI}`;
-    ctx.fillText('🔨', x, y + 1);
-  },
-
   // 집/보스/다른 사람이 화면 밖에 있으면 가장자리에 그 방향 화살표 (label: 아래에 이름)
   drawEdgeArrow(wx, wy, icon, badge, label) {
     const ctx = this.ctx;
@@ -14143,7 +14113,7 @@ const Game = {
     const f = this.frontTile(), me = { x: Math.floor(Player.x / T), y: Math.floor(Player.y / T) };
     if (World.diggable(f.x, f.y) && !(DIG[World.tile(f.x, f.y)].after === TILE.WATER && this.someoneOn(f.x, f.y))) return f;
     // 밟고 있는 칸은 꽃과 네잎클로버만 (발밑 풀밭을 캐지 않게)
-    return [TILE.FLOWER, TILE.LUCKY, ...RIPE].includes(World.tile(me.x, me.y)) ? me : null;
+    return [TILE.FLOWER, TILE.LUCKY, ...CROP_TILES].includes(World.tile(me.x, me.y)) ? me : null;
   },
 
   // 그 칸에 나나 다른 사람의 몸이 걸쳐 있는지
@@ -14283,12 +14253,12 @@ const Game = {
     return Farm.field(f.x, f.y) ? { ...f, ok: Farm.free(f.x, f.y) } : null;
   },
   planting: null, // 심는 중 { x, y, food, t, step }
-  // ✋: 밭이면 앞칸에 심기 시작 (다 익은 것이 있으면 거둔다). 밭이 아니면 false
+  // ✋: 밭이면 앞칸에 심기 시작 (이미 심어져 있으면 거둔다). 밭이 아니면 false
   plantFood() {
     const f = this.seedTile();
     if (!f) return false;
     if (this.planting || this.busy) return true;
-    if (RIPE.has(World.tile(f.x, f.y))) { Sfx.swing(); this.digAt(f.x, f.y); return true; }
+    if (CROP_TILES.has(World.tile(f.x, f.y))) { Sfx.swing(); this.digAt(f.x, f.y); return true; }
     if (!f.ok) { Sfx.soft(); return true; }
     this.planting = { x: f.x, y: f.y, food: this.heldFood, t: 0, step: 0 };
     return true;
@@ -15499,7 +15469,7 @@ const Game = {
   // 큰 단추: 손에 든 것 + 누르면 하는 일 (때리기 / 놓기 / 던지기 / 마시기, 마을 사람 옆에서는 열기)
   renderAction() {
     const town = Town.near && !Monsters.anyInFront(), seed = !town && this.seedTile();
-    const k = town ? 'town' : seed ? (RIPE.has(World.tile(seed.x, seed.y)) ? 'pick' : 'plant') : pouchOf(this.held) || 'weapon', key = `${k}|${this.held}|${Store.settings.lang}`;
+    const k = town ? 'town' : seed ? (CROP_TILES.has(World.tile(seed.x, seed.y)) ? 'pick' : 'plant') : pouchOf(this.held) || 'weapon', key = `${k}|${this.held}|${Store.settings.lang}`;
     if (key === this.actionKey) return;
     this.actionKey = key;
     const [ko, en] = { town: ['열기', 'Open'], weapon: ['때리기', 'Hit'], block: ['놓기', 'Place'], food: ['던지기', 'Throw'], plant: ['심기', 'Plant'], pick: ['거두기', 'Pick'], potion: ['마시기', 'Drink'] }[k];
