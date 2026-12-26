@@ -526,9 +526,9 @@ function itemNames(def) {
 // Store — localStorage 래퍼 (기기 안에만 저장)
 // ============================================================
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
-const NET_URL = './net.js?v=36';
+const NET_URL = './net.js?v=37';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 205;
+const GAME_V = 206;
 const ART_V = 202; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -2106,6 +2106,9 @@ const TILE = {
   CRACK: 25, BUSH: 26, // 3탄 금 간 바위 벽 / 4탄 얇은 덤불 벽: 부수면 길이 생긴다 (미로 벽의 절반쯤)
   PORTAL: 29, // 🚪 맵 사이 문 (맵 테두리. 밟으면 이어진 맵으로)
   CARROT_PLANT: 30, CARROT_RIPE: 31, APPLE_PLANT: 32, APPLE_RIPE: 33, // 🥕 밭: 손으로 심은 것(PLANT) / 옆으로 저절로 늘어난 것(RIPE). 모습과 하는 일은 같고, 저절로 난 것을 거둬야 농부 부탁 · 경험치 (지나갈 수 있다)
+  // 🌱 자라는 중 (싹 → 자람 → 거의 다 자람): 심은 것(_P) / 저절로 난 것(_R). 다 자라면 위의 PLANT / RIPE 가 된다. 못 거둔다
+  CARROT_P1: 34, CARROT_P2: 35, CARROT_P3: 36, CARROT_R1: 37, CARROT_R2: 38, CARROT_R3: 39,
+  APPLE_P1: 40, APPLE_P2: 41, APPLE_P3: 42, APPLE_R1: 43, APPLE_R2: 44, APPLE_R3: 45,
   TOWER: 27, SNARE: 28, // 🏹 망루 (가까운 사나운 동물에게 저절로 화살) / 🪤 덫 (밟은 사나운 동물이 다치고 느려진다. 한 번 쓰면 없어진다)
 };
 const BLOCKING = new Set([TILE.TOWER, TILE.TREE, TILE.WATER, TILE.ROCK, TILE.HOUSE, TILE.BRICK, TILE.TORCH, TILE.LOCK_TREE, TILE.GOLD_TREE, TILE.THORN, TILE.CLIFF, TILE.CHEST, TILE.STATION, TILE.SAPLING, TILE.JUNGLE, TILE.CHASM, TILE.SEA, TILE.CRACK, TILE.BUSH]);
@@ -2120,7 +2123,7 @@ const NO_SHADOW_ON = new Set([...ROUND_CASTERS, ...WALL_CASTERS, TILE.HOUSE, TIL
 const MINI_COLORS = ['#7ccf6f', '#2e7d32', '#3b8de0', '#e9d68f', '#8d939b', '#f48fb1', '#c0392b', '#c0392b', '#c8a06a',
   '#b5523b', '#8d5a2b', '#a0703f', '#ffb300',
   '#5fbf4f', '#5fbf4f', '#2e7d32', '#ffd54f', '#33691e', '#5d4037', '#ffb300', '#e65100', '#66bb6a',
-  '#1b5e20', '#2b1a12', '#0d47a1', '#a1907f', '#558b2f', '#8d5a2b', '#9e9e9e', '#f6d365', '#43a047', '#fb8c00', '#2e7d32', '#e53935']; // 네잎클로버는 작은 지도에서 세잎클로버와 같은 색 (찾는 재미)
+  '#1b5e20', '#2b1a12', '#0d47a1', '#a1907f', '#558b2f', '#8d5a2b', '#9e9e9e', '#f6d365', '#43a047', '#fb8c00', '#2e7d32', '#e53935', ...Array(12).fill('#9ccc65')]; // 네잎클로버는 작은 지도에서 세잎클로버와 같은 색 (찾는 재미)
 // 캐기: 칸 → 나오는 것, 맨손 횟수, 도구 횟수(tools 를 들었을 때), 캔 뒤 칸
 const DIG = {
   [TILE.FLOWER]: { gives: ['flower'], hand: 1 },
@@ -2321,7 +2324,12 @@ const FARM_FIELD = { x: -15, y: -8, w: 11, h: 9 };
 const CROPS = { carrot: { plant: TILE.CARROT_PLANT, ripe: TILE.CARROT_RIPE }, apple: { plant: TILE.APPLE_PLANT, ripe: TILE.APPLE_RIPE } };
 const RIPE = new Set(Object.values(CROPS).map(c => c.ripe));
 const CROP_TILES = new Set(Object.values(CROPS).flatMap(c => [c.plant, c.ripe]));
-const CROP_FIRST = 180, CROP_EVERY = 300; // 심고(나고) 처음 옆에 하나 늘 때까지 / 그다음 (초). 한 포기마다 옆 8칸 가운데 빈칸 하나에
+// 🌱 자라는 칸 → { food, step 1~3, next 다음 칸 }
+const GROWING = new Map(Object.keys(CROPS).flatMap(food => ['P', 'R'].flatMap(o => [1, 2, 3].map(step => [TILE[`${food.toUpperCase()}_${o}${step}`],
+  { food, step, next: step < 3 ? TILE[`${food.toUpperCase()}_${o}${step + 1}`] : CROPS[food][o === 'P' ? 'plant' : 'ripe'] }]))));
+for (const [food, k] of Object.entries(CROPS)) { k.seed = TILE[`${food.toUpperCase()}_P1`]; k.sprout = TILE[`${food.toUpperCase()}_R1`]; } // 심으면 / 저절로 나면 처음 칸
+const GROW_SEC = { carrot: 40, apple: 50 }; // 한 단계 자라는 데 (초, 칸마다 조금씩 다르다)
+const CROP_FIRST = 180, CROP_EVERY = 300; // 다 자라고 처음 옆에 하나 늘 때까지 / 그다음 (초). 한 포기마다 옆 8칸 가운데 빈칸 하나에
 // 👪 마을 동물 가족이 저절로 늘어난 작물을 먹는다 (직접 심은 것은 안 먹는다). KEEP 포기는 남기고, 먹은 자리는 REST 초 동안 안 난다
 const CROP_KEEP = 20, CROP_REST = 600;
 const Farm = {
@@ -2331,27 +2339,38 @@ const Farm = {
     if (h.x) for (let y = h.y + F.y; y < h.y + F.y + F.h; y++) for (let x = h.x + F.x; x < h.x + F.x + F.w; x++) if (RIPE.has(World.tile(x, y))) out.push({ x, y, i: y * World.w + x });
     return out;
   },
-  at: new Map(), // 심은 칸 → 다음에 늘어날 시각 (서버 · 혼자 할 때만 쓴다)
+  at: new Map(), // 심은 칸 → { v 칸 종류, t 다음에 자라거나 늘어날 시각 } (서버 · 혼자 할 때만 쓴다)
   // 밭이면 가장자리까지 거리 { l, t, r, b }
   field(x, y) {
     const h = World.house, F = FARM_FIELD, a = x - h.x - F.x, b = y - h.y - F.y;
     return h.x && a >= 0 && b >= 0 && a < F.w && b < F.h ? { l: a, t: b, r: F.w - 1 - a, b: F.h - 1 - b } : null;
   },
   free(x, y) { return !!this.field(x, y) && World.tile(x, y) === TILE.GRASS && !Items.list.some(it => it.tx === x && it.ty === y); },
-  // 심은 것 옆 빈칸에 똑같은 것이 심어진 채로 하나 늘어난다 (5초마다, 서버 · 혼자)
+  // 자란 순간 (모든 기기, 보이는 곳만): 흙이 톡톡 + ✨
+  pop(i, from, to) {
+    const x = (i % World.w + 0.5) * T, y = (Math.floor(i / World.w) + 0.85) * T;
+    if (!GROWING.has(to) && !(GROWING.has(from) && CROP_TILES.has(to))) return;
+    if (Game.state !== 'play' || Math.hypot(Player.x - x, Player.y - y) > 10 * T) return;
+    Particles.add(x, y, 5, { speed: [12, 32], life: [0.3, 0.55], colors: ['#8d6242', '#66bb6a', '#aed581'], size: 2, gravity: 120, up: 26 });
+    if (CROP_TILES.has(to)) Floaters.add(x, y - 26, '✨', 14);
+  },
+  // 싹은 한 단계씩 자라고, 다 자란 것 옆 빈칸에는 새싹이 하나씩 튼다 (5초마다, 서버 · 혼자)
   grow() {
     const h = World.house, F = FARM_FIELD, now = Date.now(), live = new Set();
     for (let y = h.y + F.y; y < h.y + F.y + F.h; y++) for (let x = h.x + F.x; x < h.x + F.x + F.w; x++) {
       const i = y * World.w + x, crop = Object.values(CROPS).find(c => c.plant === World.tiles[i] || c.ripe === World.tiles[i]);
-      if (!crop) continue;
+      const v = World.tiles[i], up = GROWING.get(v);
+      if (!crop && !up) continue;
       live.add(i);
-      if (!this.at.has(i)) this.at.set(i, now + CROP_FIRST * 1000);
-      if (now < this.at.get(i)) continue;
+      const wait = sec => this.at.set(i, { v, t: now + sec * 1000 });
+      if (!this.at.has(i) || this.at.get(i).v !== v) wait(up ? GROW_SEC[up.food] * randFloat(0.8, 1.25) : CROP_FIRST);
+      if (now < this.at.get(i).t) continue;
+      if (up) { Multi.editTile(i, v, up.next); continue; }
       const near = [];
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (this.free(x + dx, y + dy) && !(this.rest.get((y + dy) * World.w + x + dx) > now)) near.push((y + dy) * World.w + x + dx);
-      if (!near.length) { this.at.set(i, now + 10000); continue; } // 옆이 꽉 찼다: 거두면 다시
-      this.at.set(i, now + CROP_EVERY * 1000);
-      Multi.editTile(near[Math.floor(Math.random() * near.length)], TILE.GRASS, crop.ripe);
+      if (!near.length) { wait(10); continue; } // 옆이 꽉 찼다: 거두면 다시
+      wait(CROP_EVERY);
+      Multi.editTile(near[Math.floor(Math.random() * near.length)], TILE.GRASS, crop.sprout);
     }
     for (const i of this.at.keys()) if (!live.has(i)) this.at.delete(i);
     for (const [i, t] of this.rest) if (t <= now) this.rest.delete(i);
@@ -2381,7 +2400,7 @@ const FarmDog = {
   // n 번째 할 일 { kind, ox, oy (일감 칸), sx, sy (설 칸), face }
   plan(n) {
     const h = World.house, F = FARM_FIELD, X = h.x + F.x, Y = h.y + F.y, crops = [];
-    for (let y = Y; y < Y + F.h; y++) for (let x = X; x < X + F.w; x++) if (CROP_TILES.has(World.tile(x, y))) crops.push({ x, y });
+    for (let y = Y; y < Y + F.h; y++) for (let x = X; x < X + F.w; x++) if (CROP_TILES.has(World.tile(x, y)) || GROWING.has(World.tile(x, y))) crops.push({ x, y });
     const k0 = this.rnd(n, 1);
     for (let k = 0; k < 24; k++) {
       const kind = k < 12 && crops.length && k0 > 0.6 ? 'water' : k0 < 0.35 || k0 > 0.8 ? 'weed' : 'stone';
@@ -4606,7 +4625,7 @@ PixelSprite.init();
 const TileArt = {
   NAMES: ['tree0', 'tree1', 'tree2', 'sapling', 'gold_tree', 'lock_tree', 'rock0', 'rock1', 'rock2',
     'flower_red', 'flower_yellow', 'flower_pink', 'brick', 'gate', 'torch', 'thorn', 'chest',
-    'clover0', 'clover1', 'lucky0', 'lucky1', 'tent', 'forge', 'bridge', 'house', 'rockfill', 'clifftop', 'hedge', 'tower', 'snare', 'kitchen', 'smithy', 'blockshop', 'barn', 'farm_weed', 'ws_anvil', 'ws_chest', 'ws_furnace', 'cinema', 'cine_seat', 'crop_carrot', 'crop_apple', 'plant_carrot', 'plant_apple'],
+    'clover0', 'clover1', 'lucky0', 'lucky1', 'tent', 'forge', 'bridge', 'house', 'rockfill', 'clifftop', 'hedge', 'tower', 'snare', 'kitchen', 'smithy', 'blockshop', 'barn', 'farm_weed', 'ws_anvil', 'ws_chest', 'ws_furnace', 'cinema', 'cine_seat', 'crop_carrot', 'crop_apple', 'plant_carrot', 'plant_apple', 'grow_carrot1', 'grow_carrot2', 'grow_carrot3', 'grow_apple1', 'grow_apple2', 'grow_apple3'],
   img: {},
   started: false,
   start() {
@@ -4906,6 +4925,12 @@ const World = {
     // 🐠 한가운데 큰 어항 (5x2 칸, 길 바로 위). 나무 · 바위가 안 나는 자리라 다른 칸은 그대로
     this.tank = { id: 'tank', tank: true, x: X + cx - 2, y: Y + cy - 2, w: 5, h: 2 };
     for (let y = cy - 2; y < cy; y++) for (let x = cx - 2; x <= cx + 2; x++) t[at(x, y)] = TILE.STATION;
+    // 🌊 수로: 어항 오른쪽 → 구불구불 → 동쪽 바다. 가운데 다리 하나 (난수를 안 쓴다. 아이가 놓은 것은 그대로 남는다)
+    this.canal = [];
+    for (const [x0, x1, y] of [[cx + 3, cx + 9, cy - 1], [cx + 9, cx + 15, cy], [cx + 15, cx + 23, cy + 1]]) for (let x = x0; x <= x1; x++) {
+      this.canal.push({ x: X + x, y: Y + y });
+      if (![TILE.SEA, TILE.WATER].includes(t[at(x, y)])) t[at(x, y)] = x === cx + 12 ? TILE.BRIDGE : TILE.WATER;
+    }
     this.regionCenters[REGION.ISLE] = { x: X + cx, y: Y + cy - 5 };
     // ⛵ 바다 미로 보물 섬 (2x2 모래)에서 배를 대는 칸: 옆이 깊은 바다인 칸
     const g = this.mazes.find(m => m.stage === MAP.SEA).goal, free = [[g.x, g.y - 1], [g.x + 1, g.y - 1], [g.x + 1, g.y]];
@@ -5328,6 +5353,7 @@ const World = {
     const now = performance.now();
     this.recent.push({ i, from: this.tiles[i], to: v, at: now, mine: now - (this.mine.get(i) || -1e9) < 5000 });
     if (this.recent.length > 40) this.recent.shift();
+    Farm.pop(i, this.tiles[i], v);
     this.tiles[i] = v;
     const x = i % this.w, y = Math.floor(i / this.w);
     for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1]]) this.chunks.delete(`${Math.floor((x + dx) / CHUNK)},${Math.floor((y + dy) / CHUNK)}`);
@@ -5801,7 +5827,7 @@ const World = {
         p(25, 2, '#fff'); p(24, 3, '#fff', 3, 1); p(25, 4, '#fff'); p(2, 6, '#fffde7');
         break;
       }
-      default: break; // HOUSE, DOOR 는 drawHouse 에서 한 번에 그린다
+      default: if (GROWING.has(type)) { grass(); blob(16, 25, 8, 4, 0, () => '#6d4c41'); blob(16, 20, 3, 4, 0, () => '#7cb342'); } break; // HOUSE, DOOR 는 drawHouse 에서 한 번에 그린다
     }
   },
 
@@ -6308,7 +6334,14 @@ const World = {
         g.fillStyle = '#ffffff'; g.beginPath(); g.arc(X + 26, Y + 4, 1.1, 0, 7); g.arc(X + 4, Y + 6, 0.7, 0, 7); g.fill();
         break;
       }
-      default: if (!bare) grass(); break; // HOUSE, DOOR 는 drawHouseHD 에서
+      default: {
+        if (!bare) grass(); // HOUSE, DOOR 는 drawHouseHD 에서
+        const up = GROWING.get(type), carrot = up && up.food === 'carrot'; // 🌱 자라는 당근 · 사과나무 (다 자란 그림과 같은 크기 틀)
+        if (!up || TileArt.draw(g, X, Y, `grow_${up.food}${up.step}`, carrot ? 27 : 31, carrot ? 28 : 31.5, 31)) break;
+        path('#8d6242', oval(16, 26.5, 11, 4.6), '#4e311f', 0.6);
+        path('#7cb342', oval(16, 25 - up.step * 3, 2 + up.step * 2, 2 + up.step * 3), '#33691e', 0.7);
+        break;
+      }
     }
   },
 
@@ -6736,7 +6769,7 @@ const Monsters = {
     this.growT -= dt;
     if (!(this.growT > 0)) {
       this.growT = 5;
-      Farm.grow();
+      Farm.grow(); Aquarium.feed();
       World.tiles.forEach((tt, i) => {
         if (tt === TILE.SAPLING && Math.random() < 1 / 6) Multi.editTile(i, TILE.SAPLING, TILE.TREE);
       });
@@ -7599,7 +7632,7 @@ const Town = {
       if (a.nx == null || Math.hypot(Player.x - a.nx, Player.y - a.ny) >= T * 1.3) continue;
       if (b.id === 'farm') { // 심거나 거두는 중이면 말 걸기보다 농사가 먼저
         const f = Game.frontTile();
-        if (Game.planting || Game.seedTile() || CROP_TILES.has(World.tile(f.x, f.y))) continue;
+        if (Game.planting || Game.seedTile() || CROP_TILES.has(World.tile(f.x, f.y)) || GROWING.has(World.tile(f.x, f.y))) continue;
         FarmDog.talk = true;
       }
       this.near = b; return;
@@ -7757,7 +7790,7 @@ const Village = {
     }
     // ⚒️ 대장간 · 🍲 화덕 · 🧱 블럭공방: 만드는 것은 모두 Forge 창 (여기는 부탁만)
     if (id === 'farm') return `<div class="vg-sec"><b>🥕 ${tr('밭에서 기르기', 'Growing in the field')}</b><div class="vg-now">${tr('🥕 당근이나 🍎 사과를 들고 밭에서 ✋ → 앞에 심어요', 'Hold a 🥕 or 🍎 in the field and press ✋ to plant')}</div>` +
-      `<small>${tr('옆 땅이 비어 있으면 5분마다 하나씩 늘어나요. 손이나 무기로 거둬요', 'If the ground beside it is empty, a new one grows every 5 minutes. Pick it by hand or weapon')}</small></div>`;
+      `<small>${tr('🌱 싹이 트고 2~3분 자라면 거둘 수 있어요. 다 자란 것 옆 빈 땅에는 새싹이 또 나요', '🌱 It sprouts and is ready in 2-3 minutes. New sprouts come up beside grown ones')}</small></div>`;
     if (id === 'pen') {
       const mine = Monsters.list.filter(m => m.owner === Multi.sid && m.def);
       const ready = Game.pen.reduce((a, p) => a + this.penReady(p), 0);
@@ -10242,11 +10275,14 @@ const Cinema = {
 // 넣은 수는 채널 모두 같이 (rooms/{채널}/town/tank), 혼자 하면 이 기기 저장에. 밖에서는 아이템 그림으로, ✋ 를 누르면 진짜 수족관처럼 (WebGL) 크게.
 // 물고기 자리는 번호와 시계로만 정한다 (swim): 밖 · 안 · 다른 기기에서 마리 수도 자리도 같다. 안에서는 영화관처럼 걸어 다닌다
 // ============================================================
-const TANK_MAX = { fish: 30, shell: 30 };
+const TANK_MAX = { fish: 50, shell: 30 };
+const FREE = { keep: 20, sec: 20, gone: 2.4, speed: 2.1 }; // 🌊 가득 차면 keep 마리가 될 때까지 sec 초마다 한 마리씩 수로로 바다에 보낸다 (gone: 수조를 빠져나가는 초, speed: 수로에서 초당 칸)
+const MEAL_SEC = 180; // 물고기가 조개를 하나 먹는 간격 (초). 채널에 사람이 있을 때만
+const MEAL = { go: 2.6, end: 6.4, back: 9.2, left: [1, 0.86, 0.7, 0.52, 0.3] }; // 다가간다 → 다 먹는다 → 제자리로 (초), 한 입마다 남은 크기
 const AQ_KINDS = { fish: 8, shell: 8 }; // 그림 종류 (sprites/aqua/fish.webp 4x2 칸, shell.webp 도 4x2 칸, 물고기는 왼쪽을 본다)
 const AQ_SIZE = [0.15, 0.2, 0.18, 0.18, 0.21, 0.23, 0.13, 0.25]; // 종류마다 몸길이 (수조 높이의 몇 배)
 const Aquarium = {
-  on: false, img: {}, born: {}, last: {}, me: null, say: '', sayT: 0,
+  on: false, img: {}, born: {}, last: {}, river: [], me: null, say: '', sayT: 0,
   count(k) { return clamp(Town.have('tank', k), 0, TANK_MAX[k]); },
   rnd(i, k) { const v = Math.sin(i * 91.7 + k * 47.3 + 3.1) * 43758.5453; return v - Math.floor(v); },
   now() { return Date.now() / 1000 % 86400; },
@@ -10264,16 +10300,71 @@ const Aquarium = {
   },
   swim(i, t) {
     const a = this.at(i, t - 0.05), b = this.at(i, t + 0.05), p = this.at(i, t), vx = (b.x - a.x) * 25, vz = (b.z - a.z) * 6, vy = (b.y - a.y) * 10;
-    const k = this.drop('fish', i, 2.4);
-    return { ...p, y: p.y * k - 0.12 * (1 - k), yaw: Math.atan2(vz, -vx), v: Math.hypot(vx, vz), tilt: clamp(vy * 0.5, -0.3, 0.3) };
+    const k = this.drop('fish', i, 2.4), o = { ...p, y: p.y * k - 0.12 * (1 - k), yaw: Math.atan2(vz, -vx), v: Math.hypot(vx, vz), tilt: clamp(vy * 0.5, -0.3, 0.3) };
+    const m = this.meal;
+    if (this.leave && this.leave.fish === i) return this.toExit(o, this.leave);
+    return m && m.fish === i ? this.toMeal(o, m, i) : o;
+  },
+  // 🐚 조개 먹는 물고기: 헤엄치던 자리 → 조개 옆 (고개를 숙이고 콕콕) → 다시 제자리
+  toMeal(o, m, i) {
+    const e = this.mealAge(m), q = this.rest(m.shell), sz = AQ_SIZE[i % AQ_KINDS.fish], g = this.on ? this.scene().glass : null, asp = g ? g.w / g.h : 2.3;
+    if (!m.side) m.side = o.x < q.x ? -1 : 1;
+    const ease = f => { f = clamp(f, 0, 1); return f * f * (3 - 2 * f); }, k = e < MEAL.go ? ease(e / MEAL.go) : e < MEAL.end ? 1 : 1 - ease((e - MEAL.end) / (MEAL.back - MEAL.end));
+    const eat = e >= MEAL.go && e < MEAL.end, f = eat ? ((e - MEAL.go) / (MEAL.end - MEAL.go) * MEAL.left.length) % 1 : 0, peck = eat ? Math.sin(f * Math.PI) ** 4 * 0.022 : 0;
+    const x = q.x + m.side * (sz * 0.4 / asp + 0.012 * this.mealLeft(m) - peck), y = 0.965 - q.z * 0.15 - 0.03 - 0.02 * this.mealLeft(m) - sz * 0.18 + peck * 0.8, z = Math.min(q.z, 0.6), yaw = m.side > 0 ? 0 : Math.PI;
+    let d = yaw - o.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+    return { x: o.x + (x - o.x) * k, y: o.y + (y - o.y) * k, z: o.z + (z - o.z) * k, yaw: o.yaw + d * Math.min(1, k * 1.6), v: o.v + (1.1 - o.v) * k, tilt: o.tilt + ((eat ? 0.42 + peck * 9 : 0.3) - o.tilt) * k };
+  },
+  // 🌊 바다로 가는 물고기: 오른쪽 수로 입구로 헤엄쳐 나간다
+  toExit(o, l) {
+    const e = this.mealAge(l), f = clamp(e / 1.5, 0, 1), k = f * f * (3 - 2 * f), x = 0.88 + 0.3 * clamp((e - 1.1) / (FREE.gone - 1.1), 0, 1) ** 1.4;
+    let d = Math.PI - o.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+    return { x: o.x + (x - o.x) * k, y: o.y + (0.72 - o.y) * k, z: o.z + (0.25 - o.z) * k, yaw: o.yaw + d * Math.min(1, k * 1.8), v: 1.6, tilt: o.tilt * (1 - k) };
+  },
+  mealAge(m) { return (performance.now() - m.t0) / 1000; },
+  // 먹히는 조개의 남은 크기 (0 = 다 먹었다)
+  mealLeft(m) { const e = this.mealAge(m); return e < MEAL.go ? 1 : e >= MEAL.end ? 0 : MEAL.left[Math.floor((e - MEAL.go) / (MEAL.end - MEAL.go) * MEAL.left.length)]; },
+  // 🖥️ 서버 · 혼자 (5초마다): 🐚 먹기와 🌊 바다로 보내기. 먼저 알리고 (모든 기기가 같은 장면을 보여 준다) 끝나는 때에 하나 줄인다. 채널에 사람이 있을 때만
+  feed() {
+    const now = Date.now(), nf = this.count('fish'), ns = this.count('shell'), on = Multi.online && Multi.net && Multi.net.addTown;
+    if (!this.mealT) this.mealT = now + MEAL_SEC * 1000;
+    if (on && !Multi.visiblePeers().length) return;
+    const bad = e => console.warn('[Aquarium] 쓰기 실패', e), local = (k, d) => { Town.prog.tank = { ...(Town.prog.tank || {}), [k]: Math.max(0, Town.have('tank', k) + d) }; };
+    const up = (k, max) => { if (on) Multi.net.addTown('tank', k, 1, max).catch(bad); else local(k, 1); }, down = k => { if (on) Multi.net.subTown('tank', k).catch(bad); else local(k, -1); };
+    const show = (k, what, sec) => { this.sceneT = now + sec * 1000 + 3500; up(k, 1e9); setTimeout(() => down(what), sec * 1000); };
+    const free = Town.have('tank', 'free') > 0; // 바다로 보내는 중인지 (서버가 다시 켜져도 이어진다)
+    if (!free && nf >= TANK_MAX.fish) { up('free', 1); this.outT = now + 5000; }
+    else if (free && nf <= FREE.keep) down('free');
+    if (now < (this.sceneT || 0)) return; // 앞 장면이 끝난 다음에
+    if (now >= this.mealT) { this.mealT = now + MEAL_SEC * 1000; if (nf && ns) show('eat', 'shell', MEAL.end); }
+    else if (free && nf > FREE.keep && now >= (this.outT || 0)) { this.outT = now + FREE.sec * 1000 - 500; show('out', 'fish', FREE.gone); }
   },
   // i 번째 조개 자리: 모래 위에 골고루
   rest(i) { const k = this.drop('shell', i, 1.8); return { x: 0.2 + 0.6 * ((i * 0.618034 + 0.31) % 1), z: (this.rnd(i, 60) * 0.5 + ((i * 0.7548777) % 1) * 0.5), k }; },
   // 새로 넣은 것은 물 위에서 퐁당 (0 → 1)
   drop(k, i, sec) { const b = this.born[k + i]; if (!b) return 1; const f = (performance.now() - b) / 1000 / sec; if (f >= 1) { delete this.born[k + i]; return 1; } return 1 - (1 - f) ** 3; },
   track() {
+    const now = performance.now(), id = Town.have('tank', 'eat'), fresh = now - (this.trackT || -1e9) < 2000; // 오래 안 보다가 돌아왔으면 지난 일은 안 보여 준다
+    this.trackT = now;
+    if (this.meal && this.mealAge(this.meal) > MEAL.back) this.meal = null;
+    if (fresh && id !== this.mealId && this.count('fish') && this.count('shell')) {
+      this.meal = { t0: now, shell: this.count('shell') - 1, fish: Math.floor(this.rnd(id, 70) * this.count('fish')) }; // 줄어들면 맨 뒤 조개가 없어지니 그것을 먹는다
+      if (this.on) this.tell(tr('🐟 물고기가 배고픈가 봐요!', '🐟 A fish looks hungry!'));
+    }
+    this.mealId = id;
+    const out = Town.have('tank', 'out');
+    if (this.leave && this.mealAge(this.leave) > FREE.gone + 4) this.leave = null;
+    if (fresh && out !== this.outId && this.count('fish')) {
+      const i = this.count('fish') - 1; // 줄어들면 맨 뒤 물고기가 없어지니 그 물고기가 간다
+      this.leave = { t0: now, fish: i };
+      this.river.push({ t0: now + FREE.gone * 850, s: i % AQ_KINDS.fish });
+      if (this.on) this.tell(tr('🌊 물고기가 바다로 돌아가요. 안녕! 👋', '🌊 A fish is going home to the sea. Bye! 👋'));
+    }
+    this.outId = out;
     for (const k of ['fish', 'shell']) {
       const n = this.count(k), l = this.last[k];
+      if (k === 'shell' && l != null && n < l && this.meal) this.meal.done = true; // 서버가 줄였다
+      if (k === 'fish' && l != null && n < l && this.leave) this.leave.done = true;
       if (l != null && n > l && n - l < 4) for (let i = l; i < n; i++) this.born[k + i] = performance.now();
       this.last[k] = n;
     }
@@ -10318,9 +10409,15 @@ const Aquarium = {
     this.buttons();
   },
   tell(text) { this.say = text; this.sayT = performance.now() + 2600; if (this.el) { const e = this.el.querySelector('.aq-say'); e.textContent = text; e.classList.add('on'); } },
+  // Space 로 넣을 것: 마지막에 고른 것. 없거나 가득 찼으면 다른 것
+  choice() {
+    const ok = k => (Game.inventory[k] | 0) > 0 && this.count(k) < TANK_MAX[k], a = this.pick || 'fish', b = a === 'fish' ? 'shell' : 'fish';
+    return !ok(a) && ok(b) ? b : a;
+  },
   buttons() {
     if (!this.el) return;
-    const h = ['fish', 'shell'].map(k => `<button data-k="${k}"${(Game.inventory[k] | 0) > 0 ? '' : ' class="no"'}>${iconHtml(ITEMS[k])}<span>${tr('넣기', 'Put in')}</span><b>${Game.inventory[k] | 0}</b></button>`).join('');
+    const sel = this.choice(), keys = !document.body.classList.contains('touch');
+    const h = ['fish', 'shell'].map((k, n) => { const full = this.count(k) >= TANK_MAX[k]; return `<button data-k="${k}" class="${(Game.inventory[k] | 0) > 0 && !full ? '' : 'no'}${keys && k === sel ? ' sel' : ''}">${keys ? `<kbd>${n + 1}</kbd>` : ''}${iconHtml(ITEMS[k])}<span>${full ? tr('가득', 'Full') : tr('넣기', 'Put in')}</span><b>${Game.inventory[k] | 0}</b></button>`; }).join('');
     if (h !== this.btnHtml) { this.btnHtml = h; this.el.querySelector('.aq-put').innerHTML = h; }
   },
 
@@ -10412,10 +10509,25 @@ const Aquarium = {
   // 수조 안에 그릴 것들 (뒤 → 앞)
   things(t) {
     const L = [], nf = this.count('fish'), ns = this.count('shell');
-    for (let i = 0; i < ns; i++) { const r = this.rest(i), y = 0.965 - r.z * 0.15; L.push({ k: 'shell', i, s: (i + (i >> 3) * 3) % AQ_KINDS.shell, x: r.x, y: y * r.k - 0.1 * (1 - r.k), floor: y, z: r.z, size: 0.125 * (1 - r.z * 0.38) }); }
-    for (let i = 0; i < nf; i++) { const p = this.swim(i, t), s = i % AQ_KINDS.fish; L.push({ k: 'fish', i, s, ...p, size: AQ_SIZE[s] * (1.25 - 0.3 * clamp((nf - 12) / 18, 0, 1)) * (1.1 - p.z * 0.45) * (0.92 + this.rnd(i, 9) * 0.16) }); }
+    const m = this.meal, left = m ? this.mealLeft(m) : 1;
+    for (let i = 0; i < Math.max(ns, m && left ? m.shell + 1 : 0); i++) {
+      const bit = m && m.shell === i && !(m.done && i < ns), sc = bit ? left : 1;
+      if (!sc) continue;
+      const r = this.rest(i), y = 0.965 - r.z * 0.15, sh = bit && sc < 1 ? Math.sin(performance.now() / 28) * 0.0022 : 0;
+      L.push({ k: 'shell', i, s: (i + (i >> 3) * 3) % AQ_KINDS.shell, x: r.x + sh, y: y * r.k - 0.1 * (1 - r.k), floor: y, z: r.z, size: 0.125 * (1 - r.z * 0.38) * sc });
+    }
+    const lv = this.leave, going = lv && this.mealAge(lv) < FREE.gone;
+    for (let i = 0; i < Math.max(nf, going ? lv.fish + 1 : 0); i++) { if (lv && lv.fish === i && !going && !(lv.done && i < nf)) continue; const p = this.swim(i, t), s = i % AQ_KINDS.fish; L.push({ k: 'fish', i, s, ...p, size: AQ_SIZE[s] * (1.25 - 0.3 * clamp((nf - 12) / 18, 0, 1) - 0.13 * clamp((nf - 30) / 20, 0, 1)) * (1.1 - p.z * 0.45) * (0.92 + this.rnd(i, 9) * 0.16) }); }
     if (this.img.reef) L.push({ k: 'reef', z: 0.72 });
-    return L.sort((a, b) => b.z - a.z);
+    const top = o => (going && o.k === 'fish' && o.i === lv.fish ? 2 : m && ((o.k === 'fish' && o.i === m.fish) || (o.k === 'shell' && o.i === m.shell && !m.done)) && this.mealAge(m) > 1.2 && this.mealAge(m) < MEAL.end + 0.8 ? (o.k === 'fish' ? 2 : 1) : 0); // 먹는 물고기와 조개는 가려지지 않게 맨 앞에
+    return L.sort((a, b) => top(a) - top(b) || b.z - a.z);
+  },
+  // 먹는 동안 카메라가 다가간다 { x, y, w } (물 그림의 0~1, w 보이는 폭 · 높이 비율)
+  zoom() {
+    const m = this.meal;
+    if (!m) return { x: 0, y: 0, w: 1 };
+    const e = this.mealAge(m), q = this.rest(m.shell), f = clamp(Math.min((e - 0.6) / 2.2, (MEAL.back - e) / 2), 0, 1), w = 1 / (1 + 0.95 * f * f * (3 - 2 * f));
+    return { w, x: clamp(q.x - w / 2, 0, 1 - w), y: clamp(0.78 - w / 2, 0, 1 - w) };
   },
   drawWater(t, w, h) {
     const px = Math.min(1.5, devicePixelRatio || 1) * this.scene().k, W = Math.round(Math.min(1920, w * px)), H = Math.round(W * h / w), a = w / h;
@@ -10457,6 +10569,26 @@ const Aquarium = {
       for (let k = 0; k < 14; k++) { const r = 0.007 + this.rnd(k, 40) * 0.014, y = this.rnd(k, 42) * 0.34 * Math.min(1, f * 2.5) - Math.max(0, f - 0.4) * 0.16; if (y > 0) draw(4, null, [x + (this.rnd(k, 41) - 0.5) * 0.13 / a * 1.78, y, r * 2 / a, r * 2], { a: Math.max(0, 1 - f / 2.2) }); }
     }
     return cv;
+  },
+  // 먹는 동안: 조개 부스러기가 튀고 "냠냠", 다 먹으면 💕
+  crumbs(c, g, zm) {
+    const m = this.meal;
+    if (!m) return;
+    const e = this.mealAge(m), q = this.rest(m.shell), x = g.x + (q.x - zm.x) / zm.w * g.w, y = g.y + (0.965 - q.z * 0.15 - 0.05 - zm.y) / zm.w * g.h, n = MEAL.left.length, step = (MEAL.end - MEAL.go) / n;
+    c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (let b = 0; b < n; b++) {
+      const f = e - MEAL.go - (b + 0.5) * step;
+      if (f < 0 || f > 1.3) continue;
+      for (let k = 0; k < 9; k++) {
+        const r = j => this.rnd(b * 9 + k, 80 + j), px = x + (r(1) - 0.5) * 150 * (1 - Math.exp(-f * 3)), py = Math.min(y + 16, y - (26 + r(2) * 44) * Math.sin(Math.min(1, f * 1.4) * Math.PI) + f * 12);
+        c.globalAlpha = clamp((1.3 - f) * 1.6, 0, 1); c.fillStyle = ['#f7e6cf', '#e8bfa6', '#fffaf0', '#c98f74'][k % 4];
+        c.beginPath(); c.ellipse(px, py, 1.8 + r(3) * 2.8, 1.3 + r(4) * 2, r(5) * 6 + f * 4, 0, 7); c.fill();
+      }
+    }
+    if (e > MEAL.go && e < MEAL.end) { c.globalAlpha = 0.95; c.font = `900 19px ${FONT_UI}`; c.lineWidth = 4; c.strokeStyle = 'rgba(3,40,70,.75)'; c.fillStyle = '#fff'; const yy = y - 150 + Math.sin(e * 8) * 3, say = tr('냠냠!', 'Yum!'); c.strokeText(say, x, yy); c.fillText(say, x, yy); }
+    const h = e - MEAL.end;
+    if (h > 0 && h < 1.8) { c.globalAlpha = 1 - h / 1.8; c.font = `26px ${FONT_EMOJI}`; c.fillStyle = '#000'; c.fillText('💕', x, y - 110 - h * 34); }
+    c.restore();
   },
   // WebGL 이 안 되는 기기: 그림을 그대로
   drawFlat(t, W, H) {
@@ -10515,14 +10647,16 @@ const Aquarium = {
       const kd = e => {
         e.stopImmediatePropagation();
         if (['Escape', 'KeyQ'].includes(e.code)) { e.preventDefault(); finish(); return; }
-        if (['Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (!e.repeat) this.put((Game.inventory.fish | 0) > 0 && this.count('fish') < TANK_MAX.fish || !((Game.inventory.shell | 0) > 0) ? 'fish' : 'shell'); return; }
+        if (['Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (!e.repeat) this.put(this.choice()); return; }
+        const num = /^(?:Digit|Numpad)([12])$/.exec(e.code); // 1 = 🐟, 2 = 🐚 (그다음 Space 도 그것을)
+        if (num) { e.preventDefault(); if (!e.repeat) { this.pick = num[1] === '1' ? 'fish' : 'shell'; this.buttons(); this.put(this.pick); } return; }
         if (KEYMAP[e.code]) { e.preventDefault(); keys.add(e.code); go = null; }
       };
       const ku = e => { keys.delete(e.code); }, bl = () => keys.clear();
       addEventListener('keydown', kd, true); addEventListener('keyup', ku, true); addEventListener('blur', bl);
       el.addEventListener('click', e => {
         const b = e.target.closest('[data-k]');
-        if (b) this.put(b.dataset.k); else if (e.target.closest('.cine-out')) finish();
+        if (b) this.put(this.pick = b.dataset.k); else if (e.target.closest('.cine-out')) finish();
       });
       cv.addEventListener('pointerdown', e => { e.preventDefault(); const s = this.scene(); const x = (e.clientX - innerWidth / 2) / s.k; go = { x: Math.abs(x) > s.half - 56 ? Math.sign(x) * (s.half + 60) : x, y: clamp(e.clientY / s.k, s.H - 74, s.H - 12) }; });
       const frame = now => {
@@ -10553,7 +10687,9 @@ const Aquarium = {
     const water = this.drawWater(t, g.w, g.h);
     c.setTransform(m, 0, 0, m, W / 2, 0);
     c.fillStyle = '#04101b'; c.fillRect(-s.half, 0, s.half * 2, s.H);
-    c.drawImage(water, g.x, g.y, g.w, g.h);
+    const zm = this.zoom();
+    c.drawImage(water, zm.x * water.width, zm.y * water.height, zm.w * water.width, zm.w * water.height, g.x, g.y, g.w, g.h);
+    this.crumbs(c, g, zm);
     // 유리: 가장자리 그늘 + 비스듬한 빛
     let q = c.createLinearGradient(0, g.y, 0, by); q.addColorStop(0, 'rgba(2,16,30,.35)'); q.addColorStop(0.12, 'rgba(2,16,30,0)'); q.addColorStop(0.9, 'rgba(2,16,30,0)'); q.addColorStop(1, 'rgba(2,16,30,.55)');
     c.fillStyle = q; c.fillRect(g.x, g.y, g.w, g.h);
@@ -12062,6 +12198,7 @@ const Render = {
         this.later(ctx => this.mapSign(ctx, (g.x + 0.5) * T, g.y * T + T * 1.7, '🚧', tr('준비 중', 'Coming soon'), '#757575'));
       }
     }
+    if (World.canal && World.stageAtPx(Player.x, Player.y) === MAP.ISLE) drawables.push({ y: World.canal[0].y * T - 1, draw: () => this.hd(c => this.drawCanal(c, time)) });
     const tk = World.tank;
     if (tk && Math.abs((tk.x + 2.5) * T - this.camX - viewW / 2) < viewW && Math.abs((tk.y + 1) * T - this.camY - viewH / 2) < viewH) drawables.push({ y: (tk.y + tk.h) * T - 1, draw: () => this.hd(c => this.drawTank(c, tk, time)) });
     const cs = World.cinema;
@@ -12671,6 +12808,40 @@ const Render = {
     }
     c.restore();
   },
+  // 🌊 수로: 바다로 흐르는 물결 + 바다로 돌아가는 물고기 (다리 밑은 안 보인다)
+  drawCanal(c, time) {
+    const C = World.canal, n = C.length, A = this.tankArt();
+    if (!Aquarium.on) Aquarium.track();
+    // d 칸만큼 온 자리 (칸 가운데를 부드럽게 잇는다)
+    const at = d => { const q = f => { f = clamp(f, 0, n - 1); const i = Math.min(n - 2, Math.floor(f)), k = f - i, a = C[i], b = C[i + 1]; return [(a.x + (b.x - a.x) * k + 0.5) * T, (a.y + (b.y - a.y) * k + 0.55) * T]; }; let x = 0, y = 0; for (const o of [-0.6, -0.3, 0, 0.3, 0.6]) { const p = q(d + o); x += p[0] / 5; y += p[1] / 5; } return [x, y]; };
+    const wet = (x, y) => [TILE.WATER, TILE.SEA].includes(World.tile(Math.floor(x / T), Math.floor(y / T)));
+    c.save(); c.lineCap = 'round';
+    for (let k = 0; k < 16; k++) { // 흐르는 물결
+      const f = (time * 0.055 + k / 16) % 1, d = f * (n - 5), [x, y] = at(d), [x2, y2] = at(d + 0.28), o = Math.sin(k * 5.3) * 6;
+      if (!wet(x, y + o) || !wet(x2, y2 + o)) continue;
+      c.strokeStyle = `rgba(255,255,255,${0.5 * Math.min(1, f * 12, (1 - f) * 6)})`; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, y + o); c.lineTo(x2, y2 + o); c.stroke();
+    }
+    const now = performance.now();
+    Aquarium.river = Aquarium.river.filter(o => (now - o.t0) / 1000 * FREE.speed < n + 1);
+    for (const o of Aquarium.river) {
+      const d = (now - o.t0) / 1000 * FREE.speed;
+      if (d < 0) continue;
+      const [x, y] = at(d), [x2, y2] = at(d + 0.2), hop = Math.max(...[3.2, 13.5].map(h => { const f = (d - h) / 1.7; return f > 0 && f < 1 ? Math.sin(f * Math.PI) : 0; })), sz = 18 + AQ_SIZE[o.s] * 56, end = clamp((n - 0.5 - d) / 2.5, 0, 1);
+      if (!wet(x, y)) continue; // 다리 밑
+      const yy = y - hop * 17 + Math.sin(time * 4) * 0.8;
+      c.globalAlpha = 0.5 * end; c.strokeStyle = '#fff'; c.lineWidth = 1.3; // 지나간 물살
+      for (const u of [-1, 1]) { c.beginPath(); c.moveTo(x + sz * 0.3, y + 3); c.quadraticCurveTo(x - sz * 0.5, y + 3 + u * 3, x - sz * 0.95, y + 3 + u * (6 + Math.sin(time * 9) * 1.2)); c.stroke(); }
+      if (hop) { c.globalAlpha = 0.25; c.fillStyle = '#0d3b66'; c.beginPath(); c.ellipse(x, y + 4, sz * 0.35, 2.6, 0, 0, 7); c.fill(); }
+      c.globalAlpha = (hop ? 1 : 0.9) * end;
+      c.save(); c.translate(x, yy); c.rotate(Math.atan2(y2 - y, x2 - x) * 0.7 + (hop ? (d % 1.7 < 0.85 ? -0.2 : 0.2) : 0)); c.scale(-1, 1 + Math.sin(time * 13) * 0.03); // 그림은 왼쪽을 본다
+      if (A.fish) c.drawImage(A.fish, (o.s % 4) * 128, (o.s >> 2) * 128, 128, 128, -sz / 2, -sz / 2, sz, sz); else { c.font = `${sz * 0.8}px ${FONT_EMOJI}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#000'; c.fillText('🐟', 0, 0); }
+      c.restore();
+      if (!hop && end === 1) { c.globalAlpha = 0.28; c.fillStyle = '#4fc3f7'; c.beginPath(); c.ellipse(x, yy + sz * 0.2, sz * 0.46, sz * 0.16, 0, 0, 7); c.fill(); } // 배는 물에 잠겼다
+      if ((o.hop || 0) !== (hop > 0 ? 1 : 0)) { o.hop = hop > 0 ? 1 : 0; Particles.add(x, y, 9, { speed: [20, 55], life: [0.3, 0.6], colors: ['#e1f5fe', '#81d4fa', '#ffffff'], size: 2, gravity: 210, up: 55 }); }
+      if (d > n - 3 && !o.bye) { o.bye = true; Floaters.add(x, y - 16, '👋', 18); }
+    }
+    c.restore();
+  },
   // 어항에 쓰는 작은 그림: 수족관 안과 같은 그림을 미리 줄여 둔다 (작게 그려도 깨지지 않고 가볍다)
   tankArt() {
     const I = Aquarium.img, A = this.tankPics || (this.tankPics = {}), now = performance.now();
@@ -12732,11 +12903,17 @@ const Render = {
     c.restore();
     for (const [lw, col] of [[8, O], [5, '#d9a441'], [1.6, '#ffe9a8']]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.ellipse(cx, top - (lw < 2 ? 1 : 0), rx + 1, ry + 1, 0, 0, TAU); c.stroke(); }
     c.restore();
-    // 받침 오른쪽의 작은 나무 팻말: 몇 마리인지 (한 번만)
+    // 🌊 받침 오른쪽 수로 입구: 돌 구멍에서 물이 나온다
+    { const ox = x + w + 1, oy = by - 24;
+      c.save(); c.fillStyle = '#b49b7a'; c.strokeStyle = O; c.lineWidth = 2; c.beginPath(); c.roundRect(ox - 7, oy - 10, 17, 24, 6); c.fill(); c.stroke();
+      c.fillStyle = '#1b86c8'; c.beginPath(); c.ellipse(ox + 5, oy + 3, 5, 8, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 1.6; for (let n = 0; n < 3; n++) { const f = (time * 1.2 + n / 3) % 1; c.globalAlpha = 1 - f; c.beginPath(); c.arc(ox + 8 + f * 13, oy + 7, 2 + f * 5, -1.1, 1.1); c.stroke(); }
+      c.restore(); }
+    // 받침의 작은 나무 팻말: 몇 마리인지 (한 번만)
     this.later(ctx => {
       const say = `🐟${Aquarium.count('fish')} 🐚${Aquarium.count('shell')}`, py = by - 12;
       ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `900 10px ${FONT_UI}`;
-      const tw = ctx.measureText(say).width + 11, px = x + w - 3 - tw / 2;
+      const tw = ctx.measureText(say).width + 11, px = x + w - 16 - tw / 2;
       ctx.fillStyle = '#8a5a33'; ctx.strokeStyle = O; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.roundRect(px - tw / 2, py - 8, tw, 16, 5); ctx.fill(); ctx.stroke();
       ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.fillRect(px - tw / 2 + 3, py - 6.4, tw - 6, 1.8);
       ctx.fillStyle = '#fff8e1'; ctx.fillText(say, px, py + 0.5); ctx.restore();
@@ -14762,7 +14939,7 @@ const Game = {
       Sfx.swing();
       const t = this.digTile();
       if (t && !Monsters.anyInFront() && !(this.kid && Monsters.nearFoe(Player.x, Player.y, 2.6 * T))) this.digAt(t.x, t.y);
-      else Monsters.attack();
+      else { if (!Monsters.anyInFront()) this.notYet(this.frontTile()); Monsters.attack(); }
     }
   },
 
@@ -14957,6 +15134,13 @@ const Game = {
     const f = this.frontTile();
     return Farm.field(f.x, f.y) ? { ...f, ok: Farm.free(f.x, f.y) } : null;
   },
+  // 🌱 아직 자라는 칸이면 알려 주고 true
+  notYet(f) {
+    if (!GROWING.has(World.tile(f.x, f.y))) return false;
+    Sfx.soft();
+    Floaters.add((f.x + 0.5) * T, Math.min(f.y * T, Player.y - 58), tr('🌱 아직 자라요', '🌱 Still growing'), 12);
+    return true;
+  },
   planting: null, // 심는 중 { x, y, food, t, step }
   // ✋: 밭이면 앞칸에 심기 시작 (이미 심어져 있으면 거둔다). 밭이 아니면 false
   plantFood() {
@@ -14964,6 +15148,7 @@ const Game = {
     if (!f) return false;
     if (this.planting || this.busy) return true;
     if (CROP_TILES.has(World.tile(f.x, f.y))) { Sfx.swing(); this.digAt(f.x, f.y); return true; }
+    if (this.notYet(f)) return true;
     if (!f.ok) { Sfx.soft(); return true; }
     this.planting = { x: f.x, y: f.y, food: this.heldFood, t: 0, step: 0 };
     return true;
@@ -14988,7 +15173,7 @@ const Game = {
     if (!((this.inventory[p.food] | 0) > 0) || !Farm.free(p.x, p.y) || this.busy) { Sfx.soft(); return; }
     this.inventory[p.food]--;
     this.busy = true;
-    const ok = await Multi.editTile(p.y * World.w + p.x, TILE.GRASS, CROPS[p.food].plant);
+    const ok = await Multi.editTile(p.y * World.w + p.x, TILE.GRASS, CROPS[p.food].seed);
     this.busy = false;
     if (!ok) this.inventory[p.food]++;
     else {
@@ -16174,10 +16359,10 @@ const Game = {
   // 큰 단추: 손에 든 것 + 누르면 하는 일 (때리기 / 놓기 / 던지기 / 마시기, 마을 사람 옆에서는 열기)
   renderAction() {
     const town = Town.near && !Monsters.anyInFront(), seed = !town && this.seedTile();
-    const k = town ? 'town' : seed ? (CROP_TILES.has(World.tile(seed.x, seed.y)) ? 'pick' : 'plant') : pouchOf(this.held) || 'weapon', key = `${k}|${this.held}|${Store.settings.lang}`;
+    const k = town ? 'town' : seed ? (CROP_TILES.has(World.tile(seed.x, seed.y)) ? 'pick' : GROWING.has(World.tile(seed.x, seed.y)) ? 'grow' : 'plant') : pouchOf(this.held) || 'weapon', key = `${k}|${this.held}|${Store.settings.lang}`;
     if (key === this.actionKey) return;
     this.actionKey = key;
-    const [ko, en] = { town: ['열기', 'Open'], weapon: ['때리기', 'Hit'], block: ['놓기', 'Place'], food: ['던지기', 'Throw'], plant: ['심기', 'Plant'], pick: ['거두기', 'Pick'], potion: ['마시기', 'Drink'] }[k];
+    const [ko, en] = { town: ['열기', 'Open'], weapon: ['때리기', 'Hit'], block: ['놓기', 'Place'], food: ['던지기', 'Throw'], plant: ['심기', 'Plant'], pick: ['거두기', 'Pick'], grow: ['자라는 중', 'Growing'], potion: ['마시기', 'Drink'] }[k];
     $('#btn-action').innerHTML = `${town ? '💬' : iconHtml(WEAPONS[this.held] || ITEMS[this.held])}<em class="act-lab">${tr(ko, en)}</em>`;
   },
 

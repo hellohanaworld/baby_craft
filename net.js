@@ -227,6 +227,8 @@ function room(code, seed, sid) {
       });
       return { add: res.committed ? add : 0, total: res.snapshot.val() || 0 };
     },
+    // 🐠 하나 줄이기 (0 아래로는 안 간다)
+    subTown: (id, item) => runTransaction(path(code, `town/${id}/${item}`), cur => (cur === null ? null : cur > 0 ? cur - 1 : undefined)),
     // 🐾 채널 공동 우리: 바뀔 때마다 전체 { id: 동물 }
     onPen: cb => onValue(path(code, 'pen'), s => cb(s.val() || {})),
     penPut: (id, v) => set(path(code, `pen/${id}`), v),

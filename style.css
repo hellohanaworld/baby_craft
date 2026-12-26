@@ -1285,8 +1285,11 @@ body:not(.touch) #btn-jump.side-btn::after { left: auto; right: -4px; bottom: -6
 .aqua { background: #04101b; }
 .aq-put { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 10px; }
 .aq-put button { position: relative; display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 4px 14px 4px 8px; border: 3px solid #5d4037; border-radius: 16px; background: #fff8e1; color: #4e342e; font: 900 16px/1 var(--font-ui); cursor: pointer; }
-.aq-put button > :first-child { width: 38px; height: 38px; font-size: 28px; }
+.aq-put button > :not(kbd):not(span):not(b) { width: 38px; height: 38px; font-size: 28px; }
 .aq-put button.no { opacity: .5; }
+.aq-put button.sel { border-color: #ffb300; box-shadow: 0 0 0 3px rgba(255,213,79,.75); }
+.aq-put kbd { position: absolute; left: -9px; top: -11px; min-width: 24px; padding: 4px 0; border: 2px solid #5d4037; border-radius: 7px; background: #fff; color: #4e342e; font: 900 14px/1 var(--font-ui); text-align: center; }
+.aq-put button.sel::after { content: 'Space'; position: absolute; right: 8px; top: -13px; padding: 3px 7px; border: 2px solid #5d4037; border-radius: 7px; background: #ffd54f; font-size: 11px; }
 .aq-put button:active { transform: scale(.95); }
 .aq-put b { min-width: 22px; padding: 3px 6px; border-radius: 10px; background: #0288d1; color: #fff; font-size: 14px; text-align: center; }
 .aq-say { position: absolute; left: 50%; top: 15%; margin: 0; padding: 10px 20px; border-radius: 18px; background: rgba(255, 255, 255, .93); color: #01579b; font: 900 clamp(15px, 2.4vw, 21px)/1.3 var(--font-ui); text-align: center; pointer-events: none; opacity: 0; transform: translate(-50%, -8px); transition: opacity .25s, transform .25s; }
