@@ -520,7 +520,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 190;
+const GAME_V = 191;
 const ART_V = 184; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -1987,7 +1987,7 @@ const Craft = {
   make(r) {
     if (!r || !this.canMake(r)) return;
     const w = WEAPONS[r.result] || ITEMS[r.result], { main } = itemNames(w);
-    if (w.slot && Game.looseGear().length >= GEAR_MAX) { Sfx.soft(); toast(tr('🎒 장비가 꽉 찼어요! ⚒️ 대장간에서 분해해요', '🎒 Gear is full! Salvage at the ⚒️ forge')); return; }
+    if (w.slot && Game.looseGear().length >= GEAR_MAX) { Sfx.soft(); toast(tr('🎒 장비가 꽉 찼어요! ⚒️ 대장간 앞 공룡에게 가서 분해해요', '🎒 Gear is full! Visit the dinosaur by the ⚒️ forge')); return; }
     for (const [type, n] of Object.entries(r.needs)) Game.inventory[type] -= n;
     if (w.slot) {
       // 무기/방패/옷: 보통 등급 장비 하나. 그 곳이 비었거나 지금 것보다 좋으면 바로 입는다 (무기는 손에 든다)
@@ -2023,10 +2023,9 @@ const Craft = {
 };
 
 // ============================================================
-// Forge — ⚒️ 마을 대장간 창: 제작 / 강화 / 분해 탭 (가방처럼 어느 탭이나 창 크기가 같다)
+// Forge — ⚒️ 대장간 앞마당 창 셋: 두더지 제작 / 여우 강화 / 공룡 분해 (CREW. 창 크기는 모두 같다)
 // ============================================================
 const Forge = {
-  TABS: [{ key: 'make', icon: '🔨', ko: '제작', en: 'Make' }, { key: 'enh', icon: '⚒️', ko: '강화', en: 'Upgrade' }, { key: 'salv', icon: '💠', ko: '분해', en: 'Salvage' }],
   open: false, tab: 'make', resolve: null,
   rec: null,        // 제작: 고른 레시피 (RECIPES 번호)
   gear: null,       // 강화: 고른 장비 번호 (u)
@@ -2038,11 +2037,10 @@ const Forge = {
 
   init() { addEventListener('keydown', e => { if (this.open) this.onKey(e); }); },
 
-  // more: 대장장이 부탁 단추 글자. 닫히면 끝난다 ('more' = 부탁 보기)
-  show(more) {
+  // tab: 어느 창인지 ('make' 제작 / 'enh' 강화 / 'salv' 분해). 닫히면 끝난다
+  show(tab = 'make') {
     this.open = true;
-    this.more = more;
-    this.tab = 'make';
+    this.tab = tab;
     this.reset();
     const ready = this.recipes().find(i => Craft.canMake(RECIPES[i]) && !Craft.owned(RECIPES[i])) ?? this.recipes().find(i => Craft.canMake(RECIPES[i]));
     this.rec = ready ?? this.recipes()[0];
@@ -2075,9 +2073,7 @@ const Forge = {
   act(k) {
     const [a, v] = k.split(':');
     if (a === 'close') { this.close(); return; }
-    if (a === 'more') { this.close('more'); return; }
-    if (a === 'tab') { if (v !== this.tab) { this.tab = v; this.reset(); } Sfx.click(); }
-    else if (a === 'rec') { this.rec = +v; Sfx.click(); }
+    if (a === 'rec') { this.rec = +v; Sfx.click(); }
     else if (a === 'make') { const r = RECIPES[this.rec]; if (Craft.canMake(r)) Craft.make(r); else Sfx.soft(); }
     else if (a === 'gear') { this.gear = v; this.enhRes = null; Sfx.click(); }
     else if (a === 'enh') {
@@ -2093,13 +2089,12 @@ const Forge = {
     } else if (a === 'salv') this.salvage();
     this.render();
   },
-  picked() { const on = Object.values(Game.equip); return Game.gear.filter(g => this.picks.has(g.u) && !on.includes(`g:${g.u}`)); },
-  // 희귀 · 전설, 강화한 것, 1번에 넣은 무기가 섞여 있으면 한 번 더 묻는다
+  picked() { return Game.salvable().filter(g => this.picks.has(g.u)); },
+  // 희귀 · 전설, 강화한 것이 섞여 있으면 한 번 더 묻는다
   salvage() {
     const list = this.picked();
     if (!list.length) { Sfx.soft(); return; }
-    const quick = Game.quickIds();
-    if (!this.ask && list.some(g => g.r >= 2 || g.e || quick.includes(`g:${g.u}`))) { this.ask = true; Sfx.soft(); return; }
+    if (!this.ask && list.some(g => g.r >= 2 || g.e)) { this.ask = true; Sfx.soft(); return; }
     this.ask = false;
     this.got = Game.salvage(list.map(g => `g:${g.u}`));
     this.picks.clear();
@@ -2110,9 +2105,9 @@ const Forge = {
   // ---------- 그리기 ----------
   render() {
     const old = this.el.querySelector('.bag-items'), keep = old && old.dataset.tab === this.tab ? old.scrollTop : 0;
-    this.el.firstChild.innerHTML = `<div class="bag-head"><span>⚒️ ${tr('대장간', 'Forge')}</span><button class="fg-more" data-k="more">${this.more}</button><button class="bag-close" data-k="close" aria-label="close">✖</button></div>
-      <div class="bag-right t-${this.tab}"><div class="bag-tabs">${this.TABS.map(t => `<button class="bag-tab t-${t.key}${t.key === this.tab ? ' on' : ''}" data-k="tab:${t.key}"><span>${t.icon}</span><i>${tr(t.ko, t.en)}</i></button>`).join('')}</div>
-        <div class="bag-folder">${this[this.tab]()}</div></div>`;
+    const w = CREW.find(x => x.job === this.tab);
+    this.el.firstChild.innerHTML = `<div class="bag-head"><i class="fg-face f-${w.id}" style="background-image:url(sprites/npc/${w.id}.png?v=${ART_V})"></i><span>${w.icon} ${tr(w.act, w.actEn)}</span><button class="bag-close" data-k="close" aria-label="close">✖</button></div>
+      <div class="bag-right t-${this.tab}"><div class="bag-folder">${this[this.tab]()}</div></div>`;
     const list = this.el.querySelector('.bag-items');
     list.scrollTop = keep;
     if (this.kb) this.mark();
@@ -2122,8 +2117,8 @@ const Forge = {
     return `<div class="fg-needs">${Object.entries(needs).map(([k, n]) => { const have = Game.inventory[k] | 0; return `<span class="${have >= n ? 'ok' : 'no'}">${iconHtml(ITEMS[k])}<i>${itemNames(ITEMS[k]).main}</i><b>${have}/${n}</b></span>`; }).join('')}</div>`;
   },
   gearCell(g, kind, on, extra = '') {
-    const def = gearDef(`g:${g.u}`), id = `g:${g.u}`;
-    return `<button class="bag-cell rar${g.r}${on ? ` ${kind === 'pick' ? 'pick' : 'sel'}` : ''}" data-k="${kind}:${g.u}" aria-label="${itemNames(def).main}">${iconHtml(def)}${enhBadge(g)}${kind === 'pick' && Game.quickIds().includes(id) ? '<u class="pk">1</u>' : ''}${extra}</button>`;
+    const def = gearDef(`g:${g.u}`);
+    return `<button class="bag-cell rar${g.r}${on ? ` ${kind === 'pick' ? 'pick' : 'sel'}` : ''}" data-k="${kind}:${g.u}" aria-label="${itemNames(def).main}">${iconHtml(def)}${enhBadge(g)}${extra}</button>`;
   },
   empty(n) { return '<span class="bag-empty"></span>'.repeat(Math.max(0, n)); },
 
@@ -2132,11 +2127,11 @@ const Forge = {
     const secret = r => !Craft.owned(r) && Object.keys(r.needs).some(t => !Game.seen.has(t));
     const cell = i => {
       const r = RECIPES[i], d = baseDef(r.result), s = secret(r), ready = Craft.canMake(r), lock = !Craft.unlocked(r);
-      return `<button class="bag-cell${i === this.rec ? ' sel' : ''}${ready ? ' ready' : ''}${s || lock ? ' shade' : ''}" data-k="rec:${i}">${iconHtml(d)}${lock ? '<em>🔒</em>' : ready ? '<em>🔨</em>' : Craft.owned(r) ? '<em>✅</em>' : ''}<i>${s ? '???' : itemNames(d).main}</i></button>`;
+      return `<button class="bag-cell${i === this.rec ? ' sel' : ''}${ready ? ' ready' : ''}${s || lock ? ' shade' : ''}" data-k="rec:${i}" aria-label="${s ? '???' : itemNames(d).main}">${iconHtml(d)}</button>`; // 표시 없이: 만들 수 있으면 바탕색
     };
-    const row = (icon, name, group) => { const l = this.recipes().filter(i => recipeGroup(RECIPES[i]) === group); return `<div class="fg-kind"><span>${icon}</span>${name}</div>${l.map(cell).join('')}${this.empty(7 - l.length)}`; };
+    const row = group => { const l = this.recipes().filter(i => recipeGroup(RECIPES[i]) === group); return l.map(cell).join('') + this.empty(7 - l.length); }; // 윗줄 무기, 아랫줄 옷
     const r = RECIPES[this.rec], d = baseDef(r.result), s = secret(r), ready = Craft.canMake(r);
-    return this.cells('g-make', row('⚔️', tr('무기', 'Weapons'), 'weapon') + row('👕', tr('옷', 'Clothes'), 'wear')) +
+    return this.cells('sq g-make', row('weapon') + row('wear')) +
       `<div class="fg-info"><span class="bag-info-icon${s ? ' shade' : ''}">${iconHtml(d)}</span>
         <div class="fg-text"><b>${s ? '???' : itemNames(d).main}</b><p>${s ? tr('아직 못 본 재료가 있어요. 찾아보세요!', 'Find the missing material first!') : `${d.power ? `${'⭐'.repeat(d.power)} ` : ''}${statText(d.stats)}`}</p>
         ${!Craft.unlocked(r) ? `<p class="fg-lock">🔒 ${tr(`몬스터를 ${r.unlock}마리 잡으면 열려요`, `Defeat ${r.unlock} monsters`)} (${Game.kills}/${r.unlock})</p>` : s ? `<div class="fg-needs">${Object.keys(r.needs).map(t => `<span>${Game.seen.has(t) ? iconHtml(ITEMS[t]) : '❓'}</span>`).join('')}</div>` : this.needs(r.needs)}</div>
@@ -2148,14 +2143,14 @@ const Forge = {
     const list = this.allGear(), on = Object.values(Game.equip);
     if (!list.some(g => g.u === this.gear)) this.gear = list.length ? list[0].u : null;
     const g = list.find(x => x.u === this.gear);
-    let info = `<p class="bag-hint">${tr('강화할 장비가 없어요. 🔨 제작에서 먼저 만들어요', 'No gear yet. Make some first')}</p>`;
+    let info = `<p class="bag-hint">${tr('강화할 장비가 없어요. 🔨 두더지에게 가서 먼저 만들어요', 'No gear yet. Make some first')}</p>`;
     if (g) {
       const def = gearDef(`g:${g.u}`), e = g.e | 0, max = e >= ENH_MAX, next = max ? null : enhStats({ ...g, e: e + 1 }), cost = enhCost(e), pct = Math.round((ENH_CHANCE[e] || 0) * 100);
       info = `<span class="bag-info-icon rar${g.r}${this.enhRes ? ` fg-${this.enhRes}` : ''}">${iconHtml(def)}</span>
         <div class="fg-text"><b class="rar-name rar${g.r}">${itemNames(def).main}</b> <span class="fg-stars">${'★'.repeat(e)}<s>${'★'.repeat(ENH_MAX - e)}</s></span>
         <p>${max ? statText(def.stats) : STATS.filter(x => next[x.key]).map(x => { const a = def.stats[x.key] || 0, b = next[x.key]; return `${x.icon} ${tr(x.ko, x.en)} ${a}%${b > a ? ` <em>➜ ${b}%</em>` : ''}`; }).join(' · ')}</p>
         ${max ? `<p>🏆 ${tr('끝까지 강화했어요!', 'Fully upgraded!')}</p>` : this.needs(cost)}</div>
-        ${max ? '<span class="fg-max">MAX</span>' : `<div class="fg-side"><small>${this.enhRes === 'ok' ? tr('🎉 성공했어요!', '🎉 Success!') : this.enhRes === 'no' ? tr('💨 아쉬워요!', '💨 So close!') : tr(`성공 ${pct}%`, `${pct}% chance`)}</small><button class="fg-go" data-k="enh"${Village.hasAll(cost) ? '' : ' disabled'}>⚒️ +${e + 1} ${tr('강화', 'Upgrade')}</button><small>${tr('실패해도 그대로', 'Gear is safe')}</small></div>`}`;
+        ${max ? '<span class="fg-max">MAX</span>' : `<div class="fg-side"><small>${this.enhRes === 'ok' ? tr('🎉 성공했어요!', '🎉 Success!') : this.enhRes === 'no' ? tr('💨 아쉬워요!', '💨 So close!') : tr(`성공 ${pct}%`, `${pct}% chance`)}</small><button class="fg-go" data-k="enh"${Village.hasAll(cost) ? '' : ' disabled'}>✨ +${e + 1} ${tr('강화', 'Upgrade')}</button><small>${tr('실패해도 그대로', 'Gear is safe')}</small></div>`}`;
     }
     return `<div class="fg-guide">👆 ${tr('강화할 장비를 선택하세요', 'Choose gear to upgrade')}</div>` +
       this.cells('sq g-gear', list.map(x => this.gearCell(x, 'gear', x.u === this.gear, on.includes(`g:${x.u}`) ? '<u class="worn">👕</u>' : '')).join('') + this.empty(Math.max(36, Math.ceil(list.length / 12) * 12) - list.length)) + `<div class="fg-info">${info}</div>`;
@@ -2163,23 +2158,21 @@ const Forge = {
 
   // 💠 분해: 위에 가방 장비 (여러 개 고르기), 아래에 재료, 맨 아래 분해 단추
   salv() {
-    const list = Game.looseGear().slice().sort((a, b) => a.r - b.r), picked = this.picked(), easy = Village.salvEasy();
+    const list = Game.salvable().sort((a, b) => a.r - b.r), picked = this.picked(), easy = Village.salvEasy();
     const out = this.got || (picked.length ? Game.salvOut(picked) : {}), done = !!this.got, keys = Object.keys(out);
     return `<div class="fg-guide">👆 ${tr('해체할 장비를 선택하세요', 'Choose gear to take apart')}${easy.length ? `<button class="bag-auto" data-k="easy">${easy.every(g => this.picks.has(g.u)) ? tr('고르기 취소', 'Clear') : tr(`보통 장비 모두 (${easy.length})`, `All common (${easy.length})`)}</button>` : ''}</div>` +
       this.cells('sq g-gear', list.map(g => this.gearCell(g, 'pick', this.picks.has(g.u))).join('') + this.empty(GEAR_MAX - list.length)) +
       `<div class="fg-mats${done ? ' done' : ''}"><b>🪵 ${tr('재료', 'Materials')}<small>${done ? tr('나왔어요! 가방에 넣었어요', 'Got these! They are in your bag') : keys.length ? tr('분해하면 이만큼 나와요', 'You will get these') : tr('분해하면 여기에 나와요', 'Materials appear here')}</small></b>
         <div>${keys.map(k => `<span class="fg-mat">${iconHtml(ITEMS[k])}<b>+${out[k]}</b><i>${itemNames(ITEMS[k]).main}</i></span>`).join('')}${this.empty(8 - keys.length)}</div></div>
-      <button class="fg-go wide${this.ask ? ' ask' : ''}" data-k="salv"${picked.length ? '' : ' disabled'}>${this.ask ? `❗ ${tr('좋은 장비가 있어요. 정말 분해할까요?', 'Good gear inside. Really salvage?')}` : `💠 ${tr('분해', 'Salvage')}${picked.length ? ` (${picked.length})` : ''}`}</button>`;
+      <button class="fg-go wide${this.ask ? ' ask' : ''}" data-k="salv"${picked.length ? '' : ' disabled'}>${this.ask ? `❗ ${tr('좋은 장비가 있어요. 정말 분해할까요?', 'Good gear inside. Really salvage?')}` : `🔥 ${tr('분해', 'Salvage')}${picked.length ? ` (${picked.length})` : ''}`}</button>`;
   },
 
-  // ---------- 키보드: 화살표(WASD) 고르기, 스페이스 누르기, 1 2 3 탭, Esc/Q 닫기 ----------
+  // ---------- 키보드: 화살표(WASD) 고르기, 스페이스 누르기, Esc/Q 닫기 ----------
   onKey(e) {
     e.stopImmediatePropagation();
     const d = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] }[e.code];
-    const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
     if (e.code !== 'F5') e.preventDefault();
     if (d) { this.move(d); Sfx.click(); }
-    else if (n >= 0) this.act(`tab:${this.TABS[n].key}`);
     else if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) { if (this.kb) this.act(this.kb); else this.move([0, 0]); }
     else if (e.code === 'Escape' || e.code === 'KeyQ') this.close();
   },
@@ -2376,7 +2369,7 @@ const TOWN = [
   { id: 'hall',    open: true, emoji: '🏛️', ko: '촌장 집',   en: 'Chief hall', at: [3, -9],  needs: { wood: 20, stone: 15, brick: 6, clover: 3 },
     roof: '#1e88e5', wall: '#ffe0b2', desc: ['마을 사람들의 부탁을 한눈에 · 밤 습격 때 마을 고치기', 'All village requests · repair the village in a raid'] },
   { id: 'forge',   open: true, emoji: '⚒️', ko: '대장간',    en: 'Forge',      at: [9, -3],  needs: { stone: 25, wood: 10, gem: 3 },
-    roof: '#616161', wall: '#bcaaa4', desc: ['무기 · 방패 · 옷 · 장신구 만들기 · 강화 · 분해', 'Make, upgrade and salvage weapons, shields, clothes, jewelry'] },
+    roof: '#616161', wall: '#bcaaa4', desc: ['앞마당: 🔨 두더지 제작 · ✨ 여우 강화 · 🔥 공룡 분해', 'In the yard: 🔨 Mole makes · ✨ Fox upgrades · 🔥 Dino salvages'] },
   { id: 'kitchen', open: true, emoji: '🍲', ko: '화덕',      en: 'Kitchen',    at: [-9, -3], needs: { stone: 15, wood: 10, meat: 5, honey: 3 },
     roof: '#e53935', wall: '#fff3e0', desc: ['케이크 · 물약 만들기와 요리', 'Make cakes and potions, cook meals'] },
   { id: 'workshop', open: true, emoji: '🧱', ko: '블럭공방', en: 'Block workshop', at: [7, 11], needs: { wood: 15, stone: 15 },
@@ -2401,7 +2394,7 @@ const NPCS = {
   chief:  { emoji: '👴', ko: '촌장님',    en: 'Chief',   home: 'hall',
     hi: ['우리 마을을 다시 살려 주렴!', 'Help me bring our village back!'] },
   smith:  { emoji: '🧔', ko: '대장장이',  en: 'Smith',   home: 'forge',
-    hi: ['장비를 튼튼하게 해 줄게!', 'I can make your gear stronger!'] },
+    hi: ['장비 일은 앞마당 친구들에게 가 보렴!', 'My friends in the yard work on gear!'] },
   cook:   { emoji: '👩‍🍳', ko: '요리사',  en: 'Cook',    home: 'kitchen',
     hi: ['맛있는 걸 먹으면 힘이 나요!', 'Good food makes you strong!'] },
   farmer: { emoji: '👨‍🌾', ko: '농부',    en: 'Farmer',  home: 'farm',
@@ -2415,7 +2408,32 @@ const NPCS = {
 };
 const townSize = b => (b.def || b).size || 2; // 터 크기 (칸)
 // 🎨 마을 사람 그림 (Canva). 아직 없거나 못 받으면 이모지
-const NPC_ART = ['chief', 'smith', 'cook', 'farmer', 'granny'];
+const NPC_ART = ['chief', 'smith', 'cook', 'farmer', 'granny', 'mole', 'fox', 'dino'];
+// ⚒️ 대장간 앞마당 일꾼 셋 (창은 Forge). at: 집(왼쪽 위) 기준 발밑 자리 (칸). 맵의 칸은 안 바꾼다 (마을 사람처럼 막지 않는다)
+const CREW = [
+  { id: 'mole', job: 'make', at: [6.5, 3.2], emoji: '🔨', icon: '🔨', ko: '두더지', en: 'Mole', act: '제작', actEn: 'Make', hi: ['뚝딱뚝딱! 뭘 만들어 줄까?', 'Clang clang! What shall I make?'] },
+  { id: 'fox', job: 'enh', at: [10, 3.2], emoji: '✨', icon: '✨', ko: '여우 마법사', en: 'Fox wizard', act: '강화', actEn: 'Upgrade', hi: ['마법의 힘을 넣어 줄게!', 'I will add magic power!'] },
+  { id: 'dino', job: 'salv', at: [13.5, 3.2], emoji: '🔥', icon: '🔥', ko: '공룡', en: 'Dino', act: '분해', actEn: 'Salvage', hi: ['안 쓰는 장비는 녹여 줄게!', 'I will melt the gear you do not need!'] },
+];
+const Crew = {
+  // 지금 맵의 일꾼들 { id, crew, def, x, y(px) }
+  list() {
+    const h = World.house, k = `${h.x},${h.y}`;
+    if (this.key !== k) { this.key = k; this.all = CREW.map(d => ({ id: d.id, crew: true, def: d, x: (h.x + d.at[0]) * T, y: (h.y + d.at[1]) * T })); }
+    return h.x ? this.all : [];
+  },
+  dist(w) { return Math.hypot((Player.x - w.x) * 0.8, Player.y - w.y + 8); },
+  // 일터 자리에는 블록을 못 놓는다
+  taken(tx, ty) { return this.list().some(w => Math.abs((tx + 0.5) * T - w.x) < T * 1.5 && (ty + 1) * T > w.y - T * 1.2 && ty * T < w.y); },
+  async open(w) {
+    Game.state = 'craft';
+    Input.reset();
+    Sfx.door();
+    if (Store.settings.lang === 'en') Speech.speak(w.def.hi[1], 'en'); else Speech.speak(w.def.hi[0], 'ko');
+    await Forge.show(w.def.job);
+    Game.state = 'play';
+  },
+};
 const NpcArt = {
   img: {},
   get(id) {
@@ -4570,7 +4588,7 @@ PixelSprite.init();
 const TileArt = {
   NAMES: ['tree0', 'tree1', 'tree2', 'sapling', 'gold_tree', 'lock_tree', 'rock0', 'rock1', 'rock2',
     'flower_red', 'flower_yellow', 'flower_pink', 'brick', 'gate', 'torch', 'thorn', 'chest',
-    'clover0', 'clover1', 'lucky0', 'lucky1', 'tent', 'forge', 'bridge', 'house', 'rockfill', 'clifftop', 'hedge', 'tower', 'snare'],
+    'clover0', 'clover1', 'lucky0', 'lucky1', 'tent', 'forge', 'bridge', 'house', 'rockfill', 'clifftop', 'hedge', 'tower', 'snare', 'kitchen', 'smithy', 'ws_anvil', 'ws_chest', 'ws_furnace'],
   img: {},
   started: false,
   start() {
@@ -7469,6 +7487,8 @@ const Town = {
       const a = this.area(b);
       if (a.nx != null && Math.hypot(Player.x - a.nx, Player.y - a.ny) < T * 1.3) { this.near = b; return; }
     }
+    const w = Crew.list().map(e => [Crew.dist(e), e]).sort((a, b) => a[0] - b[0])[0]; // ⚒️ 앞마당 일꾼
+    if (w && w[0] < T * 1.4) { this.near = w[1]; return; }
     if (n.a.nx != null) return;
     if (n.d > T * 1.8) return;
     const [fx, fy] = FACING[Player.dir];
@@ -7478,6 +7498,12 @@ const Town = {
   },
   // 마우스/손가락으로 건물이나 마을 사람을 눌렀다 (가까우면 열기). 눌렀으면 true
   tap(wx, wy) {
+    for (const w of Crew.list()) {
+      if (Math.abs(wx - w.x) > T * 1.2 || wy < w.y - T * 2.3 || wy > w.y + 6) continue;
+      if (Crew.dist(w) > T * 3.2) { Sfx.soft(); toast(`${w.def.emoji} ${tr('가까이 가서 눌러요', 'Walk closer first')}`); return true; }
+      Crew.open(w);
+      return true;
+    }
     for (const b of World.town || []) {
       if (World.tile(b.x, b.y) !== TILE.STATION) continue;
       const a = this.area(b), x0 = a.x * T, y0 = a.y * T;
@@ -7493,6 +7519,7 @@ const Town = {
     return false;
   },
   async open(b, panel) {
+    if (b.crew) return Crew.open(b);
     const npc0 = this.npcAt(b.id);
     if (b.id === 'pen' && Town.built('pen')) {
       Game.state = 'card';
@@ -7502,14 +7529,14 @@ const Town = {
       Game.state = 'play';
       return;
     }
-    if (CRAFT_AT[b.id] && !panel) {
+    if (CRAFT_AT[b.id] && b.id !== 'forge' && !panel) { // 대장간 건물은 대장장이 부탁만
       Game.state = 'craft';
       Input.reset();
       Sfx.door();
       if (npc0) this.say(npc0);
       const q = npc0 && Quests.marker(npc0) === '❗' ? ' ❗' : npc0 && Quests.marker(npc0) === '✅' ? ' ✅' : '';
-      const more = { forge: `📜 ${tr('부탁', 'Requests')}${q}`, kitchen: `🍲 ${tr('요리', 'Cook')} · 📜${q}`, workshop: `📜 ${tr('부탁', 'Requests')}${q}` }[b.id];
-      const act = b.id === 'forge' ? await Forge.show(more) : await Craft.show(`${b.def.emoji} ${tr(b.def.ko, b.def.en)}`, CRAFT_AT[b.id], [{ label: more, act: 'more' }]);
+      const more = { kitchen: `🍲 ${tr('요리', 'Cook')} · 📜${q}`, workshop: `📜 ${tr('부탁', 'Requests')}${q}` }[b.id];
+      const act = await Craft.show(`${b.def.emoji} ${tr(b.def.ko, b.def.en)}`, CRAFT_AT[b.id], [{ label: more, act: 'more' }]);
       Game.state = 'play';
       if (act === 'more') this.open(b, true);
       return;
@@ -7631,7 +7658,7 @@ const Village = {
         `<div class="vg-sec"><small>${tr('🧱 벽돌 · 🚪 문 · 🌉 다리 · 🔥 횃불 · 🌵 가시 울타리 · 🏹 망루 · 🪤 덫', '🧱 brick · 🚪 door · 🌉 bridge · 🔥 torch · 🌵 fence · 🏹 tower · 🪤 snare')}</small></div>`;
     }
     if (id === 'forge') {
-      return `<button class="tw-all vg-craft" data-act="craft">⚒️ ${tr('제작 · 강화 · 분해', 'Make · Upgrade · Salvage')}</button>`; // Forge
+      return ''; // 제작 · 강화 · 분해는 앞마당 일꾼에게 (Crew)
     }
     if (id === 'kitchen') {
       const cur = Game.mealOn() ? MEALS.find(m => m.id === Game.meal.id) : null;
@@ -7673,7 +7700,7 @@ const Village = {
 
   // ⚒️ 강화 · 분해 (화면은 Forge)
   // 한꺼번에 분해할 것: 입지 않은 보통 장비 (강화한 것, 1번에 넣은 무기는 남긴다)
-  salvEasy() { const on = new Set([...Object.values(Game.equip), ...Game.quickIds()]); return Game.gear.filter(g => g.r === 0 && !g.e && !on.has(`g:${g.u}`)); },
+  salvEasy() { return Game.salvable().filter(g => g.r === 0 && !g.e); },
   enhance(u) {
     const g = Game.gear.find(x => x.u === u);
     if (!g || (g.e | 0) >= ENH_MAX) return;
@@ -8832,7 +8859,7 @@ const Quests = {
     if (q.k === 'kill') { const d = MONSTERS[q.t]; return { ko: `${d.emoji} ${d.ko} ${q.n}마리 잡기`, en: `Defeat ${q.n} ${d.emoji} ${d.en}`, icon: d.emoji }; }
     if (q.k === 'bring') { const d = ITEMS[q.t]; return { ko: `${d.emoji} ${d.ko} ${q.n}개 가져오기`, en: `Bring ${q.n} ${d.emoji} ${d.en}`, icon: d.emoji }; }
     if (q.k === 'build') { const d = Town.def(q.t); return { ko: `${d.emoji} ${d.ko} 다시 짓기`, en: `Rebuild the ${d.emoji} ${d.en}`, icon: d.emoji }; }
-    const A = { fish: ['🎣', '섬에서 낚시하기', 'Catch something at the island'], chest: ['🎁', '미로 보물 상자 열기', 'Open a maze chest'], enhance: ['⚒️', '장비 강화 해 보기', 'Upgrade gear once'], cook: ['🍲', '요리 하나 만들기', 'Cook a meal'],
+    const A = { fish: ['🎣', '섬에서 낚시하기', 'Catch something at the island'], chest: ['🎁', '미로 보물 상자 열기', 'Open a maze chest'], enhance: ['✨', '장비 강화 해 보기', 'Upgrade gear once'], cook: ['🍲', '요리 하나 만들기', 'Cook a meal'],
       harvest: ['🥕', '밭에서 거두기', 'Harvest the farm'], block: ['🧱', '블록 만들기', 'Make blocks'], fix: ['🔨', '습격 때 마을 고치기', 'Repair the village in a raid'], raid: ['🌙', '밤 습격 막아 내기', 'Defend a night raid'], tame: ['💕', '동물 길들이기', 'Tame an animal'], pen: ['🐾', '우리에 동물 맡기기', 'Leave an animal in the pen'] }[q.t];
     return { ko: `${A[0]} ${A[1]}`, en: `${A[0]} ${A[2]}`, icon: A[0] };
   },
@@ -9189,7 +9216,7 @@ const Loot = {
     for (const l of [...this.list]) {
       if (l.t < 0.6 || Math.hypot(l.x - Player.x, l.y - Player.y) > 18) continue;
       if (!Game.addGear(l.g)) {
-        if (!this.fullT || performance.now() - this.fullT > 4000) { this.fullT = performance.now(); Sfx.soft(); toast(tr('🎒 장비가 꽉 찼어요! ⚒️ 대장간에서 분해해요', '🎒 Gear is full! Salvage at the ⚒️ forge')); }
+        if (!this.fullT || performance.now() - this.fullT > 4000) { this.fullT = performance.now(); Sfx.soft(); toast(tr('🎒 장비가 꽉 찼어요! ⚒️ 대장간 앞 공룡에게 가서 분해해요', '🎒 Gear is full! Visit the dinosaur by the ⚒️ forge')); }
         continue;
       }
       this.list.splice(this.list.indexOf(l), 1);
@@ -11125,6 +11152,7 @@ const Render = {
         drawables.push({ y: (tw.y + 1) * T - 1, draw: () => this.hd(c => this.drawTower(c, tw, time)) });
       }
     }
+    for (const w of Crew.list()) if (Math.abs(w.x - this.camX - viewW / 2) < viewW && Math.abs(w.y - this.camY - viewH / 2) < viewH) drawables.push({ y: w.y - 2, draw: () => this.hd(c => this.drawCrew(c, w, time)) });
     for (const b of World.town || []) {
       const n = townSize(b), pr = b.id === 'pen' ? penRect(b) : null;
       if (World.tile(b.x, b.y) === TILE.STATION && Math.abs((b.x + n / 2) * T - this.camX - viewW / 2) < viewW * 1.3 && Math.abs((b.y + n / 2) * T - this.camY - viewH / 2) < viewH * 1.3) {
@@ -11431,6 +11459,15 @@ const Render = {
       rect(cx - 5, by - 18, 10, 14, '#6d4c41');
       rect(cx - 14, top - 2, 28, 4, '#5d4037'); rect(cx - 8, top - 13, 16, 11, '#fff59d'); rect(cx - 1, top - 13, 2, 11, '#5d4037');
       c.fillStyle = d.roof; c.beginPath(); c.moveTo(cx - 12, top - 12); c.lineTo(cx, top - 24); c.lineTo(cx + 12, top - 12); c.closePath(); c.fill();
+    } else if ((b.id === 'kitchen' && TileArt.img.kitchen) || (b.id === 'forge' && TileArt.img.smithy)) {
+      // 🍪 화덕: 과자집 그림 + 굴뚝 연기 / ⚒️ 대장간: 돌집 그림 + 굴뚝 불티
+      const fg = b.id === 'forge', im = TileArt.img[fg ? 'smithy' : 'kitchen'], ww = T * 2.5, hh = ww * im.height / im.width;
+      c.drawImage(im, cx - ww / 2, by + 2 - hh, ww, hh);
+      for (let i = 0; i < 3; i++) {
+        const k = (time * 0.5 + i / 3) % 1;
+        c.fillStyle = fg ? `rgba(255,${150 + 80 * k | 0},60,${0.7 * (1 - k)})` : `rgba(255,240,245,${0.6 * (1 - k)})`;
+        c.beginPath(); c.arc(cx + ww * (fg ? 0.3 : 0.25) + Math.sin(k * 6 + i) * 3, by + 2 - hh - k * 18, 3 + k * 4, 0, Math.PI * 2); c.fill();
+      }
     } else {
       // 집: 벽 + 지붕 + 문 + 창문 (대장간은 굴뚝 불, 화덕은 연기)
       const top = by - T * 1.25, roofTop = by - T * 2.05;
@@ -11492,7 +11529,7 @@ const Render = {
     });
     // 이름 / 진행 막대 (글자는 맨 위에)
     this.later(ctx => {
-      const sx = cx, sy = built ? (b.id === 'pen' ? y0 + T * 0.45 - 24 : by - T * (b.id === 'farm' ? 1.75 : b.id === 'light' ? 3.7 : 2.3)) : by - T * 1.45;
+      const sx = cx, sy = built ? (b.id === 'pen' ? y0 + T * 0.45 - 24 : by - T * (b.id === 'farm' ? 1.75 : b.id === 'light' ? 3.7 : b.id === 'kitchen' || b.id === 'forge' ? 2.65 : 2.3)) : by - T * 1.45;
       ctx.save();
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if (built) {
@@ -11509,6 +11546,87 @@ const Render = {
         ctx.font = `900 11px ${FONT_UI}`; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(62,39,35,.85)';
         const label = `🏚️ ${tr(d.ko, d.en)}`;
         ctx.strokeText(label, sx, sy - 13); ctx.fillText(label, sx, sy - 13);
+      }
+      ctx.restore();
+    });
+  },
+
+  // ⚒️ 앞마당 일꾼: 나무 받침 위에서 쉬지 않고 일한다 (두더지 망치질 / 여우 마법 / 공룡 쇳물 젓기)
+  drawCrew(c, w, time) {
+    const x = w.x, y = w.y, I = TileArt.img, sheet = NpcArt.get(w.id);
+    const shadow = (cx, cy, rw) => { c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.ellipse(cx, cy, rw, rw * 0.24, 0, 0, Math.PI * 2); c.fill(); };
+    const prop = (im, cx, by, ww) => { if (im) c.drawImage(im, cx - ww / 2, by - ww * im.height / im.width, ww, ww * im.height / im.width); };
+    const stand = (cx, by, ww, hh) => { // 나무 받침
+      c.fillStyle = '#7a4d2a'; c.beginPath(); c.roundRect(cx - ww / 2, by - hh, ww, hh, 2.5); c.fill();
+      c.fillStyle = '#a8703f'; c.fillRect(cx - ww / 2 + 1.5, by - hh + 5.5, ww - 3, hh - 7);
+      c.fillStyle = '#7a4d2a'; for (let k = 1; k < 4; k++) c.fillRect(cx - ww / 2 + ww * k / 4 - 0.5, by - hh + 5, 1, hh - 6);
+      c.fillStyle = '#d19a62'; c.beginPath(); c.roundRect(cx - ww / 2 - 1.5, by - hh - 1, ww + 3, 6, 2.5); c.fill();
+    };
+    // 그림 f 번을 발밑 (cx, by) 에, 키 hh
+    const body = (f, cx, by, hh, emoji) => {
+      if (!sheet) { c.font = `26px ${FONT_EMOJI}`; c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillStyle = '#000'; c.fillText(emoji, cx, by); return; }
+      const fw = sheet.width / 4, ww = hh * fw / sheet.height;
+      c.drawImage(sheet, f * fw, 0, fw, sheet.height, cx - ww / 2, by - hh * 0.99, ww, hh);
+    };
+    const star = (sx, sy, r, col) => { c.fillStyle = col; c.beginPath(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, q = k % 2 ? r * 0.35 : r; c.lineTo(sx + Math.cos(a) * q, sy + Math.sin(a) * q); } c.closePath(); c.fill(); };
+    const glow = (gx, gy, r, col, a) => { const g = c.createRadialGradient(gx, gy, 0, gx, gy, r); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(gx - r, gy - r, r * 2, r * 2); };
+    c.save();
+    shadow(x, y - 2, 34);
+    if (w.id === 'mole') {
+      // 1.15초에 한 번: 들었다가 → 쾅 → 당겼다가
+      const n = Math.floor(time / 1.15), t = time / 1.15 - n, f = t < 0.42 ? (n % 3 === 2 ? 3 : 0) : t < 0.72 ? 2 : 1, hit = t >= 0.42 ? (t - 0.42) / 0.45 : 1;
+      const ax = x + 14, top = y - 28;
+      stand(x - 15, y - 7, 28, 13);
+      prop(I.ws_anvil, ax, y, 31);
+      glow(ax - 2, top, 13, '255,150,40', 0.35 + (hit < 1 ? 0.5 * (1 - hit) : 0));
+      body(f, x - 15, y - 20 + (f === 0 || f === 3 ? Math.sin(time * 14) * 0.3 : 0), 47, '🐹');
+      if (hit < 1) for (let k = 0; k < 8; k++) { // 불똥
+        const a = -Math.PI * (0.08 + 0.84 * ((k * 5 + n * 3) % 8) / 7), d = 6 + hit * (13 + (k * 7) % 9);
+        star(ax - 3 + Math.cos(a) * d, top - 1 + Math.sin(a) * d + hit * hit * 14, 2.6 * (1 - hit) + 0.4, k % 2 ? '#fff176' : '#ff9800');
+      }
+    } else if (w.id === 'fox') {
+      const q = time * 1.7, f = q % 9 > 7.6 ? 3 : [0, 1, 2, 1][Math.floor(q) % 4], cy = y - 22, pulse = 0.5 + 0.5 * Math.sin(time * 3);
+      stand(x, y - 9, 30, 15);
+      body(f, x, y - 24, 50, '🦊');
+      prop(I.ws_chest, x, y, 31);
+      glow(x, cy, 24, '200,130,255', 0.12 + 0.2 * pulse);
+      // 두 손에서 상자로 흘러드는 마법
+      for (let k = 0; k < 14; k++) {
+        const t = (time * 0.75 + k / 14) % 1, sd = k % 2 ? 1 : -1, sx = x + sd * (9 + Math.sin(t * Math.PI) * 9) * (1 - t * 0.85), sy = y - 42 + t * 22;
+        c.globalAlpha = Math.min(1, t * 5) * (1 - t * 0.6);
+        star(sx + Math.sin(time * 5 + k) * 1.5, sy, 3.2 - t * 1.2, ['#ffe57f', '#e1a6ff', '#8ee8ff'][k % 3]);
+      }
+      c.globalAlpha = 1;
+      for (const sd of [-1, 1]) glow(x + sd * 8, y - 40 + (f === 0 ? -4 : f === 2 ? 2 : 0), 7, '235,195,255', 0.6);
+    } else {
+      const q = time * 2.2, f = q % 13 > 11 ? 3 : [0, 1, 2, 1][Math.floor(q) % 4], fx = x + 14, top = y - 30.5;
+      stand(x - 16, y - 7, 28, 20);
+      prop(I.ws_furnace, fx, y, 38);
+      glow(fx, top, 22, '255,140,30', 0.3 + 0.12 * Math.sin(time * 6));
+      body(f, x - 16, y - 27, 44, '🦖');
+      // 쇳물 위 물결과 거품 (막대 끝이 잠겨 보이게)
+      const tip = x - 16 + [21, 22, 32, 21][f];
+      c.fillStyle = 'rgba(255,183,60,.95)'; c.beginPath(); c.ellipse(tip, top + 1.5, 5, 1.8, 0, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = 'rgba(255,245,170,.9)'; c.lineWidth = 0.8; c.beginPath(); c.ellipse(tip, top + 1.2, 6 + Math.sin(q * Math.PI) * 1.2, 2.2, 0, 0, Math.PI * 2); c.stroke();
+      for (let k = 0; k < 5; k++) {
+        const t = (time * 0.6 + k / 5) % 1;
+        c.fillStyle = `rgba(255,${200 - 90 * t | 0},70,${0.85 * (1 - t)})`; c.beginPath(); c.arc(fx + ((k * 7) % 5 - 2) * 4.5 + Math.sin(t * 6 + k) * 2, top - t * 17, 2.2 - t * 1.4, 0, Math.PI * 2); c.fill();
+      }
+    }
+    c.restore();
+    this.later(ctx => {
+      ctx.save();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `900 12px ${FONT_UI}`; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(62,39,35,.85)'; ctx.fillStyle = '#fff';
+      const label = `${w.def.icon} ${tr(w.def.act, w.def.actEn)}`;
+      ctx.strokeText(label, x, y - 84); ctx.fillText(label, x, y - 84);
+      if (Town.near === w) {
+        const say = document.body.classList.contains('touch') ? tr('✋ 누르기', '✋ Tap') : tr('✋ Space', '✋ Space');
+        ctx.font = `900 11px ${FONT_UI}`;
+        const tw = ctx.measureText(say).width + 12, yy = y - 101 - Math.abs(Math.sin(time * 4)) * 2;
+        ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.strokeStyle = '#5d4037'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.roundRect(x - tw / 2, yy - 9, tw, 18, 9); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#3e2723'; ctx.fillText(say, x, yy + 0.5);
       }
       ctx.restore();
     });
@@ -12436,7 +12554,7 @@ const Render = {
   },
 
   // 만들 수 있는 무기가 있으면 집 위에 🔨 가 통통 튄다
-  // 만들 수 있는 무기 · 옷이 있으면 ⚒️ 대장간 위에 🔨 가 통통 튄다
+  // 만들 수 있는 무기 · 옷이 있으면 두더지 위에 🔨 가 통통 튄다
   // 🏠 가운데 집 위에 '집' 이름 (마을 건물 이름처럼)
   drawHouseLabel() {
     if (!World.house || World.stageAtPx(Player.x, Player.y) !== MAP.VILLAGE) return;
@@ -12450,9 +12568,9 @@ const Render = {
     });
   },
   drawCraftHint(time) {
-    const f = (World.town || []).find(t => t.id === 'forge');
-    if (!f || !Craft.canMakeAny()) return;
-    const x = (f.x + townSize(f) / 2) * T, y = f.y * T - T * 1.3 + Math.sin(time * 5) * 4;
+    const w = Crew.list()[0];
+    if (!w || Town.near === w || !Craft.canMakeAny()) return;
+    const x = w.x, y = w.y - 106 + Math.sin(time * 5) * 4;
     this.later(ctx => this.drawHammer(ctx, x, y));
   },
   drawHammer(ctx, x, y) {
@@ -13708,6 +13826,7 @@ const Game = {
     if (next === TILE.BRIDGE ? !BRIDGE_ON.has(tt) : !PLACE_ON.has(tt)) return false;
     if (World.isEdge(tx, ty)) return false; // 맵 테두리
     if (tx === World.door.x && ty > World.door.y && ty <= World.door.y + 4) return false;
+    if (Crew.taken(tx, ty)) return false; // ⚒️ 대장간 앞마당
     const x0 = tx * T, y0 = ty * T;
     const overlaps = (x, y, r) => x + r > x0 && x - r < x0 + T && y + r > y0 && y - r < y0 + T;
     const pr = CONFIG.PLAYER_RADIUS * T;
@@ -14587,8 +14706,10 @@ const Game = {
     for (const g of list) for (const [t, n] of Object.entries(SALVAGE[g.r])) got[t] = (got[t] || 0) + n;
     return got;
   },
+  // 분해할 수 있는 장비: 입은 것과 1번에 넣은 무기는 빼고
+  salvable() { const keep = new Set([...Object.values(this.equip), ...this.quickIds()]); return this.gear.filter(g => !keep.has(`g:${g.u}`)); },
   salvage(ids) {
-    const on = new Set(Object.values(this.equip)), list = ids.filter(id => !on.has(id)).map(gearOf).filter(Boolean);
+    const list = this.salvable().filter(g => ids.includes(`g:${g.u}`));
     if (!list.length) return null;
     const got = this.salvOut(list);
     this.gear = this.gear.filter(g => !list.includes(g));
