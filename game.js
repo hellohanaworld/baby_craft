@@ -528,8 +528,8 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 201;
-const ART_V = 201; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
+const GAME_V = 202;
+const ART_V = 202; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -2294,8 +2294,8 @@ const FISHING = { wait: [1.6, 3.6], bite: 1.6, biteKid: 3.5, loot: [['fish', 62]
 const NPCS = {
   smith:  { emoji: '🧔', ko: '대장장이',  en: 'Smith',   home: 'forge',
     hi: ['장비 일은 앞마당 친구들에게 가 보렴!', 'My friends in the yard work on gear!'] },
-  cook:   { emoji: '👩‍🍳', ko: '요리사',  en: 'Cook',    home: 'kitchen',
-    hi: ['물약을 만들어 가방에 넣어 가요!', 'Make potions and pack them in your bag!'] },
+  cook:   { emoji: '🧁', ko: '달콤이',  en: 'Sweetie',    home: 'kitchen', // 디저트 요정: 떠 있고 반짝이가 난다 (drawTown)
+    hi: ['달콤달콤! 맛있는 거 만들어 줄까?', 'Sweet, sweet! Shall we cook something yummy?'] },
   farmer: { emoji: '🐶', ko: '농부 콜리', en: 'Farmer Collie', home: 'farm', // 밭을 돌아다니며 일한다 (FarmDog)
     hi: ['멍멍! 밭은 내가 돌볼게!', 'Woof! I look after the field!'] },
   carpenter: { emoji: '👷', ko: '목수',  en: 'Carpenter', home: 'workshop',
@@ -11987,12 +11987,18 @@ const Render = {
     // 👴 마을 사람 (건물 오른쪽 앞)
     const npc = b.id === 'farm' ? null : Town.npcAt(b.id); // 🐶 농부는 밭에 (drawFarmDog)
     if (npc) {
-      const nx = x0 + w + T * 0.45, ny = by + 2, hop = Math.abs(Math.sin(time * 2.2 + b.x)) * 2;
+      const nx = x0 + w + T * 0.45, ny = by + 2, fairy = npc === 'cook', hop = fairy ? 3 + Math.sin(time * 2.4) * 2 : Math.abs(Math.sin(time * 2.2 + b.x)) * 2;
       c.save();
       c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.ellipse(nx, ny - 2, 9, 3.5, 0, 0, Math.PI * 2); c.fill();
       const art = NpcArt.get(npc);
       if (art) { const hh = 34, ww = hh * art.width / art.height; c.drawImage(art, nx - ww / 2, ny - hop - hh, ww, hh); }
       else { c.font = `24px ${FONT_EMOJI}`; c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillStyle = '#000'; c.fillText(NPCS[npc].emoji, nx, ny - hop); }
+      if (art && fairy) for (let k = 0; k < 5; k++) { // ✨ 설탕 반짝이
+        const t = (time * 0.45 + k / 5) % 1, sx = nx + (k % 2 ? 1 : -1) * (15 + Math.sin(k * 2.4 + time * 0.8) * 3), sy = ny - 6 - t * 32, q = 2.6 * Math.sin(t * Math.PI);
+        c.fillStyle = ['#ff8ab8', '#ffe066', '#8fe3d0'][k % 3]; c.beginPath();
+        for (let m = 0; m < 8; m++) { const a = m * Math.PI / 4, d = m % 2 ? q * 0.35 : q; c.lineTo(sx + Math.cos(a) * d, sy + Math.sin(a) * d); }
+        c.closePath(); c.fill();
+      }
       c.restore();
       const mk = Quests.marker(npc) || Village.badge(b.id);
       if (mk) this.later(ctx => {
