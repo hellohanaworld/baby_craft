@@ -884,8 +884,6 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
 .vg-plot button { padding: 4px 5px; font-size: 11px; }
 .vg-grow { width: 60px; height: 6px; border-radius: 3px; background: rgba(0,0,0,.15); overflow: hidden; } .vg-grow b { display: block; height: 100%; background: #66bb6a; }
 .vg-now { background: #e8f5e9; border-radius: 10px; padding: 4px 8px; font-weight: 800; font-size: 13px; }
-.vg-town { display: flex; flex-wrap: wrap; gap: 6px; } .vg-town span { display: flex; flex-direction: column; align-items: center; width: 62px; font-size: 24px; }
-.vg-town i { font-style: normal; font-size: 11px; font-weight: 800; } .vg-town small { font-size: 10px; } .vg-town .no { opacity: .6; }
 
 /* 🌙 밤 습격 판 (위쪽 가운데) */
 #raid { position: fixed; z-index: 25; top: calc(max(8px, env(safe-area-inset-top)) + 46px); left: 50%; transform: translateX(-50%); min-width: 230px; padding: 6px 12px 7px; border-radius: 16px; background: rgba(40, 18, 30, .82); border: 2px solid #ef5350; color: #fff; text-align: center; pointer-events: none; font-family: var(--font-ui); box-shadow: 0 0 14px rgba(239, 83, 80, .5); }
@@ -974,11 +972,6 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
   .status-card .lvbar .xp b, .status-card .lvbar .mp b { font-size: 9px; line-height: 9px; }
 }
 
-/* 📋 촌장 집 할 일판: 마을 사람은 작게 (얼굴 + 이름만) */
-.vg-board .vg-npc { padding: 2px 8px; margin-top: 6px; }
-.vg-board .vg-npc p { display: none; }
-.vg-board .vg-face img { height: 26px; }
-.vg-board .vg-face { font-size: 22px; }
 /* 🏨 집 여관: 방 4개 */
 .inn-overlay { background: rgba(20, 24, 60, .7); }
 .inn-box { margin: auto; background: #fff8e1; border: 3px solid #8d6e63; border-radius: 18px; padding: 12px 14px; width: min(620px, calc(100vw - 32px)); text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.35); }
@@ -1144,7 +1137,7 @@ body:not(.touch) #btn-jump.side-btn::after { left: auto; right: -4px; bottom: -6
 .forge-panel .bag-cell.pick { border-color: #7a4bb0; background: #e1ccf7; box-shadow: 0 0 0 3px #7a4bb0; } .forge-panel .bag-cell.pick::after { content: '✔'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 900 30px/1 Arial, sans-serif; color: #fff; text-shadow: 0 0 5px #4a148c, 0 0 5px #4a148c, 0 2px 4px #4a148c; }
 .forge-panel .kb { outline: 4px solid #3e2723; outline-offset: 1px; } .forge-panel .bag-cell.sel.kb { outline: none; }
 .fg-info { flex: none; box-sizing: border-box; height: 132px; display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-radius: 16px; background: #fff; overflow: hidden; }
-.fg-text { flex: 1; min-width: 0; } .fg-text > b { font: 900 21px/1.2 var(--font-ui); } .fg-text p { margin: 3px 0 6px; font: 800 14px/1.35 var(--font-ui); color: #6d4c41; } .fg-text p em { font-style: normal; color: #2e7d32; font-weight: 900; } .fg-text .fg-lock { color: #c62828; }
+.fg-text { flex: 1; min-width: 0; } .fg-text > b { font: 900 21px/1.2 var(--font-ui); } .fg-text p { margin: 3px 0 6px; font: 800 14px/1.35 var(--font-ui); color: #6d4c41; } .fg-text p em { font-style: normal; color: #2e7d32; font-weight: 900; }
 .fg-needs { display: flex; flex-wrap: wrap; gap: 6px; } .fg-needs span { display: flex; align-items: center; gap: 4px; padding: 3px 9px 3px 5px; border: 2px solid #ef9a9a; border-radius: 11px; background: #ffebee; font: 800 13px/1 var(--font-ui); } .fg-needs span.ok { border-color: #81c784; background: #e8f5e9; } .fg-needs i { font-style: normal; } .fg-needs b { color: #c62828; } .fg-needs .ok b { color: #2e7d32; } .fg-needs .tile-icon { width: 24px; height: 24px; }
 .fg-go { flex: none; height: 58px; padding: 0 24px 3px; border: 3px solid #fff; border-radius: 20px; background: linear-gradient(#ffd23f, #ff9a1f 60%, #f97a14); color: #fff; font: 900 21px/1 var(--font-ui); text-shadow: 0 2px 0 rgba(150, 60, 0, .55); white-space: nowrap; box-shadow: 0 5px 0 #b9500b; cursor: pointer; touch-action: manipulation; } .fg-go:active { transform: translateY(4px); box-shadow: 0 1px 0 #b9500b; } .fg-go:disabled { background: #cfc4b8; box-shadow: 0 5px 0 #a89a8b; text-shadow: none; cursor: default; transform: none; }
 .fg-go.wide { width: 100%; height: 50px; margin-bottom: 4px; } .fg-go.ask { background: linear-gradient(#ff8a80, #e53935); box-shadow: 0 5px 0 #8e1b18; }
