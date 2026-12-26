@@ -528,7 +528,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=37';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 206;
+const GAME_V = 207;
 const ART_V = 202; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -1333,6 +1333,31 @@ const Sfx = {
     src.start(t0);
     src.stop(t0 + 0.09);
   },
+  // 물소리 (걸러 낸 잡음): from → to 로 높이가 바뀐다
+  wash(dur, { from = 1800, to = 500, vol = 0.12, delay: wait = 0, q = 0.8 } = {}) {
+    const ctx = this.ctx;
+    if (!ctx || this.vol === 0) return;
+    if (!this.hiss) {
+      this.hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = this.hiss.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const t0 = ctx.currentTime + wait, src = ctx.createBufferSource(), band = ctx.createBiquadFilter(), gain = ctx.createGain();
+    src.buffer = this.hiss; src.loop = true;
+    band.type = 'bandpass'; band.Q.value = q;
+    band.frequency.setValueAtTime(from, t0); band.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+    gain.gain.setValueAtTime(0.0001, t0); gain.gain.exponentialRampToValueAtTime(vol, t0 + Math.min(0.03, dur / 4)); gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(band).connect(gain).connect(this.out());
+    src.start(t0, Math.random() * 0.5); src.stop(t0 + dur + 0.05);
+  },
+  // 🎣 낚시: 휙 던지기 / 퐁당 / 톡톡 (입질) / 첨벙첨벙 (물었다!) / 촤악 + 드르륵 (끌어올리기)
+  cast() { this.wash(0.32, { from: 700, to: 2600, vol: 0.13, q: 1.4 }); },
+  plop() { this.tone(300, 0.09, { to: 720, vol: 0.13 }); this.tone(520, 0.12, { to: 190, vol: 0.12, delay: 0.08 }); this.wash(0.3, { from: 1500, to: 600, vol: 0.09, delay: 0.03 }); },
+  nibble() { [0, 0.13].forEach(d => { this.tone(420, 0.06, { to: 660, vol: 0.09, delay: d }); this.wash(0.07, { from: 1800, to: 900, vol: 0.05, delay: d }); }); },
+  bite() { this.wash(0.45, { from: 2200, to: 450, vol: 0.22 }); this.tone(500, 0.16, { to: 130, vol: 0.16 }); [880, 1175].forEach((f, i) => this.tone(f, 0.12, { type: 'triangle', vol: 0.13, delay: 0.1 + i * 0.1 })); },
+  thrash() { this.wash(0.2, { from: 1500 + Math.random() * 900, to: 600, vol: 0.13 }); },
+  reel() { for (let i = 0; i < 9; i++) this.tone(1500 + i * 60, 0.025, { type: 'square', vol: 0.028, delay: i * 0.055 }); this.wash(0.55, { from: 700, to: 2600, vol: 0.2 }); },
+  munch() { this.wash(0.07, { from: 2600, to: 1200, vol: 0.12, q: 2 }); this.tone(190, 0.07, { type: 'square', to: 110, vol: 0.04 }); },
   // 두둥! (게임 시작): 낮은 북 두 번 + 반짝 올라가는 소리
   dudung() {
     this.tone(110, 0.22, { type: 'square', to: 70, vol: 0.14 });
@@ -2292,7 +2317,7 @@ const ISLE_TOWN = [
 ];
 const ALL_TOWN = [...TOWN, ...ISLE_TOWN];
 // 🎣 낚시: 던지고 기다리다가 ❗ 가 뜨면 ✋ (초). 나오는 것과 비율
-const FISHING = { wait: [1.6, 3.6], bite: 1.6, biteKid: 3.5, loot: [['fish', 62], ['shell', 33], ['gem', 5]] };
+const FISHING = { fly: 0.5, pull: 0.8, wait: [1.6, 3.6], bite: 1.6, biteKid: 3.5, loot: [['fish', 62], ['shell', 33], ['gem', 5]] };
 // 👴 마을 사람 (3-2): 건물을 다시 지으면 돌아온다
 const NPCS = {
   smith:  { emoji: '🧔', ko: '대장장이',  en: 'Smith',   home: 'forge',
@@ -2320,6 +2345,7 @@ const CREW = [
 // ⚒️ 대장간 땅 (칸, 집 기준): 은은한 흙빛으로 그린다. 그림뿐이라 맵의 칸은 그대로 (꽃도 그대로 피어 있다)
 const FORGE_YARD = { x: 8, y: -3, w: 13, h: 8 };
 // 🥕 밭 (칸, 집 기준): 마을 왼쪽 위. 흙빛 땅 + 이랑. 동물이 좋아하는 먹이(사탕 빼고)를 들고 ✋ 하면 앞칸에 심는다
+const CHEW = { gap: 9, sec: 4.4, bite: 0.72, left: [1, 0.86, 0.72, 0.56, 0.4, 0.22] }; // 🐄 동물이 작물을 먹는 시간 (초), 한 입의 길이, 한 입마다 남은 크기
 const FARM_FIELD = { x: -15, y: -8, w: 11, h: 9 };
 const CROPS = { carrot: { plant: TILE.CARROT_PLANT, ripe: TILE.CARROT_RIPE }, apple: { plant: TILE.APPLE_PLANT, ripe: TILE.APPLE_RIPE } };
 const RIPE = new Set(Object.values(CROPS).map(c => c.ripe));
@@ -3619,6 +3645,30 @@ const Critter = {
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
     c.drawImage(img, f * FW, 0, FW, FH, -w / 2, -h + h * pad / FH, w, h);
     c.restore();
+  },
+
+  // 🥕 먹는 자세: 네 발 동물은 몸은 서 있고 머리만 숙여 박는다 (그림을 머리 · 몸으로 나눠 그린다). 다른 동물은 몸을 앞으로 숙인다
+  // e: 먹기 시작한 뒤 초. 한 입 = 박고 → 물고 흔들고 → 뜯으며 살짝 든다. false = 그림이 아직 없다
+  eatPose(c, type, s, m, e) {
+    const sp = CRITTERS[type] || CRITTERS[CRITTER_BY_EMOJI[m.def && m.def.emoji]], img = sp && sp.sheet && this.sheetImg(sp);
+    if (!img) return false;
+    const FW = img.width / 6, FH = img.height, h = (sp.sh || 30) * s / 24, w = h * FW / FH, top = -h + h * (sp.pad == null ? 4 : sp.pad) / FH;
+    const k0 = clamp(e / 0.4, 0, 1), down = k0 * k0 * (3 - 2 * k0), q = (e / CHEW.bite) % 1, tug = q > 0.72 ? Math.sin((q - 0.72) / 0.28 * Math.PI) : 0, gnaw = q < 0.72 ? Math.sin(e * 34) * 0.06 : 0, f = Math.floor(e * 5) % 2 && down > 0.9 ? 1 : 0;
+    const put = () => c.drawImage(img, f * FW, 0, FW, FH, -w / 2, top, w, h);
+    c.save(); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+    if (sp.plan === 'quad' && (sp.anim || 'walk') === 'walk') {
+      const neck = top + h * 0.62, px = -w * 0.08;
+      c.rotate(-0.05 * down + tug * 0.04 + Math.sin(e * 9) * 0.008); // 엉덩이가 살짝 들린다
+      c.save(); c.beginPath(); c.ellipse(w * 0.06, neck + h * 0.24, w * 0.52, h * 0.33, 0, 0, 7); c.rect(-w / 2, neck + h * 0.18, w, h * 0.4); c.clip(); put(); c.restore();
+      c.translate(px - w * 0.13 * down, neck + h * (0.13 * down - 0.07 * tug)); c.rotate(-0.72 * down + tug * 0.3 + gnaw * down);
+      c.translate(-px, -neck);
+      c.beginPath(); c.rect(-w * 0.7, top - 2, w * 1.4, h * 0.5); c.ellipse(px, neck - h * 0.13, w * 0.42, h * 0.2, 0, 0, 7); c.clip(); put();
+    } else {
+      c.translate(-w * 0.2, 0); c.rotate(-0.42 * down + tug * 0.24 + gnaw * down); c.translate(w * 0.2 - w * 0.06 * down, 0);
+      put();
+    }
+    c.restore();
+    return true;
   },
 
   // ---------- 그리기 도구 ----------
@@ -8202,8 +8252,10 @@ const Family = {
   },
   // 움직임 + 다른 동물과 겹치지 않게 서로 비켜 선다 (따라온 동물처럼)
   move(m, dt) {
+    m.eat = false;
     const v = this.walk(m, dt);
-    if (m.lonely) return v;
+    if (!m.eat) m.eatAt = 0;
+    if (m.lonely || m.eat) return v; // 먹는 동안은 밀리지 않는다
     for (const p of Monsters.list) {
       if (p === m || p.def.swim) continue;
       const ox = m.x - p.x, oy = m.y - p.y, od = Math.hypot(ox, oy), min = 0.7 * T;
@@ -8295,9 +8347,16 @@ const Family = {
     if (m.crop) {
       const g = m.crop, tt = World.tile(g.x, g.y), dx = (g.x + 0.5) * T - m.x, dy = (g.y + 0.6) * T - m.y;
       if (!RIPE.has(tt) || (m.cropT -= dt) <= 0) { m.crop = null; m.chew = 0; m.route = null; m.fullT = now + 4000; return null; } // 누가 거뒀거나 못 가는 곳: 그만
-      if (!m.chew && Math.hypot(dx, dy) > T * 0.5) { const v = Monsters.petWalk(m, dt, g); return { x: v.x * 0.45, y: v.y * 0.45 }; }
-      if (!m.chew) { m.chew = 2.6; m.route = null; }
-      if (Math.floor(m.chew / 0.65) !== Math.floor((m.chew - dt) / 0.65)) { m.hopT = 0.25; Monsters.emote(m, tt === TILE.CARROT_RIPE ? '🥕' : '🍎', 0.8); }
+      if (!m.chew) {
+        // 작물 바로 옆 (머리가 닿는 자리)에 걸어가 선다
+        const off = m.def.size * 0.5 + CHEW.gap, cx = (g.x + 0.5) * T, y = (g.y + 0.94) * T - m.def.size * 0.35;
+        if (!m.cropS) { m.cropS = m.x < cx ? -1 : 1; if (!Monsters.canStand(m, cx + m.cropS * off, y)) m.cropS *= -1; }
+        const ex = cx + m.cropS * off - m.x, ey = y - m.y, d = Math.hypot(ex, ey);
+        if (Math.hypot(dx, dy) > T * 1.6) { const v = Monsters.petWalk(m, dt, g); return { x: v.x * 0.45, y: v.y * 0.45 }; }
+        if (d > 2.5) { const v = Math.min(m.def.speed * T * 0.45, d / Math.max(dt, 0.016)); return { x: ex / d * v, y: ey / d * v }; }
+        m.chew = CHEW.sec; m.route = null;
+      }
+      m.eat = true; m.eatAt = m.eatAt || now; m.faceRight = dx > 0;
       if ((m.chew -= dt) <= 0) {
         const n = Farm.ripe().length;
         m.crop = null; m.chew = 0;
@@ -8313,7 +8372,7 @@ const Family = {
     const d = g => Math.hypot((g.x + 0.5) * T - m.x, (g.y + 0.6) * T - m.y);
     const g = R.filter(g => d(g) < 7 * T && !Monsters.list.some(o => o !== m && o.crop && o.crop.i === g.i)).sort((a, b) => d(a) - d(b))[0];
     if (!g) return null;
-    m.crop = g; m.cropT = 14; m.chew = 0; m.route = null; m.pal = null;
+    m.crop = g; m.cropT = 20; m.cropS = 0; m.chew = 0; m.route = null; m.pal = null;
     return { x: 0, y: 0 };
   },
   // 🗺️ 마을에서 갈 곳 하나 (설 수 있는 마을 칸, 지금 자리에서 8칸 넘게 떨어진 곳)
@@ -10277,7 +10336,7 @@ const Cinema = {
 // ============================================================
 const TANK_MAX = { fish: 50, shell: 30 };
 const FREE = { keep: 20, sec: 20, gone: 2.4, speed: 2.1 }; // 🌊 가득 차면 keep 마리가 될 때까지 sec 초마다 한 마리씩 수로로 바다에 보낸다 (gone: 수조를 빠져나가는 초, speed: 수로에서 초당 칸)
-const MEAL_SEC = 180; // 물고기가 조개를 하나 먹는 간격 (초). 채널에 사람이 있을 때만
+const MEAL_SEC = { near: 90, far: 180, first: 8, gap: 60 }; // 물고기가 조개를 하나 먹는 간격 (초): 수족관 안에 누가 있으면 near, 없으면 far. 들어오면 first 초 뒤에 바로 한 번 (앞 끼니와 gap 은 띄운다)
 const MEAL = { go: 2.6, end: 6.4, back: 9.2, left: [1, 0.86, 0.7, 0.52, 0.3] }; // 다가간다 → 다 먹는다 → 제자리로 (초), 한 입마다 남은 크기
 const AQ_KINDS = { fish: 8, shell: 8 }; // 그림 종류 (sprites/aqua/fish.webp 4x2 칸, shell.webp 도 4x2 칸, 물고기는 왼쪽을 본다)
 const AQ_SIZE = [0.15, 0.2, 0.18, 0.18, 0.21, 0.23, 0.13, 0.25]; // 종류마다 몸길이 (수조 높이의 몇 배)
@@ -10327,8 +10386,12 @@ const Aquarium = {
   // 🖥️ 서버 · 혼자 (5초마다): 🐚 먹기와 🌊 바다로 보내기. 먼저 알리고 (모든 기기가 같은 장면을 보여 준다) 끝나는 때에 하나 줄인다. 채널에 사람이 있을 때만
   feed() {
     const now = Date.now(), nf = this.count('fish'), ns = this.count('shell'), on = Multi.online && Multi.net && Multi.net.addTown;
-    if (!this.mealT) this.mealT = now + MEAL_SEC * 1000;
+    if (!this.ateT) this.ateT = now;
     if (on && !Multi.visiblePeers().length) return;
+    const seen = this.on || this.friends().length > 0;
+    if (seen && !this.seen) this.firstT = Math.max(now + MEAL_SEC.first * 1000, (this.fedT || 0) + MEAL_SEC.gap * 1000);
+    if (!seen) this.firstT = 0;
+    this.seen = seen;
     const bad = e => console.warn('[Aquarium] 쓰기 실패', e), local = (k, d) => { Town.prog.tank = { ...(Town.prog.tank || {}), [k]: Math.max(0, Town.have('tank', k) + d) }; };
     const up = (k, max) => { if (on) Multi.net.addTown('tank', k, 1, max).catch(bad); else local(k, 1); }, down = k => { if (on) Multi.net.subTown('tank', k).catch(bad); else local(k, -1); };
     const show = (k, what, sec) => { this.sceneT = now + sec * 1000 + 3500; up(k, 1e9); setTimeout(() => down(what), sec * 1000); };
@@ -10336,7 +10399,7 @@ const Aquarium = {
     if (!free && nf >= TANK_MAX.fish) { up('free', 1); this.outT = now + 5000; }
     else if (free && nf <= FREE.keep) down('free');
     if (now < (this.sceneT || 0)) return; // 앞 장면이 끝난 다음에
-    if (now >= this.mealT) { this.mealT = now + MEAL_SEC * 1000; if (nf && ns) show('eat', 'shell', MEAL.end); }
+    if (nf && ns && (now >= this.ateT + (seen ? MEAL_SEC.near : MEAL_SEC.far) * 1000 || (this.firstT && now >= this.firstT))) { this.ateT = this.fedT = now; this.firstT = 0; show('eat', 'shell', MEAL.end); }
     else if (free && nf > FREE.keep && now >= (this.outT || 0)) { this.outT = now + FREE.sec * 1000 - 500; show('out', 'fish', FREE.gone); }
   },
   // i 번째 조개 자리: 모래 위에 골고루
@@ -10346,6 +10409,7 @@ const Aquarium = {
   track() {
     const now = performance.now(), id = Town.have('tank', 'eat'), fresh = now - (this.trackT || -1e9) < 2000; // 오래 안 보다가 돌아왔으면 지난 일은 안 보여 준다
     this.trackT = now;
+    if (this.meal && this.on) { const l = this.mealLeft(this.meal); if (l < (this.bite ?? 1)) Sfx.munch(); this.bite = l; } else this.bite = 1;
     if (this.meal && this.mealAge(this.meal) > MEAL.back) this.meal = null;
     if (fresh && id !== this.mealId && this.count('fish') && this.count('shell')) {
       this.meal = { t0: now, shell: this.count('shell') - 1, fish: Math.floor(this.rnd(id, 70) * this.count('fish')) }; // 줄어들면 맨 뒤 조개가 없어지니 그것을 먹는다
@@ -11650,7 +11714,7 @@ const Multi = {
       h: this.beat,
       k: this.roomKey(), // 누가 보냈는지: 손님은 방 주인(서버)이 보낸 몬스터만 쓴다
       m: Monsters.list.map(m => [m.id, m.type, r(m.x), r(m.y), m.hp, m.faceRight ? 1 : 0, m.hitT > 0 ? 1 : 0, m.owner || 0,
-        m.hopT > 0 ? 1 : 0, m.emoteT > 0 ? m.emote : 0, m.raid || 0, m.col || 0, m.sz ? Math.round(m.sz * 100) : 0, m.fam ? (m.lonely ? 2 : 1) : 0]),
+        m.hopT > 0 ? 1 : 0, m.emoteT > 0 ? m.emote : 0, m.raid || 0, m.col || 0, m.sz ? Math.round(m.sz * 100) : 0, m.fam ? (m.lonely ? 2 : m.eat ? 3 : 1) : 0]),
       rd: Raid.packet(),
       pa: Pen.packet(),
     });
@@ -11819,7 +11883,7 @@ const Multi = {
         if (m.def) m.maxHp = Math.max(mobMaxHp(m.def, x, y), hp || 0);
         this.monsterMap.set(id, m);
       }
-      Object.assign(m, { tx: x, ty: y, hp, faceRight: !!face, owner: owner || null, col: col | 0, fam: fam ? 1 : null, lonely: fam === 2 });
+      Object.assign(m, { tx: x, ty: y, hp, faceRight: !!face, owner: owner || null, col: col | 0, fam: fam ? 1 : null, lonely: fam === 2, eat: fam === 3, eatAt: fam === 3 ? m.eatAt || performance.now() : 0 });
       if (hop && !(m.hopT > 0)) m.hopT = 0.4;
       if (emote && m.emote !== emote) { m.emote = String(emote).slice(0, 4); m.emoteT = 1.2; }
       if (hit) m.hitT = 0.25;
@@ -12170,10 +12234,13 @@ const Render = {
     for (const l of Loot.list) drawables.push({ y: l.y, draw: () => this.drawLoot(l, time) });
     // 화면 안(조금 넉넉히)의 몬스터만 그린다
     const vx0 = this.camX - 80, vx1 = this.camX + viewW + 80, vy0 = this.camY - 80, vy1 = this.camY + viewH + 120;
-    for (const m of Monsters.list) if (m.x > vx0 && m.x < vx1 && m.y > vy0 && m.y < vy1) drawables.push({ y: m.y, draw: () => this.drawMonster(m, time) });
+    for (const m of Monsters.list) if (m.x > vx0 && m.x < vx1 && m.y > vy0 && m.y < vy1) {
+      drawables.push({ y: m.y, draw: () => this.drawMonster(m, time) });
+      if (m.eat) this.drawEaten(m, drawables);
+    }
     const peers = Multi.visiblePeers(), showHearts = Multi.online;
     const myWear = wornList(Game.equip);
-    drawables.push({ y: Player.y, draw: () => this.drawCharacter(Player, Multi.myLook(), Game.held, `Lv${Game.level} ${Game.playerName}`, true, showHearts ? Game.hearts : null, myWear) });
+    drawables.push({ y: Player.y, draw: () => this.drawCharacter(Player, Multi.myLook(), Game.held, (Game.fish || Game.caught) && Player.dir === 'up' ? '' : `Lv${Game.level} ${Game.playerName}`, true, showHearts ? Game.hearts : null, myWear) });
     for (const p of peers) {
       if (p.bed >= 0 || p.cn || p.aq) continue; // 🐠 수족관 안, 🛏️ 집 안에서 자는 중, 🎬 영화관 안
       drawables.push({ y: p.y, draw: () => {
@@ -12208,7 +12275,7 @@ const Render = {
     }
     if (Game.planting) drawables.push({ y: (Game.planting.y + 0.7) * T, draw: () => this.hd(c => this.drawPlanting(c, Game.planting)) });
     if (Game.guide) drawables.push({ y: -1, draw: () => this.hd(c => this.drawGuide(c, time)) });
-    if (Game.fish) drawables.push({ y: Player.y + 1, draw: () => this.hd(c => this.drawFishing(c, time)) });
+    if (Game.fish || Game.caught) drawables.push({ y: Player.y + 1, draw: () => this.hd(c => this.drawFishing(c, time)) });
     for (const tw of World.towers || []) {
       if (Math.abs(tw.x * T - this.camX - viewW / 2) < viewW && Math.abs(tw.y * T - this.camY - viewH / 2) < viewH) {
         drawables.push({ y: (tw.y + 1) * T - 1, draw: () => this.hd(c => this.drawTower(c, tw, time)) });
@@ -12983,18 +13050,64 @@ const Render = {
     });
     c.restore();
   },
-  // 🎣 낚싯대 + 줄 + 찌 (물었으면 ❗)
+  // 🎣 낚싯대 + 줄 + 큰 찌. 물 밑에 물고기 그림자가 다가오고, 입질이면 톡톡, 물면 찌가 쑥 들어가 마구 흔들린다 (❗)
   drawFishing(c, time) {
-    const f = Game.fish, side = Math.sign(f.x - Player.x) || 1, tx = Player.x + side * 11, ty = Player.y - 26, bob = f.bite ? Math.sin(time * 30) * 2.5 : Math.sin(time * 3) * 1.2;
-    c.save();
-    c.lineCap = 'round';
-    c.strokeStyle = '#8d5a2b'; c.lineWidth = 2; c.beginPath(); c.moveTo(Player.x + side * 4, Player.y - 8); c.lineTo(tx, ty); c.stroke();
-    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(tx, ty); c.quadraticCurveTo((tx + f.x) / 2, (ty + f.y) / 2 + 8, f.x, f.y + bob - 3); c.stroke();
-    c.strokeStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.ellipse(f.x, f.y + 2, 5 + (time * 6 % 5), 2 + (time * 2.4 % 2), 0, 0, Math.PI * 2); c.stroke();
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(f.x, f.y + bob, 3, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#e53935'; c.beginPath(); c.arc(f.x, f.y + bob, 3, Math.PI, 0); c.fill();
+    const g = Game.caught, f = Game.fish || g, O = '#4e342e', side = f.side, fly = g ? 1 : Math.min(1, f.age / FISHING.fly), hx = Player.x + side * 6, hy = Player.y - 7;
+    const bite = !g && f.bite, nib = g ? 0 : Math.max(0, 1 - (f.age - f.nibT) / 0.42), pull = g ? Math.max(0, 1 - g.age / FISHING.pull) : 0, shake = Math.sin(time * 41) + Math.sin(time * 27);
+    // 낚싯대 끝: 던질 때는 뒤에서 앞으로, 물면 휘청
+    const sw = 1 - (1 - fly) ** 2, bend = bite ? 9 + shake * 1.8 : nib * 3, tx = Player.x + side * (g ? 24 - 26 * Math.min(1, g.age * 4) : -16 + 42 * sw), ty = Player.y - 38 + bend - pull * 4;
+    c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+    const rod = (w, col) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(hx - side * 5, hy + 5); c.quadraticCurveTo(hx + (tx - hx) * 0.45, hy + (ty - hy) * 0.8 - bend * 0.6, tx, ty); c.stroke(); };
+    rod(3.6, O); rod(2, '#c98a4b');
+    c.strokeStyle = O; c.lineWidth = 4.6; c.beginPath(); c.moveTo(hx - side * 5, hy + 5); c.lineTo(hx - side * 1, hy + 0.5); c.stroke();
+    c.fillStyle = '#eceff1'; c.lineWidth = 1; c.beginPath(); c.arc(hx + side * 1.5, hy + 1.5, 2.8, 0, 7); c.fill(); c.stroke();
+    const line = (x, y, sag) => { for (const [w, col] of [[1.9, 'rgba(38,50,56,.35)'], [0.95, '#fff']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(tx, ty); c.quadraticCurveTo((tx + x) / 2, (ty + y) / 2 + sag, x, y); c.stroke(); } };
+    if (g) { // 낚은 것이 빙글 날아온다
+      const k = Math.min(1, g.age / FISHING.pull), x = g.x + (Player.x - g.x) * k, y = g.y + (Player.y - 16 - g.y) * k - Math.sin(k * Math.PI) * (Player.dir === 'up' ? 22 : 40), z = 30 - 6 * k;
+      line(x, y - 9, 2);
+      c.globalAlpha = 0.7 * (1 - k); c.strokeStyle = '#fff'; c.lineWidth = 1.6;
+      for (const u of [0, 0.35]) { const q = Math.min(1, k * 1.5 + u); c.beginPath(); c.ellipse(g.x, g.y, 6 + q * 20, 3 + q * 9, 0, 0, 7); c.stroke(); }
+      c.globalAlpha = 1;
+      c.translate(x, y); c.rotate(Math.sin(g.age * 26) * 0.38 * (1 - k * 0.5)); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+      c.drawImage(itemIcon(ITEMS[g.type]).canvas, -z / 2, -z / 2, z, z);
+      c.restore();
+      if (Math.random() < 0.4) Particles.add(x, y + 6, 1, { speed: [4, 14], life: [0.25, 0.5], colors: ['#b3e5fc', '#ffffff'], size: 1.6, gravity: 220 });
+      return;
+    }
+    if (fly < 1) { // 찌가 날아간다
+      const x = hx + (f.x - hx) * fly, y = hy - 26 + (f.y - hy + 26) * fly - Math.sin(fly * Math.PI) * 30;
+      line(x, y - 14, 3); this.floatBob(c, x, y, fly * 7, 99);
+      c.restore(); return;
+    }
+    // 물 밑 그림자: 빙 돌며 다가온다
+    const left = bite ? 0 : clamp(f.t / f.wait, 0, 1), near = bite ? 0 : 5 + left * 26, a = left * 9 + 2.4 * side, sx = f.x + Math.cos(a) * near + (bite ? shake * 2 : 0), sy = f.y + 7 + Math.sin(a) * near * 0.45, wag = Math.sin(time * (bite ? 30 : 9)) * 2;
+    c.save(); c.globalAlpha = bite ? 0.5 : 0.18 + 0.3 * (1 - left); c.fillStyle = '#0b3a5e'; c.translate(sx, sy); c.scale(Math.cos(a) > 0 ? 1 : -1, 1);
+    c.beginPath(); c.ellipse(0, 0, 9, 4, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(7, 0); c.lineTo(14, -4 + wag); c.lineTo(14, 4 + wag); c.closePath(); c.fill(); c.restore();
+    // 물결 고리
+    const fast = bite ? 2.6 : nib ? 1.8 : 0.55;
+    for (let k = 0; k < (bite ? 3 : 2); k++) { const q = (time * fast + k / (bite ? 3 : 2)) % 1; c.strokeStyle = `rgba(255,255,255,${(bite ? 0.95 : 0.6) * (1 - q)})`; c.lineWidth = bite ? 2 : 1.3; c.beginPath(); c.ellipse(f.x, f.y + 1, 6 + q * (bite ? 22 : 13), 2.6 + q * (bite ? 9 : 5.5), 0, 0, 7); c.stroke(); }
+    // 찌: 둥실둥실 / 톡톡 / 쑥 (깊이는 오르락내리락, 끝은 늘 보인다)
+    const e = f.age - f.biteAt, nod = nib ? Math.abs(Math.sin((1 - nib) * Math.PI * 2)) : 0, down = bite ? Math.min(1, e * 8) * (9 + Math.sin(time * 15) * 5) : nod * 6 + Math.sin(time * 2.6) * 1.1, x = f.x + (bite ? shake * 2.1 : 0), tilt = bite ? shake * 0.24 : nod * 0.25 * side + Math.sin(time * 1.9) * 0.09;
+    line(x + Math.sin(tilt) * 10, f.y - 10 + down, bite ? 0 : 11);
+    this.floatBob(c, x, f.y + down, tilt, f.y + 1);
     c.restore();
-    if (f.bite) this.later(ctx => { ctx.save(); ctx.font = `26px ${FONT_EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('❗', Player.x, Player.y - 52 - Math.abs(Math.sin(time * 9)) * 4); ctx.restore(); });
+    if (bite) this.later(ctx => { const k = 1 + 0.18 * Math.abs(Math.sin(time * 9)) + Math.max(0, 0.6 - e * 3); ctx.save(); ctx.translate(f.x, f.y - 34); ctx.scale(k, k); ctx.fillStyle = '#e53935'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.font = `900 26px ${FONT_UI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeText('!', 0, 0); ctx.fillText('!', 0, 0); ctx.restore(); });
+  },
+  // 찌 하나 (x, y: 물에 뜨는 자리). water 아래는 물속이라 흐리게
+  floatBob(c, x, y, rot, water) {
+    const O = '#3e2723', art = () => {
+      c.translate(x, y); c.rotate(rot); c.lineWidth = 1.4; c.strokeStyle = O;
+      c.fillStyle = '#ffd54f'; c.beginPath(); c.roundRect(-1.5, -18, 3, 11, 1.5); c.fill(); c.stroke();
+      c.fillStyle = '#ff5722'; c.beginPath(); c.arc(0, -18, 2.6, 0, 7); c.fill(); c.stroke();
+      c.fillStyle = '#fff'; c.beginPath(); c.ellipse(0, -2, 6.2, 7.4, 0, 0, 7); c.fill();
+      c.fillStyle = '#e53935'; c.beginPath(); c.ellipse(0, -2, 6.2, 7.4, 0, Math.PI, 0); c.closePath(); c.fill();
+      c.fillStyle = O; c.fillRect(-6, -2.7, 12, 1.4);
+      c.beginPath(); c.ellipse(0, -2, 6.2, 7.4, 0, 0, 7); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.ellipse(-2.4, -5.4, 1.4, 2.1, 0.4, 0, 7); c.fill();
+    };
+    if (water === 99) { c.save(); art(); c.restore(); return; }
+    c.save(); c.beginPath(); c.rect(x - 40, water, 80, 50); c.clip(); c.globalAlpha = 0.3; art(); c.restore();
+    c.save(); c.beginPath(); c.rect(x - 40, water - 60, 80, 60); c.clip(); art(); c.restore();
   },
   // 표지판 (나무 판 + 글자)
   mapSign(ctx, x, y, emoji, text, ink) {
@@ -13116,6 +13229,39 @@ const Render = {
     });
   },
 
+  // 🥕 먹히는 작물: 땅의 작물을 흙으로 덮고, 동물 얼굴 앞에 흔들리며 작아지는 작물을 그린다 + 잎 부스러기 · 옴뇸뇸
+  drawEaten(m, drawables) {
+    const e = (performance.now() - m.eatAt) / 1000;
+    if (!m.eatG || m.eatG.at !== m.eatAt) { // 어느 작물인지: 얼굴 쪽에서 가장 가까운 것
+      const px = m.x + (m.faceRight ? 1 : -1) * (m.def.size * 0.5 + CHEW.gap), py = m.y + m.def.size * 0.35 - T * 0.44;
+      const g = Farm.ripe().sort((a, b) => Math.hypot((a.x + 0.5) * T - px, (a.y + 0.5) * T - py) - Math.hypot((b.x + 0.5) * T - px, (b.y + 0.5) * T - py))[0];
+      if (!g || Math.hypot((g.x + 0.5) * T - px, (g.y + 0.5) * T - py) > T) return;
+      const soil = document.createElement('canvas'), k = 3, q = soil.getContext('2d');
+      soil.width = soil.height = T * k; q.scale(k, k); q.translate(-g.x * T, -g.y * T);
+      World.drawTileHD(q, g.x, g.y, TILE.GRASS, World.region(g.x, g.y));
+      m.eatG = { at: m.eatAt, g, soil, n: 0 };
+    }
+    const o = m.eatG, g = o.g, tt = World.tile(g.x, g.y), X = g.x * T, Y = g.y * T, carrot = tt === TILE.CARROT_RIPE;
+    if (!RIPE.has(tt)) return;
+    const n = Math.floor(e / CHEW.bite), q = (e / CHEW.bite) % 1, left = CHEW.left[Math.min(n, CHEW.left.length - 1)], tug = q > 0.72 ? Math.sin((q - 0.72) / 0.28 * Math.PI) : 0, side = m.faceRight ? -1 : 1;
+    if (n > o.n) { // 한 입 뜯었다
+      o.n = n;
+      Particles.add(X + 16 + side * 4, Y + 18, 7, { speed: [18, 52], life: [0.35, 0.7], colors: carrot ? ['#66bb6a', '#43a047', '#fb8c00'] : ['#66bb6a', '#2e7d32', '#e53935'], size: 2.2, gravity: 190, up: 45 });
+      if (Math.hypot(m.x - Player.x, m.y - Player.y) < 6 * T) Sfx.munch();
+    }
+    drawables.push({ y: -1e6, draw: () => this.hd(c => c.drawImage(o.soil, X, Y, T, T)) });
+    drawables.push({ y: m.y + 0.5, draw: () => {
+      this.hd(c => {
+        c.translate(X + 16 + side * tug * 2.5, Y + 30); c.rotate((q < 0.72 ? Math.sin(e * 34) * 0.07 : side * tug * 0.2) * Math.min(1, e * 3)); c.scale(0.55 + 0.45 * left, left); c.translate(-16, -30);
+        TileArt.draw(c, 0, 0, carrot ? 'plant_carrot' : 'plant_apple', carrot ? 27 : 31, carrot ? 28 : 31.5, 31);
+      });
+      if (e > 0.4) this.later(ctx => { // 옴 → 옴뇸 → 옴뇸뇸
+        const w = tr(['옴', '옴뇸', '옴뇸뇸!'], ['nom', 'nom nom', 'nom nom!'])[n % 3], up = Math.sin(Math.min(1, q * 3) * Math.PI / 2) * 4;
+        ctx.save(); ctx.translate(m.x - side * 4, m.y + m.def.size * 0.35 - m.def.size * 1.12 - 4 - up); ctx.rotate(((n % 2) - 0.5) * 0.16); ctx.font = `900 12px ${FONT_UI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.fillStyle = '#e65100'; ctx.strokeText(w, 0, 0); ctx.fillText(w, 0, 0); ctx.restore();
+      });
+    } });
+  },
   drawMonster(m, time) {
     const ctx = this.ctx, s = m.def.size;
     // 콩 뛰기 (애교): 0.4초 동안 위로 솟았다 내려온다
@@ -13143,6 +13289,7 @@ const Render = {
         if (m.def.ghost) { c.globalAlpha = 0.78; c.translate(0, Math.sin(time * 2.5 + m.phase) * 3 - 3); }
         if (m.hitT > 0 && Math.floor(m.hitT * 20) % 2) c.globalAlpha *= 0.55;
         if (m.col) c.filter = animalFilter(m.col); // 🎨 색깔 동물
+        if (m.eat && !(m.hitT > 0) && Critter.eatPose(c, m.type, s * 1.12, m, (performance.now() - m.eatAt) / 1000)) return;
         Critter.drawCached(c, m.type, s * 1.12, m, time);
         return;
       }
@@ -14944,37 +15091,58 @@ const Game = {
   },
 
   // ---------- 🎣 낚시 (섬마을, 낚시집을 지은 뒤) ----------
+  caught: null, // { type, x, y, side, age } 낚아서 날아오는 것
   fish: null, // { x, y: 찌 (px), px, py: 던진 자리, t: 남은 시간, bite }
   // ✋: 던지기 / ❗ 일 때 당기기. 낚시를 했으면 true (바다를 보고 있지 않거나 몹이 앞에 있으면 false)
   castLine() {
     if (Buddy.on || World.stageAtPx(Player.x, Player.y) !== MAP.ISLE || !Town.built('fishing')) return false;
     const f = this.frontTile(), tt = World.tile(f.x, f.y);
     if (tt !== TILE.WATER && tt !== TILE.SEA) return false;
+    if (this.caught) return true; // 끌어올리는 중
     if (this.fish) {
-      const hit = this.fish.bite;
+      const o = this.fish;
+      if (o.age < FISHING.fly) return true; // 아직 날아가는 중
       this.fish = null;
-      if (hit) this.landFish(); else { Sfx.soft(); toast(tr('❗ 가 뜰 때까지 기다려요', 'Wait for the ❗')); }
+      if (o.bite) this.landFish(o); else { Sfx.soft(); toast(tr('찌가 물속으로 쑥 들어갈 때까지 기다려요', 'Wait until the float goes under')); }
       return true;
     }
     const [fx, fy] = FACING[Player.dir];
-    this.fish = { x: Player.x + fx * T * 1.7, y: Player.y + fy * T * 1.7, px: Player.x, py: Player.y, t: randFloat(...FISHING.wait), bite: false };
-    Sfx.swing();
+    // 되도록 멀리, 꼭 물 위에 (좁은 수로에서는 가까이)
+    const at = d => ({ x: Player.x + fx * T * d, y: Player.y + fy * T * d }), wet = p => [TILE.WATER, TILE.SEA].includes(World.tile(Math.floor(p.x / T), Math.floor(p.y / T)));
+    const to = [2.3, 2, 1.7, 1.4, 1.1].map(at).find(wet) || { x: (f.x + 0.5) * T, y: (f.y + 0.5) * T };
+    const t = randFloat(...FISHING.wait) + FISHING.fly;
+    // 물기 전에 한두 번 톡톡 (nibs: 남은 시간이 이만큼일 때)
+    this.fish = { ...to, px: Player.x, py: Player.y, side: fx || 1, t, wait: t, bite: false, age: 0, nibT: -9, biteT: 0, nibs: t > 2.6 ? [t * 0.5, 0.6] : [0.6] };
+    Sfx.cast();
     return true;
   },
+  splash(x, y, n) { Particles.add(x, y, n, { speed: [15, 60], life: [0.3, 0.65], colors: ['#e1f5fe', '#81d4fa', '#ffffff'], size: 2, gravity: 230, up: 65 }); },
   updateFish(dt) {
+    const g = this.caught;
+    if (g) { g.age += dt; if (g.age >= FISHING.pull) { this.caught = null; this.getFish(g.type); } }
     const f = this.fish;
     if (!f) return;
     if (Math.hypot(Player.x - f.px, Player.y - f.py) > 6) { this.fish = null; return; } // 움직이면 그만
+    const old = f.age;
+    f.age += dt;
+    if (old < FISHING.fly && f.age >= FISHING.fly) { Sfx.plop(); this.splash(f.x, f.y, 10); }
     f.t -= dt;
+    if (f.bite && f.age - f.biteT > 0.42) { f.biteT = f.age; Sfx.thrash(); this.splash(f.x + randFloat(-4, 4), f.y, 6); }
+    if (!f.bite && f.nibs.length && f.t <= f.nibs[0]) { f.nibs.shift(); f.nibT = f.age; Sfx.nibble(); this.splash(f.x, f.y, 2); }
     if (f.t > 0) return;
-    if (f.bite) { this.fish = null; Sfx.soft(); toast(tr('🐟 놓쳤어요! 또 해 봐요', '🐟 It got away! Try again')); return; }
-    f.bite = true;
+    if (f.bite) { this.fish = null; Sfx.plop(); Sfx.soft(); this.splash(f.x, f.y, 5); toast(tr('🐟 놓쳤어요! 또 해 봐요', '🐟 It got away! Try again')); return; }
+    f.bite = true; f.biteT = f.biteAt = f.age;
     f.t = this.kid ? FISHING.biteKid : FISHING.bite;
-    Sfx.pickup();
+    Sfx.bite(); this.splash(f.x, f.y, 14);
   },
-  landFish() {
+  // 낚았다: 물에서 튀어 올라 나에게 날아온 다음 (caught) 가방에
+  landFish(o) {
     let r = Math.random() * FISHING.loot.reduce((a, [, w]) => a + w, 0), type = FISHING.loot[0][0];
     for (const [k, w] of FISHING.loot) { r -= w; if (r <= 0) { type = k; break; } }
+    this.caught = { type, x: o.x, y: o.y, side: o.side, age: 0 };
+    Sfx.reel(); this.splash(o.x, o.y, 20);
+  },
+  getFish(type) {
     this.addItem(type);
     this.gainXp(4);
     Quests.onAct('fish');
@@ -16359,11 +16527,11 @@ const Game = {
   // 큰 단추: 손에 든 것 + 누르면 하는 일 (때리기 / 놓기 / 던지기 / 마시기, 마을 사람 옆에서는 열기)
   renderAction() {
     const town = Town.near && !Monsters.anyInFront(), seed = !town && this.seedTile();
-    const k = town ? 'town' : seed ? (CROP_TILES.has(World.tile(seed.x, seed.y)) ? 'pick' : GROWING.has(World.tile(seed.x, seed.y)) ? 'grow' : 'plant') : pouchOf(this.held) || 'weapon', key = `${k}|${this.held}|${Store.settings.lang}`;
+    const line = this.fish ? (this.fish.bite ? 'pull' : 'wait') : null, k = town ? 'town' : line || (seed ? (CROP_TILES.has(World.tile(seed.x, seed.y)) ? 'pick' : GROWING.has(World.tile(seed.x, seed.y)) ? 'grow' : 'plant') : pouchOf(this.held) || 'weapon'), key = `${k}|${this.held}|${Store.settings.lang}`;
     if (key === this.actionKey) return;
     this.actionKey = key;
-    const [ko, en] = { town: ['열기', 'Open'], weapon: ['때리기', 'Hit'], block: ['놓기', 'Place'], food: ['던지기', 'Throw'], plant: ['심기', 'Plant'], pick: ['거두기', 'Pick'], grow: ['자라는 중', 'Growing'], potion: ['마시기', 'Drink'] }[k];
-    $('#btn-action').innerHTML = `${town ? '💬' : iconHtml(WEAPONS[this.held] || ITEMS[this.held])}<em class="act-lab">${tr(ko, en)}</em>`;
+    const [ko, en] = { town: ['열기', 'Open'], weapon: ['때리기', 'Hit'], block: ['놓기', 'Place'], food: ['던지기', 'Throw'], plant: ['심기', 'Plant'], pick: ['거두기', 'Pick'], grow: ['자라는 중', 'Growing'], wait: ['기다려요', 'Wait'], pull: ['당기기!', 'Pull!'], potion: ['마시기', 'Drink'] }[k];
+    $('#btn-action').innerHTML = `${town ? '💬' : line ? '🎣' : iconHtml(WEAPONS[this.held] || ITEMS[this.held])}<em class="act-lab">${tr(ko, en)}</em>`;
   },
 
   renderPouch(bump) {
