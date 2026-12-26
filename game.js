@@ -530,7 +530,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 195;
+const GAME_V = 196;
 const ART_V = 184; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -2066,19 +2066,23 @@ const Forge = {
     e.stopImmediatePropagation();
     const d = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] }[e.code];
     if (e.code !== 'F5') e.preventDefault();
-    if (d) { this.move(d); Sfx.click(); }
-    else if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) { if (this.kb) this.act(this.kb); else this.move([0, 0]); }
+    if (d) { const was = this.kb; this.move(d); if (!this.one(this.kb) || was === this.kb) Sfx.click(); }
+    else if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) { if (!this.kb) this.move([0, 0]); else this.act(this.one(this.kb) ? (this.tab === 'enh' ? 'enh' : 'make') : this.kb); } // 고른 칸에서는 바로 만들기 · 강화
     else if (e.code === 'Escape' || e.code === 'KeyQ') this.close();
   },
+  one(k) { return /^(rec|gear):/.test(k); }, // 하나만 고르는 칸 (제작 · 강화). 키보드로 가면 바로 고른 것이 된다
   move([dx, dy]) {
     const all = [...this.el.querySelectorAll('[data-k]')].filter(b => !b.disabled), box = b => { const r = b.getBoundingClientRect(); return { b, x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
-    const cur = all.find(b => b.dataset.k === this.kb);
-    if (!cur) this.kb = (all.find(b => b.matches('.bag-cell.sel')) || all.find(b => b.matches('.bag-cell')) || all[0]).dataset.k;
-    else {
+    let cur = all.find(b => b.dataset.k === this.kb);
+    const from = !cur && all.find(b => b.matches('.bag-cell.sel')); // 처음 누르면 고른 칸에서 시작해 바로 움직인다
+    if (from) { cur = from; this.kb = from.dataset.k; }
+    if (!cur) this.kb = (all.find(b => b.matches('.bag-cell')) || all[0]).dataset.k;
+    else if (dx || dy) {
       const c = box(cur), next = all.map(box).map(p => ({ b: p.b, f: (p.x - c.x) * dx + (p.y - c.y) * dy, s: Math.abs((p.x - c.x) * dy) + Math.abs((p.y - c.y) * dx) }))
         .filter(p => p.f > 6 && (!dx || p.s < 30)).sort((a, b) => (dx ? a.f + a.s : a.f * 3 + a.s) - (dx ? b.f + b.s : b.f * 3 + b.s))[0];
       if (next) this.kb = next.b.dataset.k;
     }
+    if (this.one(this.kb) && !this.el.querySelector('.bag-cell.sel')?.matches(`[data-k="${this.kb}"]`)) this.act(this.kb); // 아래 설명도 같이 바뀐다
     this.mark();
   },
   mark() {
@@ -9711,7 +9715,7 @@ const Cinema = {
     this.curtain(false);
   },
   fail(text) { this.stop(); this.hint(''); this.menu(`😢 ${text}`); },
-  ended() { this.endAt = performance.now(); this.stop(); Sfx.success(); this.menu(tr('👏 재미있었어요!', '👏 That was fun!')); },
+  ended() { this.stand(); Sfx.success(); }, // 다 보면 저절로 일어나 좌석 고르는 화면으로
   curtain(open) { if (this.el) this.el.classList.toggle('open', open); },
   hint(text) { if (this.el) this.el.querySelector('.cine-hint').textContent = text; },
   // 커튼 앞 포스터: 부모가 고른 영상만. 누르면 시작
@@ -9732,7 +9736,7 @@ const Cinema = {
       // 불러오다 멈췄다 (8초 동안 그대로): 그 장면부터 재생기를 새로 튼다
       if (now - this.moveAt > 8000) { this.moveAt = now; console.log('[Cinema] 멈춤 → 다시 틀기', Math.round(pos)); this.play(this.vid, pos); return; }
     }
-    if (!this.playing) { if (this.seat >= 0 && !this.vid && now > (this.endAt || 0) + 10000) { const p = this.leader(); if (p) this.play(p.cn.vid, this.posOf(p)); } return; } // 친구가 틀면 같이 시작
+    if (!this.playing) { if (this.seat >= 0 && !this.vid) { const p = this.leader(); if (p) this.play(p.cn.vid, this.posOf(p)); } return; } // 친구가 틀면 같이 시작
     const p = this.leader(this.vid);
     if (!p || p.sid > Multi.sid || now - (this.syncAt || 0) < 20000) return;
     const at = this.posOf(p);
@@ -9751,7 +9755,6 @@ const Cinema = {
     this.watchT = setTimeout(() => {
       if (!this.on || this.seat < 0) return;
       this.el.classList.add('watch');
-      this.calmAt = performance.now() + 6000;
       this.layout();
       const p = this.leader();
       if (p) this.play(p.cn.vid, this.posOf(p));
@@ -9774,15 +9777,15 @@ const Cinema = {
   // 양옆이 52px 넘게 남으면 (긴 휴대폰) 몇 초 뒤 의자가 내려가고 화면 높이를 꽉 채운다. 아니면 아래에 의자 줄을 늘 조금 남긴다
   layout() {
     const vw = innerWidth, vh = innerHeight, watch = this.el.classList.contains('watch');
-    const wide = vw - vh * 16 / 9 >= 104, calm = watch && wide && performance.now() > this.calmAt;
+    const wide = vw - vh * 16 / 9 >= 104;
     let w, x, y;
     if (watch) {
-      const strip = calm ? 0 : Math.max(46, Math.min(vh * 0.13, 90));
+      const strip = Math.max(46, Math.min(vh * 0.13, 90)); // 관중석은 어느 화면에서나 늘 보인다
       w = Math.floor(Math.min(vw - (wide ? 104 : 0), (vh - strip) * 16 / 9));
       const h = w * 9 / 16;
       x = (vw - w) / 2; y = Math.max(0, Math.min((vh - strip - h) / 2, vh * 0.06));
     } else { const s = this.scene(); w = s.screen.w * s.k; x = vw / 2 - w / 2; y = s.screen.y * s.k; }
-    this.box = { x, y, w, h: w * 9 / 16, calm };
+    this.box = { x, y, w, h: w * 9 / 16 };
     Object.assign(this.el.querySelector('.cine-screen').style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${w * 9 / 16}px` });
     const dpr = Math.min(2, devicePixelRatio || 1);
     if (this.cv.width !== Math.round(vw * dpr) || this.cv.height !== Math.round(vh * dpr)) { this.cv.width = Math.round(vw * dpr); this.cv.height = Math.round(vh * dpr); }
@@ -9800,12 +9803,12 @@ const Cinema = {
     return new Promise(done => {
       const el = this.el = document.createElement('div');
       el.className = 'cine';
-      el.innerHTML = `<canvas></canvas><div class="cine-screen"><div class="cine-yt"></div><i class="cine-cur l"></i><i class="cine-cur r"></i><div class="cine-menu hidden"></div><p class="cine-hint"></p></div>
+      el.innerHTML = `<canvas></canvas><div class="cine-screen"><div class="cine-yt"></div><i class="cine-cur l"></i><i class="cine-cur r"></i><div class="cine-menu hidden"></div><p class="cine-hint"></p></div><canvas class="cine-front"></canvas>
         <button class="cine-out" aria-label="exit"><i>🚪</i><span></span></button>`;
       document.body.appendChild(el);
       document.body.classList.add('in-cine');
       this.cv = el.querySelector('canvas');
-      this.keys = new Set(); this.route = []; this.seat = -1; this.vid = null; this.playing = false; this.pos = 0; this.calmAt = 0;
+      this.keys = new Set(); this.route = []; this.seat = -1; this.vid = null; this.playing = false; this.pos = 0;
       const s0 = this.scene();
       this.me = { x: s0.wall - 34, y: 506, dir: 'left', moving: false, walkT: 0 };
       this.on = true;
@@ -9833,10 +9836,21 @@ const Cinema = {
           const i = this.near(); if (i >= 0) this.sit(i); else this.goSeat(this.freeSeat());
           return;
         }
-        if (KEYMAP[e.code]) { this.keys.add(e.code); this.route = []; e.preventDefault(); }
+        if (KEYMAP[e.code]) {
+          e.preventDefault();
+          if (this.seat >= 0) { if (!e.repeat) { hush(e.code); finish(); } return; } // 앉아서 방향키: 상영을 끝내고 마을로 나간다
+          this.keys.add(e.code); this.route = [];
+        }
+      };
+      // 나갈 때 누른 방향키는 뗄 때까지 못 들은 척한다 (꾹 누르고 있어서 도로 들어오지 않게)
+      const hush = code => {
+        const no = e => { if (e.code === code && e.repeat) { e.stopImmediatePropagation(); e.preventDefault(); } else if (e.code === code) off(); };
+        const off = () => { removeEventListener('keydown', no, true); removeEventListener('keyup', off1, true); };
+        const off1 = e => { if (e.code === code) off(); };
+        addEventListener('keydown', no, true); addEventListener('keyup', off1, true);
       };
       const ku = e => { this.keys.delete(e.code); };
-      const rs = () => { this.calmAt = performance.now() + 4000; this.layout(); };
+      const rs = () => this.layout();
       const bl = () => setTimeout(() => { if (this.on && document.activeElement && document.activeElement.tagName === 'IFRAME') { document.activeElement.blur(); focus(); } }, 0); // 영상을 눌러도 Esc 가 듣게
       addEventListener('keydown', kd, true); addEventListener('keyup', ku, true); addEventListener('resize', rs); addEventListener('blur', bl);
       el.addEventListener('click', e => {
@@ -9846,7 +9860,7 @@ const Cinema = {
       });
       this.cv.addEventListener('pointerdown', e => {
         e.preventDefault();
-        if (this.seat >= 0) { this.calmAt = performance.now() + 6000; this.layout(); return; } // 커튼 · 의자를 누르면 의자 줄이 다시 올라온다
+        if (this.seat >= 0) return;
         const s = this.scene(), x = (e.clientX - innerWidth / 2) / s.k, y = e.clientY / s.k;
         const i = SEATS.findIndex(q => Math.abs(x - q.x) < 36 && y > q.y - 74 && y < q.y + 10);
         if (i >= 0) this.goSeat(i);
@@ -9862,7 +9876,6 @@ const Cinema = {
           secT += dt;
           if (secT >= 1) { secT = 0; this.sync(now); }
           const watch = el.classList.contains('watch');
-          if (watch && !this.box.calm && now > this.calmAt) { const b = this.box.w; this.layout(); if (this.box.w === b) this.calmAt = Infinity; }
           // 앉아서 볼 때는 1초에 12번만 그린다 (영상이 끊기지 않게)
           if (!watch || now - (this.drawAt || 0) > 80) { this.drawAt = now; watch ? this.drawWatch(now / 1000) : this.drawHall(now / 1000); }
           const out = el.querySelector('.cine-out span'), say = this.seat >= 0 ? tr('일어나기', 'Stand up') : tr('나가기', 'Leave');
@@ -10000,14 +10013,20 @@ const Cinema = {
     if (this.seat >= 0) row[this.seat % 6] = on[this.seat];
     for (const [i, o] of Object.entries(on)) if (!o.me) { let k = i % 6; for (let n = 0; n < 6 && row[k]; n++) k = (k + 1) % 6; if (!row[k]) row[k] = o; }
     const cw = Math.min(b.w / 6.6, room * 1.9, 150), head = Math.min(room * 0.42, cw * 0.36), y0 = top + head + 2;
-    c.save(); c.beginPath(); c.rect(0, top + 1, vw, room); c.clip();
+    // 사람과 의자는 영상보다 앞에 있는 캔버스에: 머리가 영상 아래쪽을 살짝 가린다 (극장처럼)
+    const fv = this.el.querySelector('.cine-front'), ft = Math.max(0, Math.floor(top - cw * 1.1)), fw = Math.round(vw * this.dpr), fh = Math.round((vh - ft) * this.dpr);
+    if (fv.width !== fw || fv.height !== fh) { fv.width = fw; fv.height = fh; }
+    fv.style.top = `${ft}px`; fv.style.height = `${vh - ft}px`;
+    const f = fv.getContext('2d');
+    f.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); f.clearRect(0, 0, vw, vh - ft);
+    f.save(); f.translate(0, -ft);
     row.forEach((o, i) => {
       const x = vw / 2 + (i - 2.5) * b.w / 6.2;
-      if (o) { const k = cw / 52; Inn.person(c, x, y0 + cw * 0.42, o.look, o.wear, { dir: 'up', moving: false, walkT: 0 }, k); }
-      c.filter = 'brightness(.72)'; this.chair(c, x, y0 + cw, cw); c.filter = 'none';
-      if (o) this.name(c, o.name, x, Math.min(vh - 6, y0 + cw * 0.45), o.me);
+      if (o) { const k = cw / 52; Inn.person(f, x, y0 + cw * 0.42, o.look, o.wear, { dir: 'up', moving: false, walkT: 0 }, k); }
+      f.filter = 'brightness(.72)'; this.chair(f, x, y0 + cw, cw); f.filter = 'none';
+      if (o) this.name(f, o.name, x, Math.min(vh - 6, y0 + cw * 0.45), o.me);
     });
-    c.restore();
+    f.restore();
   },
 };
 
