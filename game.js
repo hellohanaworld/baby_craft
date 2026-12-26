@@ -530,7 +530,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 194;
+const GAME_V = 195;
 const ART_V = 184; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -4487,7 +4487,7 @@ PixelSprite.init();
 const TileArt = {
   NAMES: ['tree0', 'tree1', 'tree2', 'sapling', 'gold_tree', 'lock_tree', 'rock0', 'rock1', 'rock2',
     'flower_red', 'flower_yellow', 'flower_pink', 'brick', 'gate', 'torch', 'thorn', 'chest',
-    'clover0', 'clover1', 'lucky0', 'lucky1', 'tent', 'forge', 'bridge', 'house', 'rockfill', 'clifftop', 'hedge', 'tower', 'snare', 'kitchen', 'smithy', 'ws_anvil', 'ws_chest', 'ws_furnace'],
+    'clover0', 'clover1', 'lucky0', 'lucky1', 'tent', 'forge', 'bridge', 'house', 'rockfill', 'clifftop', 'hedge', 'tower', 'snare', 'kitchen', 'smithy', 'ws_anvil', 'ws_chest', 'ws_furnace', 'cinema', 'cine_seat'],
   img: {},
   started: false,
   start() {
@@ -4580,7 +4580,7 @@ const World = {
     for (let y = SH; y < CONFIG.ISLE_Y; y++) for (let x = 0; x < W; x++) m[y * W + x] = y >= MY ? (x >= SW ? MAP.SEA : MAP.CANYON) : (x >= SW ? MAP.MAZE : MAP.JUNGLE);
   },
 
-  // 🏘️ 마을 (48x36): 가운데 내 집 + 광장, 십자 길이 네 문으로. 동문 → 🧭 미로, 남문 → 🌼 사냥터, 북문/서문은 🚧 준비 중.
+  // 🏘️ 마을 (48x36): 가운데 내 집 + 광장, 십자 길이 네 문으로. 동문 → 🧭 미로, 남문 → 🌼 사냥터, 북문은 🏝️ 섬마을, 서쪽 길 끝은 🎬 영화관 (Cinema).
   // 건물 터는 TOWN 의 at (집 기준 자리), 🏹 망루 3개가 문을 지킨다
   buildVillage(t, W) {
     const R = MAP_RECTS[MAP.VILLAGE], X = R.x, Y = R.y, X1 = X + R.w, Y1 = Y + R.h;
@@ -4615,7 +4615,7 @@ const World = {
     this.regionCenters[REGION.VILLAGE] = { x: cx, y: hy - 3 };
     // 🏹 망루: 동문, 남문 양옆
     for (const [x, y] of [[X1 - 4, ey - 2], [cx - 3, Y1 - 4], [cx + 3, Y1 - 4]]) set(x, y, TILE.TOWER);
-    // 🚧 북문 / 서문: 닫힌 문 (나중에 열린다)
+    // 🚧 북문 (등대를 지으면 섬마을로) / 서문 (🎬 영화관)
     for (let d = -1; d <= 1; d++) { t[Y * W + cx + d] = TILE.GATE; t[(ey + d) * W + X] = TILE.GATE; }
     this.closedGates = [{ x: cx, y: Y, side: 'N' }, { x: X, y: ey, side: 'W' }];
     this.villageGates = { S: { x: cx, y: Y1 - 1, side: 'S' }, E: { x: X1 - 1, y: ey, side: 'E' } };
@@ -9575,6 +9575,443 @@ const Inn = {
 };
 
 // ============================================================
+// 🎬 Cinema — 마을 서쪽 길 끝 영화관. 건물에 들어가면 안이 나오고 (여관처럼 따로 그린 장면), 자리에 앉으면 유튜브 영상이 크게 나온다.
+// 영상은 게임 그림 속에 그리지 않고 진짜 재생기(iframe)를 화면 위에 올린다: 원래 화질 그대로. 양옆 커튼 · 아래 의자는 영상을 가리지 않는다.
+// 영상 목록: movies.txt (부모가 고른 것만). 같이 보기: 저마다 "무엇을 몇 초째 보는지"를 소식(cn)에 실어 보내고, 늦게 앉으면 그 장면부터
+// ============================================================
+const SEATS = [0, 1].flatMap(row => [-225, -150, -75, 75, 150, 225].map(x => ({ x, y: row ? 474 : 386, row })));
+const CINE_SIGN = [0, 0.36]; // 건물 그림에서 간판 가운데 (가운데에서 옆으로, 위에서 아래로)
+const Cinema = {
+  on: false, list: [], seat: -1, me: null, vid: null, playing: false, pos: 0, wasIn: true, out: null, cost: 3,
+
+  // movies.txt: 한 줄에 하나 "유튜브주소 제목". 빈 줄과 # 줄은 건너뛴다
+  async load() {
+    try {
+      const res = await fetch('movies.txt', { cache: 'no-cache' });
+      if (!res.ok) return;
+      this.list = (await res.text()).split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => {
+        const m = l.match(/^(\S*(?:youtu\.be\/|[?&]v=|embed\/|shorts\/)([\w-]{11})\S*)\s*(.*)$/);
+        return m && { id: m[2], ko: m[3] || '🎬' };
+      }).filter(Boolean);
+    } catch (err) { console.log('[Cinema] movies.txt 못 읽음', err); }
+  },
+  movie(id) { return this.list.find(m => m.id === id) || null; },
+  thumbs: {},
+  thumb(id) { let i = this.thumbs[id]; if (!i) { i = this.thumbs[id] = new Image(); i.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`; } return i.complete && i.naturalWidth ? i : null; },
+
+  // ---------- 마을에 있는 건물 (그림뿐이라 맵의 칸은 그대로). 건물 자리나 서문을 밟으면 들어간다 ----------
+  site() { const g = (World.closedGates || []).find(c => c.side === 'W'); return g ? { x: g.x + 1, y: g.y - 2, w: 5, h: 2, gate: g } : null; },
+  inSite(tx, ty) {
+    const s = this.site();
+    return !!s && ((tx >= s.x && tx < s.x + s.w && ty >= s.y && ty < s.y + s.h) || (tx === s.gate.x && Math.abs(ty - s.gate.y) <= 1));
+  },
+  check() {
+    const inside = this.inSite(Math.floor(Player.x / T), Math.floor(Player.y / T));
+    if (inside && !this.wasIn && !Buddy.on) { this.enter(); return; }
+    this.wasIn = inside;
+    if (!inside) this.out = { x: Player.x, y: Player.y };
+  },
+  async enter() {
+    Game.state = 'craft';
+    Input.reset();
+    Sfx.door();
+    await this.run();
+    // 들어올 때 서 있던 문 앞으로 나온다 (집 드나들기와 같은 규칙)
+    if (this.out) { Player.x = this.out.x; Player.y = this.out.y; }
+    Player.dir = 'down';
+    this.wasIn = false;
+    Game.lastInputT = Date.now(); Game.quizT = 0; // 영화 본 시간은 "오래 쉬었다" 로 치지 않는다
+    Sfx.door();
+    Game.state = 'play';
+  },
+
+  // ---------- 같이 보기 ----------
+  // 내 소식: [자리(-1 = 걷는 중), x, y, 방향, 움직임, 영상 id 또는 0, 몇 초째]
+  packet() { return this.on && this.me ? [this.seat, Math.round(this.me.x), Math.round(this.me.y), DIRS.indexOf(this.me.dir), this.me.moving ? 1 : 0, this.playing ? this.vid : 0, Math.round(this.pos * 10) / 10] : 0; },
+  read(p, d) {
+    if (!Array.isArray(d)) { p.cn = null; return; }
+    const num = (v, a, b) => clamp(Number(v) || 0, a, b), old = p.cn;
+    const cn = { seat: Number.isInteger(d[0]) && d[0] >= 0 && d[0] < SEATS.length ? d[0] : -1, x: num(d[1], -900, 900), y: num(d[2], 0, 900), dir: DIRS[d[3]] || 'up', moving: !!d[4], vid: this.movie(d[5]) ? d[5] : null, pos: num(d[6], 0, 36000), at: performance.now(), walkT: old ? old.walkT : 0 };
+    cn.sx = old ? old.sx : cn.x; cn.sy = old ? old.sy : cn.y; // 화면에 보이는 자리 (부드럽게 따라간다)
+    if (old && old.pos === cn.pos) cn.at = old.at;
+    p.cn = cn;
+  },
+  friends() { return Multi.visiblePeers().filter(p => p.cn); },
+  // 지금 보고 있는 사람 (번호가 가장 앞선 사람의 장면에 맞춘다)
+  leader(vid) { return this.friends().filter(p => p.cn.seat >= 0 && p.cn.vid && (!vid || p.cn.vid === vid)).sort((a, b) => (a.sid < b.sid ? -1 : 1))[0] || null; },
+  posOf(p) { return p.cn.pos + (performance.now() - p.cn.at) / 1000; },
+  // 자리 → 앉은 사람
+  seated() {
+    const out = {};
+    for (const p of this.friends()) if (p.cn.seat >= 0 && !out[p.cn.seat]) out[p.cn.seat] = { name: p.name, look: Multi.peerLook(p), wear: p.wear || [] };
+    if (this.seat >= 0) out[this.seat] = { name: Game.playerName, me: true, look: Multi.myLook(), wear: wornList(Game.equip) };
+    return out;
+  },
+
+  // ---------- 유튜브 재생기 ----------
+  api() {
+    if (window.YT && YT.Player) return Promise.resolve();
+    return this.apiP || (this.apiP = new Promise((res, rej) => {
+      window.onYouTubeIframeAPIReady = () => res();
+      const s = document.createElement('script');
+      s.src = 'https://www.youtube.com/iframe_api';
+      const fail = () => { this.apiP = null; s.remove(); rej(new Error('youtube')); };
+      s.onerror = fail; setTimeout(() => { if (!(window.YT && YT.Player)) fail(); }, 12000);
+      document.head.appendChild(s);
+    }));
+  },
+  async play(id, at = 0) {
+    const run = this.runId = (this.runId || 0) + 1, alive = () => this.on && this.seat >= 0 && this.runId === run;
+    this.stop(false);
+    this.runId = run;
+    this.vid = id;
+    this.pos = at;
+    this.moveAt = performance.now();
+    this.menu('');
+    this.hint(tr('🎬 곧 시작해요...', '🎬 Starting...'));
+    const lateAt = performance.now();
+    try { await this.api(); } catch { if (alive()) this.fail(tr('인터넷이 안 돼서 영상을 못 불러왔어요', 'Could not load the video')); return; }
+    if (!alive()) return;
+    const f = document.createElement('iframe'), start = at ? Math.floor(at + (performance.now() - lateAt) / 1000 + this.cost) : 0;
+    f.allow = 'autoplay; encrypted-media';
+    f.referrerPolicy = 'strict-origin-when-cross-origin';
+    f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation'); // 눌러도 유튜브 사이트가 새 창으로 열리지 않게
+    f.src = `https://www.youtube-nocookie.com/embed/${id}?enablejsapi=1&autoplay=1&controls=0&rel=0&playsinline=1&fs=0&disablekb=1&iv_load_policy=3&cc_load_policy=0&hl=${Store.settings.lang === 'en' ? 'en' : 'ko'}&start=${start}&origin=${encodeURIComponent(location.origin)}`;
+    this.el.querySelector('.cine-yt').replaceChildren(f);
+    // 저절로 시작이 막힌 기기 (아이패드 등): 커튼을 열고 재생기의 ▶ 를 누르게
+    clearTimeout(this.slowT);
+    this.seekT = at ? performance.now() : 0;
+    const slow = () => {
+      if (!alive() || this.playing) return;
+      if (this.yt && this.yt.getPlayerState && this.yt.getPlayerState() === 3 && performance.now() - lateAt < 15000) { this.slowT = setTimeout(slow, 2000); return; } // 아직 불러오는 중
+      this.curtain(true); this.hint(tr('가운데 ▶ 를 눌러요', 'Tap ▶ in the middle'));
+    };
+    this.slowT = setTimeout(slow, 6000);
+    this.yt = new YT.Player(f, { events: {
+      onReady: e => { if (alive()) e.target.playVideo(); },
+      onStateChange: e => {
+        if (!alive()) return;
+        this.playing = e.data === 1 || (e.data === 3 && this.playing);
+        if (e.data === 1) {
+          this.moveAt = performance.now();
+          if (this.seekT) { this.cost = clamp((this.moveAt - this.seekT) / 1000, 0.3, 8); this.seekT = 0; this.syncAt = this.moveAt - 14000; } // 중간부터 트는 데 걸린 시간: 다음에는 그만큼 앞에서
+          try { e.target.unloadModule('captions'); } catch { /* 자막 끄기 (가사를 가린다) */ } clearTimeout(this.slowT); this.curtain(true); this.hint(''); }
+        if (e.data === 0) this.ended();
+      },
+      onError: e => { console.warn('[Cinema] 유튜브 오류', e.data); if (alive()) this.fail(tr('이 영상은 여기서 볼 수 없어요', 'This video cannot play here')); },
+    } });
+  },
+  stop(clear = true) {
+    clearTimeout(this.slowT);
+    this.runId = (this.runId || 0) + 1;
+    try { this.yt && this.yt.destroy(); } catch { /* 이미 없어짐 */ }
+    this.yt = null; this.playing = false;
+    if (this.el) this.el.querySelector('.cine-yt').replaceChildren();
+    if (clear) { this.vid = null; this.pos = 0; }
+    this.curtain(false);
+  },
+  fail(text) { this.stop(); this.hint(''); this.menu(`😢 ${text}`); },
+  ended() { this.endAt = performance.now(); this.stop(); Sfx.success(); this.menu(tr('👏 재미있었어요!', '👏 That was fun!')); },
+  curtain(open) { if (this.el) this.el.classList.toggle('open', open); },
+  hint(text) { if (this.el) this.el.querySelector('.cine-hint').textContent = text; },
+  // 커튼 앞 포스터: 부모가 고른 영상만. 누르면 시작
+  menu(title) {
+    const m = this.el.querySelector('.cine-menu');
+    m.classList.toggle('hidden', !title);
+    if (!title) return;
+    m.innerHTML = `<b></b><div>${this.list.map(v => `<button class="cine-poster" data-v="${v.id}"><img src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" alt=""><i>▶</i><span></span></button>`).join('')}</div>`;
+    m.querySelector('b').textContent = this.list.length ? title : tr('아직 볼 영상이 없어요', 'No movies yet');
+    m.querySelectorAll('.cine-poster span').forEach((s, i) => { s.textContent = this.list[i].ko; });
+  },
+  // 1초마다: 보고 있는 사람들과 3초 넘게 어긋나면 맞춘다 (한 번 맞추면 20초는 그대로: 자꾸 끊기지 않게)
+  sync(now) {
+    if (this.yt && this.yt.getCurrentTime && this.playing) {
+      const pos = this.yt.getCurrentTime() || 0;
+      if (Math.abs(pos - this.pos) > 0.05) this.moveAt = now;
+      this.pos = pos;
+      // 불러오다 멈췄다 (8초 동안 그대로): 그 장면부터 재생기를 새로 튼다
+      if (now - this.moveAt > 8000) { this.moveAt = now; console.log('[Cinema] 멈춤 → 다시 틀기', Math.round(pos)); this.play(this.vid, pos); return; }
+    }
+    if (!this.playing) { if (this.seat >= 0 && !this.vid && now > (this.endAt || 0) + 10000) { const p = this.leader(); if (p) this.play(p.cn.vid, this.posOf(p)); } return; } // 친구가 틀면 같이 시작
+    const p = this.leader(this.vid);
+    if (!p || p.sid > Multi.sid || now - (this.syncAt || 0) < 20000) return;
+    const at = this.posOf(p);
+    if (Math.abs(at - this.pos) > 3) { this.syncAt = now; this.seekT = now; this.yt.seekTo(at + this.cost, true); }
+  },
+
+  // ---------- 앉기 / 일어나기 ----------
+  sit(i) {
+    if (this.seat >= 0 || this.seated()[i]) { Sfx.soft(); return; }
+    this.seat = i;
+    this.route = [];
+    this.keys.clear();
+    Object.assign(this.me, { x: SEATS[i].x, y: SEATS[i].y, dir: 'up', moving: false });
+    Sfx.click();
+    this.syncAt = 0;
+    this.watchT = setTimeout(() => {
+      if (!this.on || this.seat < 0) return;
+      this.el.classList.add('watch');
+      this.calmAt = performance.now() + 6000;
+      this.layout();
+      const p = this.leader();
+      if (p) this.play(p.cn.vid, this.posOf(p));
+      else if (this.list.length === 1) this.play(this.list[0].id);
+      else this.menu(tr('🍿 무엇을 볼까요?', '🍿 What shall we watch?'));
+    }, 700);
+  },
+  stand() {
+    if (this.seat < 0) return;
+    clearTimeout(this.watchT);
+    this.stop();
+    this.menu(''); this.hint('');
+    this.el.classList.remove('watch');
+    this.me.y = SEATS[this.seat].y + 24; // 의자 뒤로 나온다
+    this.seat = -1;
+    Sfx.click();
+    this.layout();
+  },
+  // 화면 자리: 걸을 때는 앞 벽의 스크린, 앉으면 될 수 있는 대로 크게.
+  // 양옆이 52px 넘게 남으면 (긴 휴대폰) 몇 초 뒤 의자가 내려가고 화면 높이를 꽉 채운다. 아니면 아래에 의자 줄을 늘 조금 남긴다
+  layout() {
+    const vw = innerWidth, vh = innerHeight, watch = this.el.classList.contains('watch');
+    const wide = vw - vh * 16 / 9 >= 104, calm = watch && wide && performance.now() > this.calmAt;
+    let w, x, y;
+    if (watch) {
+      const strip = calm ? 0 : Math.max(46, Math.min(vh * 0.13, 90));
+      w = Math.floor(Math.min(vw - (wide ? 104 : 0), (vh - strip) * 16 / 9));
+      const h = w * 9 / 16;
+      x = (vw - w) / 2; y = Math.max(0, Math.min((vh - strip - h) / 2, vh * 0.06));
+    } else { const s = this.scene(); w = s.screen.w * s.k; x = vw / 2 - w / 2; y = s.screen.y * s.k; }
+    this.box = { x, y, w, h: w * 9 / 16, calm };
+    Object.assign(this.el.querySelector('.cine-screen').style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${w * 9 / 16}px` });
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    if (this.cv.width !== Math.round(vw * dpr) || this.cv.height !== Math.round(vh * dpr)) { this.cv.width = Math.round(vw * dpr); this.cv.height = Math.round(vh * dpr); }
+    this.dpr = dpr;
+    this.drawAt = 0;
+  },
+  // 걷는 장면의 크기: 높이 540 이 화면에 들게, 폭은 화면만큼 (x 는 가운데가 0)
+  scene() {
+    const k = Math.min(innerHeight / 540, innerWidth / 760), half = innerWidth / k / 2, H = innerHeight / k;
+    return { k, H, half, wall: Math.min(half - 8, 640), screen: { w: 416, h: 234, y: 20 } };
+  },
+
+  // ---------- 들어와서 나갈 때까지 ----------
+  run() {
+    return new Promise(done => {
+      const el = this.el = document.createElement('div');
+      el.className = 'cine';
+      el.innerHTML = `<canvas></canvas><div class="cine-screen"><div class="cine-yt"></div><i class="cine-cur l"></i><i class="cine-cur r"></i><div class="cine-menu hidden"></div><p class="cine-hint"></p></div>
+        <button class="cine-out" aria-label="exit"><i>🚪</i><span></span></button>`;
+      document.body.appendChild(el);
+      document.body.classList.add('in-cine');
+      this.cv = el.querySelector('canvas');
+      this.keys = new Set(); this.route = []; this.seat = -1; this.vid = null; this.playing = false; this.pos = 0; this.calmAt = 0;
+      const s0 = this.scene();
+      this.me = { x: s0.wall - 34, y: 506, dir: 'left', moving: false, walkT: 0 };
+      this.on = true;
+      this.api().catch(() => {}); // 앉기 전에 미리
+      this.layout();
+      let raf = 0, last = performance.now(), secT = 0;
+      const finish = () => {
+        if (!this.on) return;
+        clearTimeout(this.watchT);
+        this.stop();
+        cancelAnimationFrame(raf);
+        removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true); removeEventListener('resize', rs); removeEventListener('blur', bl);
+        el.remove();
+        document.body.classList.remove('in-cine');
+        this.on = false; this.seat = -1; this.me = null; this.el = null;
+        done();
+      };
+      const kd = e => {
+        e.stopImmediatePropagation();
+        if (['Escape', 'KeyQ'].includes(e.code)) { e.preventDefault(); if (this.seat >= 0) this.stand(); else finish(); return; }
+        if (['Space', 'Enter'].includes(e.code)) {
+          e.preventDefault();
+          if (e.repeat) return;
+          if (this.seat >= 0) { const v = !this.vid && el.querySelector('.cine-poster'); if (v) this.play(v.dataset.v); return; }
+          const i = this.near(); if (i >= 0) this.sit(i); else this.goSeat(this.freeSeat());
+          return;
+        }
+        if (KEYMAP[e.code]) { this.keys.add(e.code); this.route = []; e.preventDefault(); }
+      };
+      const ku = e => { this.keys.delete(e.code); };
+      const rs = () => { this.calmAt = performance.now() + 4000; this.layout(); };
+      const bl = () => setTimeout(() => { if (this.on && document.activeElement && document.activeElement.tagName === 'IFRAME') { document.activeElement.blur(); focus(); } }, 0); // 영상을 눌러도 Esc 가 듣게
+      addEventListener('keydown', kd, true); addEventListener('keyup', ku, true); addEventListener('resize', rs); addEventListener('blur', bl);
+      el.addEventListener('click', e => {
+        const v = e.target.closest('.cine-poster');
+        if (v) this.play(v.dataset.v);
+        else if (e.target.closest('.cine-out')) { if (this.seat >= 0) this.stand(); else finish(); }
+      });
+      this.cv.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        if (this.seat >= 0) { this.calmAt = performance.now() + 6000; this.layout(); return; } // 커튼 · 의자를 누르면 의자 줄이 다시 올라온다
+        const s = this.scene(), x = (e.clientX - innerWidth / 2) / s.k, y = e.clientY / s.k;
+        const i = SEATS.findIndex(q => Math.abs(x - q.x) < 36 && y > q.y - 74 && y < q.y + 10);
+        if (i >= 0) this.goSeat(i);
+        else if (x > s.wall - 60 && y > 400) this.walkTo(s.wall + 20, 506);
+        else this.route = [{ x: clamp(x, -s.wall + 20, s.wall - 24), y: clamp(y, 312, s.H - 14) }];
+      });
+      const frame = now => {
+        raf = requestAnimationFrame(frame);
+        const dt = Math.min(0.05, (now - last) / 1000); last = now;
+        try {
+          if (this.seat < 0 && this.walk(dt)) { finish(); return; }
+          for (const p of this.friends()) { const c = p.cn, k = Math.min(1, dt * 10); c.sx += (c.x - c.sx) * k; c.sy += (c.y - c.sy) * k; if (c.moving) c.walkT += dt; }
+          secT += dt;
+          if (secT >= 1) { secT = 0; this.sync(now); }
+          const watch = el.classList.contains('watch');
+          if (watch && !this.box.calm && now > this.calmAt) { const b = this.box.w; this.layout(); if (this.box.w === b) this.calmAt = Infinity; }
+          // 앉아서 볼 때는 1초에 12번만 그린다 (영상이 끊기지 않게)
+          if (!watch || now - (this.drawAt || 0) > 80) { this.drawAt = now; watch ? this.drawWatch(now / 1000) : this.drawHall(now / 1000); }
+          const out = el.querySelector('.cine-out span'), say = this.seat >= 0 ? tr('일어나기', 'Stand up') : tr('나가기', 'Leave');
+          if (out.textContent !== say) out.textContent = say;
+        } catch (err) { if (!this.err) { this.err = true; console.error('[Cinema]', err); } }
+      };
+      raf = requestAnimationFrame(frame);
+    });
+  },
+  freeSeat() { const on = this.seated(), n = SEATS.map((q, i) => i).filter(i => !on[i]); return n.length ? n.sort((a, b) => Math.hypot(SEATS[a].x - this.me.x, SEATS[a].y - this.me.y) - Math.hypot(SEATS[b].x - this.me.x, SEATS[b].y - this.me.y))[0] : -1; },
+  near() { const on = this.seated(); return SEATS.findIndex((q, i) => !on[i] && Math.abs(this.me.x - q.x) < 34 && Math.abs(this.me.y - q.y - 14) < 34); },
+  // 의자 줄 사이로 걸어간다: 의자 뒤 통로 → 가장 가까운 세로 통로 → 그 자리 뒤
+  walkTo(x, y) {
+    const lane = v => (v < 356 ? 0 : v < 446 ? 1 : 2), a = lane(this.me.y), b = lane(y), LY = [332, 412, 506];
+    this.route = [];
+    if (a !== b) { const ax = [-296, 0, 296].sort((p, q) => Math.abs(p - this.me.x) + Math.abs(p - x) - Math.abs(q - this.me.x) - Math.abs(q - x))[0]; this.route.push({ x: this.me.x, y: LY[a] }, { x: ax, y: LY[a] }, { x: ax, y: LY[b] }); }
+    this.route.push({ x, y });
+  },
+  goSeat(i) {
+    if (i < 0) { Sfx.soft(); return; }
+    if (this.seated()[i]) { Sfx.soft(); return; }
+    this.walkTo(SEATS[i].x, SEATS[i].y + 26);
+    this.route[this.route.length - 1].sit = i;
+  },
+  // 걷기. 문으로 나가면 true
+  walk(dt) {
+    const me = this.me, s = this.scene();
+    let vx = 0, vy = 0;
+    for (const k of this.keys) { const m = KEYMAP[k]; if (m) { vx += m[0]; vy += m[1]; } }
+    if (!vx && !vy && this.route.length) {
+      const g = this.route[0], dx = g.x - me.x, dy = g.y - me.y, d = Math.hypot(dx, dy);
+      if (d < 5) { this.route.shift(); if (g.sit != null) { this.sit(g.sit); return false; } } else { vx = dx / d; vy = dy / d; }
+    }
+    const d = Math.hypot(vx, vy);
+    me.moving = d > 0;
+    if (!d) return false;
+    const step = 190 * dt / d, hit = (x, y) => y < 308 || y > s.H - 8 || x < -s.wall + 16 || (x > s.wall - 18 && !(y > 470 && y < 540)) || SEATS.some(q => Math.abs(x - q.x) < 36 && y > q.y - 12 && y < q.y + 8);
+    const nx = me.x + vx * step, ny = me.y + vy * step;
+    if (!hit(nx, me.y)) me.x = nx; else if (this.route.length && !vy) this.route = [];
+    if (!hit(me.x, ny)) me.y = ny;
+    me.walkT += dt;
+    me.dir = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : vy > 0 ? 'down' : 'up';
+    return me.x > s.wall + 2;
+  },
+
+  // ---------- 그리기 ----------
+  drape(c, x, y, w, h, t, folds = Math.max(2, Math.round(w / 16))) {
+    c.save();
+    c.beginPath(); c.rect(x, y, w, h); c.clip();
+    for (let i = 0; i < folds; i++) {
+      const fw = w / folds, fx = x + i * fw, g = c.createLinearGradient(fx, 0, fx + fw, 0), d = Math.sin(t * 0.8 + i) * 0.04;
+      g.addColorStop(0, '#5e0d14'); g.addColorStop(0.45 + d, '#c62828'); g.addColorStop(1, '#6d0f17');
+      c.fillStyle = g; c.fillRect(fx, y, fw + 1, h);
+    }
+    c.restore();
+  },
+  chair(c, x, y, w) {
+    const im = TileArt.img.cine_seat, h = w * (im ? im.height / im.width : 1);
+    if (im) c.drawImage(im, x - w / 2, y - h, w, h);
+    else { c.fillStyle = '#c62828'; c.beginPath(); c.roundRect(x - w * 0.36, y - h, w * 0.72, h * 0.85, 8); c.fill(); }
+  },
+  name(c, text, x, y, mine) {
+    c.font = `900 11px ${FONT_UI}`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.6)'; c.fillStyle = mine ? '#ffe082' : '#fff';
+    c.strokeText(text, x, y); c.fillText(text, x, y);
+  },
+  drawHall(t) {
+    const c = this.cv.getContext('2d'), s = this.scene(), m = this.dpr * s.k, W = s.half, R = s.wall, sc = s.screen, on = this.seated();
+    c.setTransform(m, 0, 0, m, W * m, 0);
+    c.fillStyle = '#1a0d12'; c.fillRect(-W, 0, W * 2, s.H);
+    // 앞 벽
+    let g = c.createLinearGradient(0, 0, 0, 290); g.addColorStop(0, '#3a1a24'); g.addColorStop(1, '#56242f');
+    c.fillStyle = g; c.fillRect(-R, 0, R * 2, 290);
+    // 바닥: 짙은 카펫 + 가운데 · 옆 통로
+    g = c.createLinearGradient(0, 290, 0, s.H); g.addColorStop(0, '#7a3540'); g.addColorStop(1, '#4a2029');
+    c.fillStyle = g; c.fillRect(-R, 290, R * 2, s.H - 290);
+    c.fillStyle = 'rgba(255,205,120,.16)';
+    for (const x of [-296, 0, 296]) c.fillRect(x - 24, 300, 48, 230);
+    c.fillRect(-R, 484, R * 2, 46);
+    c.fillStyle = 'rgba(255,224,130,.75)'; // 통로 작은 불
+    for (const x of [-296, 0, 296]) for (let y = 316; y < 520; y += 34) for (const d of [-22, 22]) { c.beginPath(); c.arc(x + d, y, 1.7, 0, 7); c.fill(); }
+    // 무대 + 커튼 + 스크린 테두리
+    c.fillStyle = '#2b1218'; c.fillRect(-R, 276, R * 2, 16); c.fillStyle = '#c69045'; c.fillRect(-R, 276, R * 2, 3);
+    const sx = -sc.w / 2;
+    c.fillStyle = '#120a0d'; c.beginPath(); c.roundRect(sx - 10, sc.y - 10, sc.w + 20, sc.h + 20, 8); c.fill();
+    c.strokeStyle = '#d9a441'; c.lineWidth = 3; c.stroke();
+    this.drape(c, -R, 0, R + sx - 12, 276, t); this.drape(c, sx + sc.w + 12, 0, R - (sx + sc.w) - 12, 276, t + 2);
+    // 스크린: 친구가 보는 영상의 그림, 아니면 안내
+    const lead = this.leader(), v = lead ? lead.cn.vid : this.list[0] && this.list[0].id, im = v && this.thumb(v);
+    c.save(); c.beginPath(); c.rect(sx, sc.y, sc.w, sc.h); c.clip();
+    c.fillStyle = '#f7f1e3'; c.fillRect(sx, sc.y, sc.w, sc.h);
+    if (im) c.drawImage(im, sx, sc.y, sc.w, sc.h);
+    c.fillStyle = `rgba(20,10,20,${lead ? 0.12 + 0.05 * Math.sin(t * 7) : 0.42})`; c.fillRect(sx, sc.y, sc.w, sc.h);
+    c.fillStyle = 'rgba(20,8,14,.72)'; c.fillRect(sx, sc.y + sc.h - 46, sc.w, 46);
+    c.font = `900 21px ${FONT_UI}`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.65)'; c.fillStyle = '#fff';
+    const say = lead ? tr('🍿 지금 보고 있어요! 같이 앉아요', '🍿 Now showing! Take a seat') : tr('🍿 자리에 앉으면 시작해요', '🍿 Take a seat to start');
+    c.strokeText(say, 0, sc.y + sc.h - 16); c.fillText(say, 0, sc.y + sc.h - 16);
+    c.restore();
+    g = c.createRadialGradient(0, 280, 20, 0, 300, 360); g.addColorStop(0, 'rgba(255,240,210,.20)'); g.addColorStop(1, 'rgba(255,240,210,0)'); // 스크린 빛
+    c.fillStyle = g; c.fillRect(-R, 280, R * 2, s.H - 280);
+    // 나가는 문 (오른쪽)
+    c.fillStyle = '#ffe9b0'; c.fillRect(R - 8, 462, 14, 74); c.fillStyle = '#8d5a2b'; c.fillRect(R - 8, 456, 14, 7); c.fillRect(R - 8, 535, 14, 7);
+    g = c.createRadialGradient(R, 500, 4, R, 500, 90); g.addColorStop(0, 'rgba(255,225,150,.55)'); g.addColorStop(1, 'rgba(255,225,150,0)');
+    c.fillStyle = g; c.fillRect(R - 90, 410, 90, 180);
+    this.name(c, `🚪 ${tr('나가기', 'Exit')}`, R - 34, 452);
+    // 의자 · 사람: 아래에 있는 것이 앞
+    const D = [], near = this.seat < 0 ? this.near() : -1;
+    SEATS.forEach((q, i) => {
+      const o = on[i];
+      if (o) D.push({ y: q.y - 1, f: () => Inn.person(c, q.x, q.y - 34, o.look, o.wear, { dir: 'up', moving: false, walkT: 0 }, 1.5) });
+      D.push({ y: q.y, f: () => {
+        if (i === near) { c.fillStyle = `rgba(255,235,59,${0.35 + 0.15 * Math.sin(t * 5)})`; c.beginPath(); c.ellipse(q.x, q.y - 2, 38, 12, 0, 0, 7); c.fill(); }
+        this.chair(c, q.x, q.y, 70);
+        if (o) this.name(c, o.name, q.x, q.y + 12, o.me);
+      } });
+    });
+    for (const p of this.friends()) if (p.cn.seat < 0) D.push({ y: p.cn.sy, f: () => { Inn.person(c, p.cn.sx, p.cn.sy, Multi.peerLook(p), p.wear || [], p.cn, 1.5); this.name(c, p.name, p.cn.sx, p.cn.sy + 12); } });
+    if (this.seat < 0) D.push({ y: this.me.y, f: () => { Inn.person(c, this.me.x, this.me.y, Multi.myLook(), wornList(Game.equip), this.me, 1.5); this.name(c, Game.playerName, this.me.x, this.me.y + 12, true); } });
+    D.sort((a, b) => a.y - b.y).forEach(d => d.f());
+    if (near >= 0) this.name(c, document.body.classList.contains('touch') ? tr('👆 의자를 눌러 앉기', '👆 Tap the seat') : tr('Space 앉기', 'Space to sit'), SEATS[near].x, SEATS[near].y - 40, true);
+  },
+  // 앉아서 보는 화면: 어두운 극장 + 양옆 커튼 + 아래에 의자 줄 (같이 보는 사람들 뒷머리)
+  drawWatch(t) {
+    const c = this.cv.getContext('2d'), vw = innerWidth, vh = innerHeight, b = this.box;
+    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    c.fillStyle = '#0d0709'; c.fillRect(0, 0, vw, vh);
+    if (b.x > 3) { this.drape(c, 0, 0, b.x - 3, vh, t); this.drape(c, b.x + b.w + 3, 0, vw - b.x - b.w - 3, vh, t + 2); c.fillStyle = 'rgba(8,3,6,.45)'; c.fillRect(0, 0, b.x, vh); c.fillRect(b.x + b.w, 0, vw, vh); }
+    if (b.y > 6) this.drape(c, 0, 0, vw, b.y - 3, t, Math.round(vw / 26));
+    const top = b.y + b.h, room = vh - top;
+    if (room < 20) return;
+    c.fillStyle = '#0d0709'; c.fillRect(b.x > 3 ? b.x : 0, top, b.x > 3 ? b.w : vw, room);
+    const g = c.createLinearGradient(0, top, 0, vh); g.addColorStop(0, 'rgba(255,240,215,.22)'); g.addColorStop(1, 'rgba(255,240,215,0)');
+    c.fillStyle = g; c.fillRect(b.x, top, b.w, room);
+    // 모두 한 줄로: 내 줄 자리 그대로, 다른 줄 사람은 빈 의자에
+    const on = this.seated(), row = Array(6).fill(null);
+    if (this.seat >= 0) row[this.seat % 6] = on[this.seat];
+    for (const [i, o] of Object.entries(on)) if (!o.me) { let k = i % 6; for (let n = 0; n < 6 && row[k]; n++) k = (k + 1) % 6; if (!row[k]) row[k] = o; }
+    const cw = Math.min(b.w / 6.6, room * 1.9, 150), head = Math.min(room * 0.42, cw * 0.36), y0 = top + head + 2;
+    c.save(); c.beginPath(); c.rect(0, top + 1, vw, room); c.clip();
+    row.forEach((o, i) => {
+      const x = vw / 2 + (i - 2.5) * b.w / 6.2;
+      if (o) { const k = cw / 52; Inn.person(c, x, y0 + cw * 0.42, o.look, o.wear, { dir: 'up', moving: false, walkT: 0 }, k); }
+      c.filter = 'brightness(.72)'; this.chair(c, x, y0 + cw, cw); c.filter = 'none';
+      if (o) this.name(c, o.name, x, Math.min(vh - 6, y0 + cw * 0.45), o.me);
+    });
+    c.restore();
+  },
+};
+
+// ============================================================
 // 🐾 PenView — 펫 할머니: 그림 한 장 (왼쪽 풀밭 = 나 + 따라온 동물, 오른쪽 = 우리). 글자 · 버튼 없이
 // 동물을 누르면 (또는 끌어다 놓으면) 들어가고 나온다. 머리 위 재료 방울을 누르면 받는다. 🍼 아기는 도리도리
 // ============================================================
@@ -10458,6 +10895,7 @@ const Multi = {
       lv: Game.level, cl: Game.cls, mh: Game.maxHearts,
       st: Game.state,
       bd: Game.bed, // 🛏️ 자고 있는 방 (-1 = 안 잠)
+      cn: Cinema.packet(), // 🎬 영화관 안: 자리와 보고 있는 장면 (0 = 밖)
       p: [r(Player.x), r(Player.y), DIRS.indexOf(Player.dir), Player.moving ? 1 : 0,
         Player.swingT > 0 ? 1 : 0, Player.invulnT > 0 ? 1 : 0, Player.hitT > 0 ? 1 : 0, Player.jumpT > 0 ? 1 : 0],
       hp: Game.hearts,
@@ -10543,6 +10981,7 @@ const Multi = {
     p.mh = Math.min(5000, Math.max(1, d.mh | 0)) || CONFIG.MAX_HEARTS;
     p.st = d.st;
     p.bed = Number.isInteger(d.bd) && d.bd >= 0 && d.bd < INN_BEDS ? d.bd : -1;
+    Cinema.read(p, d.cn);
     p.tx = pos[0];
     p.ty = pos[1];
     p.dir = DIRS[pos[2]] || 'down';
@@ -10897,7 +11336,11 @@ const Render = {
     this.drawSwampDark();
     Particles.drawGlow(ctx, wx => (wx - this.camX) * this.scale, wy => (wy - this.camY) * this.scale, this.scale);
     const stHere = World.stageAtPx(Player.x, Player.y);
-    if (stHere === MAP.VILLAGE) this.drawEdgeArrow(World.door.x * T + T / 2, World.door.y * T, '🏠', '');
+    if (stHere === MAP.VILLAGE) {
+      const cs = Cinema.site();
+      this.drawEdgeArrow(World.door.x * T + T / 2, World.door.y * T, '🏠', '');
+      if (cs) this.drawEdgeArrow((cs.x + 2.5) * T, (cs.y + 1) * T, '🎬', '');
+    }
     for (const p of World.portals || []) if (p.map === stHere && (p.side === 'N' || p.boat || p.toMap === MAP.VILLAGE || stHere === MAP.VILLAGE)) this.drawEdgeArrow((p.x + 0.5) * T, (p.y + 0.5) * T, MAP_INFO[p.toMap][0], '🚪');
     const peers = Multi.visiblePeers().filter(p => World.stageAtPx(p.x, p.y) === stHere);
     const boss = Monsters.bossIn(World.stageAtPx(Player.x, Player.y));
@@ -11007,7 +11450,7 @@ const Render = {
     const myWear = wornList(Game.equip);
     drawables.push({ y: Player.y, draw: () => this.drawCharacter(Player, Multi.myLook(), Game.held, `Lv${Game.level} ${Game.playerName}`, true, showHearts ? Game.hearts : null, myWear) });
     for (const p of peers) {
-      if (p.bed >= 0) continue; // 🛏️ 집 안에서 자는 중
+      if (p.bed >= 0 || p.cn) continue; // 🛏️ 집 안에서 자는 중, 🎬 영화관 안
       drawables.push({ y: p.y, draw: () => {
         this.drawCharacter(p, Multi.peerLook(p), p.held, p.lv ? `Lv${p.lv} ${p.name}` : p.name, false, p.hearts, p.wear || []);
         const icon = STATUS_ICONS[p.st];
@@ -11025,11 +11468,13 @@ const Render = {
       }
     }
     for (const g of World.closedGates || []) {
-      if (World.portalAt.has(g.y * World.w + g.x)) continue; // 열린 북문
+      if (World.portalAt.has(g.y * World.w + g.x) || g.side === 'W') continue; // 열린 북문, 서문은 🎬 영화관
       if (Math.abs(g.x * T - this.camX - viewW / 2) < viewW && Math.abs(g.y * T - this.camY - viewH / 2) < viewH) {
-        this.later(ctx => this.mapSign(ctx, (g.x + 0.5) * T + (g.side === 'W' ? T * 1.6 : 0), g.y * T + (g.side === 'N' ? T * 1.7 : 0), '🚧', tr('준비 중', 'Coming soon'), '#757575'));
+        this.later(ctx => this.mapSign(ctx, (g.x + 0.5) * T, g.y * T + T * 1.7, '🚧', tr('준비 중', 'Coming soon'), '#757575'));
       }
     }
+    const cs = Cinema.site();
+    if (cs && Math.abs((cs.x + 2.5) * T - this.camX - viewW / 2) < viewW && Math.abs(cs.y * T - this.camY - viewH / 2) < viewH) drawables.push({ y: (cs.y + cs.h) * T - 1, draw: () => this.hd(c => this.drawCinema(c, cs, time)) });
     if (Game.guide) drawables.push({ y: -1, draw: () => this.hd(c => this.drawGuide(c, time)) });
     if (Game.fish) drawables.push({ y: Player.y + 1, draw: () => this.hd(c => this.drawFishing(c, time)) });
     for (const tw of World.towers || []) {
@@ -11225,6 +11670,8 @@ const Render = {
     }
     for (const mz of World.mazes || []) if (World.tile(mz.goal.x, mz.goal.y) === TILE.CHEST) mark(mz.goal.x, mz.goal.y, '🎁');
     for (const p of World.portals || []) if (p.map === st) mark(p.x, p.y, MAP_INFO[p.toMap][0]);
+    const cs = st === MAP.VILLAGE && Cinema.site();
+    if (cs) mark(cs.x + 1.5, cs.y + 0.5, '🎬');
     const bench = World.stationIn(st);
     if (bench) mark(bench.x, bench.y, STATION_EMOJI[bench.kind]);
     for (const b of World.town || []) if (World.tile(b.x, b.y) === TILE.STATION) mark(b.x + townSize(b) / 2 - 0.5, b.y + townSize(b) / 2 - 0.5, Town.built(b.id) ? b.def.emoji : '🏚️');
@@ -11543,6 +11990,22 @@ const Render = {
     const [e, ko, en] = MAP_INFO[p.toMap] || ['🗺️', '', ''];
     const sx = ns ? cx : cx + (p.side === 'E' ? -T * 1.3 : T * 1.3), sy = ns ? (p.side === 'N' ? (p.y + 1) * T - 48 : p.y * T - 24) : cy - T * 1.9;
     this.later(ctx => this.mapSign(ctx, sx, sy, e, tr(ko, en), '#5d4037'));
+  },
+  // 🎬 영화관 건물 (마을 서쪽 길 끝): 간판 전구가 차례로 반짝, 문에서 나오는 빛
+  drawCinema(c, s, time) {
+    const im = TileArt.img.cinema, w = s.w * T, x = s.x * T + w / 2, y = (s.y + s.h) * T, h = im ? w * im.height / im.width : 130;
+    c.save();
+    c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(x, y - 2, w * 0.47, 8, 0, 0, Math.PI * 2); c.fill();
+    if (im) c.drawImage(im, x - w / 2, y - h, w, h);
+    else { TileArt.start(); c.fillStyle = '#c62828'; c.beginPath(); c.roundRect(x - w / 2, y - h, w, h, 10); c.fill(); }
+    const gl = c.createRadialGradient(x, y - 2, 3, x, y - 2, 40);
+    gl.addColorStop(0, `rgba(255,236,150,${0.5 + 0.15 * Math.sin(time * 3)})`); gl.addColorStop(1, 'rgba(255,236,150,0)');
+    c.fillStyle = gl; c.beginPath(); c.ellipse(x, y - 1, 40, 13, 0, 0, Math.PI * 2); c.fill();
+    if (im) { // 빈 간판에 글자
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#b71c1c'; c.font = `900 15px ${FONT_UI}`;
+      c.fillText(tr('영화관', 'CINEMA'), x + w * CINE_SIGN[0], y - h * (1 - CINE_SIGN[1]));
+    }
+    c.restore();
   },
   // ⛵ 배: 문 칸 옆 바다에 떠 있다 (반짝이는 칸을 밟으면 탄다)
   drawBoat(c, p, time) {
@@ -12725,7 +13188,7 @@ const Game = {
       return;
     }
     try {
-      await Promise.all([Words.load(), Sentences.load(), Book.load()]);
+      await Promise.all([Words.load(), Sentences.load(), Book.load(), Cinema.load()]);
       if (!Words.all.length) throw new Error('단어가 없어요');
     } catch (err) {
       console.error('[Words] 불러오기 실패', err);
@@ -13451,7 +13914,7 @@ const Game = {
     const t0 = performance.now();
     try {
       this.step(ts);
-      Render.draw(ts / 1000);
+      if (!Cinema.on) Render.draw(ts / 1000); // 🎬 영화관 안에서는 마을을 그리지 않는다 (영상이 끊기지 않게)
       if (Card.active) Card.el.mic.style.setProperty('--level', Meter.read().toFixed(2));
     } catch (e) {
       const k = String(e && e.message);
@@ -13538,6 +14001,7 @@ const Game = {
     const onDoor = World.tileAtPx(Player.x, Player.y) === TILE.DOOR;
     if (onDoor && !this.wasOnDoor && !Buddy.on) this.enterHome();
     this.wasOnDoor = onDoor;
+    if (this.state === 'play') Cinema.check();
   },
 
   onAction() {
@@ -13705,6 +14169,7 @@ const Game = {
     // 다리는 물/낭떠러지/바다 위에만 (탄 사이 테두리는 안 된다), 나머지는 풀밭/모래에만
     if (next === TILE.BRIDGE ? !BRIDGE_ON.has(tt) : !PLACE_ON.has(tt)) return false;
     if (World.isEdge(tx, ty)) return false; // 맵 테두리
+    if (Cinema.inSite(tx, ty)) return false; // 🎬 영화관 자리
     if (tx === World.door.x && ty > World.door.y && ty <= World.door.y + 4) return false;
     if (Crew.taken(tx, ty)) return false; // ⚒️ 대장간 앞마당
     const x0 = tx * T, y0 = ty * T;
@@ -16076,6 +16541,6 @@ const Buddy = {
 };
 
 // 콘솔 디버깅용: BC.Judge.judge('나무', ['나모']), BC.Game.enterHome() 등
-window.BC = { CONFIG, Store, Words, Judge, Speech, Card, Craft, World, Items, Monsters, Player, Multi, Game, Buddy, Social };
+window.BC = { CONFIG, Store, Words, Judge, Speech, Card, Craft, World, Items, Monsters, Player, Multi, Game, Buddy, Social, Cinema };
 
 Game.init();
