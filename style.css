@@ -115,9 +115,6 @@ body:not(.touch) .bag-btn::after {
 .inv-slot b { font-size: 22px; color: #d84315; }
 .inv-slot.bump { animation: bump .35s; }
 .inv-empty { font-size: 34px; opacity: .7; }
-/* 제작대: 아직 못 본 재료가 들어가는 것은 까만 그림자 + ??? */
-.recipe.secret { opacity: .75; }
-.recipe .secret-icon img { filter: brightness(0); opacity: .45; }
 /* 가방: 쓰임별 묶음 (무기 / 옷 / 재료 / 블록 / 음식 / 물약 / 보물) */
 .inv-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 3px 8px 3px 6px; border-radius: 18px; background: rgba(93, 64, 55, .35); }
 .inv-group-icon { font-size: 22px; line-height: 1; }
@@ -382,69 +379,8 @@ body:not(.touch) #btn-jump::after { content: 'J'; }
 .star { position: absolute; left: 50%; top: 45%; font-size: 52px; animation: burst 1.3s ease-out forwards; }
 
 /* ---------- 제작대 ---------- */
-#craft-overlay { background: rgba(62, 39, 35, .6); }
-.craft {
-  max-width: 96vw;
-  max-height: 94vh;
-  overflow-x: hidden;
-  overflow-y: auto;
-  touch-action: pan-y;
-  background: #d7b48a;
-  border: 5px solid var(--wood);
-  border-radius: 20px;
-  padding: 8px 10px 10px;
-  box-shadow: 0 8px 0 rgba(0, 0, 0, .3);
-  animation: pop .3s cubic-bezier(.2, 1.4, .4, 1);
-}
-.craft-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-.craft-title { font-size: 26px; }
-.craft-extra { display: flex; gap: 6px; margin-left: auto; margin-right: 8px; }
-.craft-extra button { font: inherit; font-weight: 800; font-size: 14px; padding: 6px 12px; border-radius: 12px; border: 2px solid #6d4c41; background: #fff8e1; cursor: pointer; }
-.craft-extra button.sel { outline: 3px solid #ff7043; }
-#btn-craft-close { min-width: 48px; min-height: 48px; width: 48px; height: 48px; font-size: 26px; border-radius: 14px; border-width: 3px; box-shadow: 0 4px 0 rgba(0, 0, 0, .25); }
-/* 종류마다 한 줄: 왼쪽 이름표 + 작은 카드들 */
-.recipes { display: flex; flex-direction: column; gap: 6px; }
-.recipe-row { display: flex; align-items: center; gap: 8px; }
-.recipe-group {
-  flex: none; width: 44px; display: flex; flex-direction: column; align-items: center;
-  font: 900 13px/1.1 var(--font-ui); color: #5d4037;
-}
-.recipe-group span { font-size: 24px; }
-.recipe-cards { display: flex; flex-wrap: wrap; gap: 8px 6px; padding: 8px 8px 2px 0; } /* 오른쪽 위 표시가 삐져나올 자리 */
-.recipe {
-  position: relative;
-  width: 132px;
-  background: var(--card);
-  border: 3px solid #a1887f;
-  border-radius: 12px;
-  padding: 4px 6px 5px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  cursor: pointer;
-}
-.recipe.ready { border-color: #43a047; background: #f1f8e9; animation: glow 1s infinite; }
-/* 키보드로 가리키는 것 */
-.recipe.sel, #btn-craft-close.sel { outline: 5px solid #ff3d00; outline-offset: 2px; box-shadow: 0 0 14px 4px rgba(255, 61, 0, .55); }
-.recipe.owned { opacity: .6; }
-.recipe-result { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.recipe-result .e { font-size: 28px; line-height: 1; }
-.recipe-result .n { font-size: 17px; font-weight: 900; color: var(--ink); white-space: nowrap; }
-.recipe-result .power { font-size: 9px; color: #6d4c41; font-weight: 800; white-space: nowrap; align-self: flex-end; margin-bottom: 3px; }
-.recipe-needs { display: flex; flex-wrap: wrap; gap: 3px; }
-.need {
-  display: inline-flex; align-items: center; gap: 1px;
-  padding: 0 4px 0 2px; border-radius: 8px;
-  background: #eee; border: 2px solid #ccc;
-  font-size: 16px; line-height: 1.2;
-}
-.need.ok { background: #e8f5e9; border-color: #43a047; }
-.need b { font-size: 12px; color: #888; }
-.need.ok b { color: #2e7d32; }
-.recipe .mark { position: absolute; top: -8px; right: -8px; font-size: 20px; line-height: 1; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .4)); }
 .inv-slot.weapon { border-color: #f9a825; background: #fff8e1; }
 
-.recipe.locked .recipe-result { filter: grayscale(1); opacity: .6; }
 .lock { font-size: 13px; font-weight: 800; color: #6d4c41; }
 
 /* ---------- 기절 / 승리 ---------- */
@@ -950,7 +886,6 @@ body:not(.touch) #skills .skill-btn kbd { display: block; position: absolute; to
 .vg-now { background: #e8f5e9; border-radius: 10px; padding: 4px 8px; font-weight: 800; font-size: 13px; }
 .vg-town { display: flex; flex-wrap: wrap; gap: 6px; } .vg-town span { display: flex; flex-direction: column; align-items: center; width: 62px; font-size: 24px; }
 .vg-town i { font-style: normal; font-size: 11px; font-weight: 800; } .vg-town small { font-size: 10px; } .vg-town .no { opacity: .6; }
-.vg-craft { background: #ffe0b2; border-color: #ef6c00; }
 
 /* 🌙 밤 습격 판 (위쪽 가운데) */
 #raid { position: fixed; z-index: 25; top: calc(max(8px, env(safe-area-inset-top)) + 46px); left: 50%; transform: translateX(-50%); min-width: 230px; padding: 6px 12px 7px; border-radius: 16px; background: rgba(40, 18, 30, .82); border: 2px solid #ef5350; color: #fff; text-align: center; pointer-events: none; font-family: var(--font-ui); box-shadow: 0 0 14px rgba(239, 83, 80, .5); }
@@ -1200,7 +1135,7 @@ body:not(.touch) #btn-jump.side-btn::after { left: auto; right: -4px; bottom: -6
 /* ---------- v186: ⚒️ 대장간 창 (제작 / 강화 / 분해). 가방과 같은 탭 · 칸, 어느 탭이나 같은 크기 ---------- */
 .forge-ov { background: rgba(62, 39, 35, .5); padding: 0; }
 .forge-panel { box-sizing: border-box; width: min(900px, calc(100vw - 24px)); height: min(590px, calc(100vh - 24px)); display: flex; flex-direction: column; gap: 6px; padding: 10px 14px 12px; border-radius: 24px; background: #e7d3b8; border: 5px solid #5d4037; box-shadow: 0 8px 0 rgba(0, 0, 0, .3); font-family: var(--font-ui); color: #4e342e; animation: pop .25s cubic-bezier(.2, 1.4, .4, 1); }
-.t-make { --tc: #c25a1c; --tb: #ffeeda; } .t-enh { --tc: #3f63b5; --tb: #e7eefc; } .t-salv { --tc: #7a4bb0; --tb: #f2e9fb; }
+.t-make { --tc: #c25a1c; --tb: #ffeeda; } .t-kitchen { --tc: #c2456e; --tb: #ffe9ee; } .t-workshop { --tc: #8a5a2b; --tb: #f6ead8; } .t-station { --tc: #3d7d46; --tb: #e9f5e6; } .t-enh { --tc: #3f63b5; --tb: #e7eefc; } .t-salv { --tc: #7a4bb0; --tb: #f2e9fb; }
 .forge-panel .bag-right { flex: 1; } .forge-panel .bag-items { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .fg-guide { flex: none; display: flex; align-items: center; height: 36px; font: 900 18px/1 var(--font-ui); color: var(--tc); } .fg-guide .bag-auto { margin-left: auto; }
 .forge-panel .bag-cell em { position: absolute; left: 1px; top: 1px; font: 900 10px/1 var(--font-ui); font-style: normal; }
@@ -1315,7 +1250,14 @@ body:not(.touch) #btn-jump.side-btn::after { left: auto; right: -4px; bottom: -6
 .fg-face { flex: none; width: 52px; height: 46px; margin: -4px 8px -4px 0; background-size: auto 150%; background-position: 0 0; background-repeat: no-repeat; border: 3px solid #5d4037; border-radius: 14px; background-color: #fff8e1; }
 .fg-face.f-mole, .fg-face.f-dino { background-position: 8% 10%; } .forge-panel .bag-head { justify-content: flex-start; } .forge-panel .bag-head .bag-close { margin-left: auto; } .forge-panel .bag-folder { border-radius: 16px; }
 /* 만들 수 있는 것만 바탕색 */
-.forge-panel .sq.g-make { --n: 7; --m: 2; --g: 8px; } .g-make .bag-cell { background: #fff; } .sq.g-make .bag-cell.ready { border-color: #43a047; background: radial-gradient(circle at 50% 42%, #f2ffe6, #b5e08d 90%); } .sq.g-make .bag-cell.sel:not(.ready) { background: #fff; }
+.forge-panel .sq.g-make { --g: 8px; } .g-make .bag-cell { background: #fff; } .sq.g-make .bag-cell.ready { border-color: #43a047; background: radial-gradient(circle at 50% 42%, #f2ffe6, #b5e08d 90%); } .sq.g-make .bag-cell.sel:not(.ready) { background: #fff; }
 @media (max-height: 500px) { .fg-face { width: 38px; height: 32px; border-width: 2px; border-radius: 10px; margin: 0 6px 0 0; } .forge-panel .sq.g-make { --g: 5px; } }
-@media (max-width: 600px) and (min-height: 501px) { .forge-panel .sq.g-make { --n: 4; --m: 3; } .g-make .bag-empty { display: none; } }
+@media (max-width: 600px) and (min-height: 501px) { .t-make .sq.g-make { --n: 4 !important; --m: 3 !important; } .t-make .g-make .bag-empty { display: none; } }
 @media (max-height: 380px) { .t-enh .fg-info { padding-top: 2px; padding-bottom: 2px; } .t-enh .fg-info p { font-size: 10px; line-height: 1.2; margin: 1px 0; } }
+
+/* ---------- v192: 화덕 · 블럭공방 · 텐트도 대장간과 같은 창 ---------- */
+.fg-face.emo { display: flex; align-items: center; justify-content: center; font-size: 30px; font-style: normal; } .fg-face.f-cook { background-size: 88% auto; background-position: 50% 8%; }
+.fg-more { margin-left: auto; padding: 8px 16px; border: 3px solid #a1887f; border-radius: 14px; background: #fff8e1; font: 900 16px/1 var(--font-ui); color: #5d4037; cursor: pointer; touch-action: manipulation; } .forge-panel .bag-head .fg-more + .bag-close { margin-left: 10px; }
+.fg-text > small { font: 900 14px/1 var(--font-ui); color: #8d6e63; } .fg-guide .tile-icon { width: 28px; height: 28px; margin-right: 6px; }
+.t-kitchen .g-make, .t-workshop .g-make, .t-station .g-make { --g: 12px; }
+@media (max-height: 500px) { .fg-face.emo { font-size: 20px; } .fg-more { padding: 5px 11px; font-size: 13px; border-width: 2px; } .fg-guide .tile-icon { width: 20px; height: 20px; } }
