@@ -528,8 +528,8 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 200;
-const ART_V = 184; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
+const GAME_V = 201;
+const ART_V = 201; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
 // 방 만들기 / 번호 넣기 버튼은 남겨 두되 누를 수 없게 해 둔다. null 로 바꾸면 예전처럼 방을 골라서 논다
@@ -2275,7 +2275,7 @@ const TOWN = [
     roof: '#e53935', wall: '#fff3e0', desc: ['물약 · 사탕 만들기', 'Make potions and candy'] },
   { id: 'workshop', open: true, emoji: '🧱', ko: '블럭공방', en: 'Block workshop', at: [7, 11], needs: { wood: 15, stone: 15 },
     roof: '#8d6e63', wall: '#ffccbc', desc: ['벽돌 · 문 · 다리 · 횃불 · 울타리 만들기', 'Make bricks, doors, bridges, torches and fences'] },
-  { id: 'farm',    open: true, emoji: '🥕', ko: '농부 집',   en: 'Farm house', at: [-7, -11], needs: { wood: 10, sapling: 6, carrot: 8, apple: 5 },
+  { id: 'farm',    open: true, emoji: '🥕', ko: '헛간',   en: 'Barn', at: [-7, -11], needs: { wood: 10, sapling: 6, carrot: 8, apple: 5 },
     roof: '#fb8c00', wall: '#fff3e0', desc: ['바로 앞 밭에 당근 · 사과를 심어요', 'Plant carrots and apples in the field'] },
   { id: 'pen',     open: true, emoji: '🐾', ko: '동물 우리', en: 'Animal pen', at: [-7, 10], size: 3, needs: { wood: 20, leather: 6, thorn: 6 },
     desc: ['동물을 맡기면 재료를 모아 줘요', 'Animals here make materials for you'] },
@@ -2296,8 +2296,8 @@ const NPCS = {
     hi: ['장비 일은 앞마당 친구들에게 가 보렴!', 'My friends in the yard work on gear!'] },
   cook:   { emoji: '👩‍🍳', ko: '요리사',  en: 'Cook',    home: 'kitchen',
     hi: ['물약을 만들어 가방에 넣어 가요!', 'Make potions and pack them in your bag!'] },
-  farmer: { emoji: '👨‍🌾', ko: '농부',    en: 'Farmer',  home: 'farm',
-    hi: ['씨앗을 심으면 쑥쑥 자라요!', 'Plant seeds and watch them grow!'] },
+  farmer: { emoji: '🐶', ko: '농부 콜리', en: 'Farmer Collie', home: 'farm', // 밭을 돌아다니며 일한다 (FarmDog)
+    hi: ['멍멍! 밭은 내가 돌볼게!', 'Woof! I look after the field!'] },
   carpenter: { emoji: '👷', ko: '목수',  en: 'Carpenter', home: 'workshop',
     hi: ['집 지을 블록은 여기서 만들어요!', 'Blocks for building are made here!'] },
   granny: { emoji: '👵', ko: '펫 할머니', en: 'Granny',  home: 'pen',
@@ -2307,7 +2307,7 @@ const NPCS = {
 };
 const townSize = b => (b.def || b).size || 2; // 터 크기 (칸)
 // 🎨 마을 사람 그림 (Canva). 아직 없거나 못 받으면 이모지
-const NPC_ART = ['smith', 'cook', 'farmer', 'granny', 'carpenter', 'mole', 'fox', 'dino'];
+const NPC_ART = ['smith', 'cook', 'farmer', 'granny', 'carpenter', 'mole', 'fox', 'dino', 'farmdog'];
 // ⚒️ 대장간 앞마당 일꾼 셋 (창은 Forge). at: 집(왼쪽 위) 기준 발밑 자리 (칸). 맵의 칸은 안 바꾼다 (마을 사람처럼 막지 않는다)
 const CREW = [
   { id: 'mole', job: 'make', at: [14.6, -0.3], emoji: '🔨', icon: '🔨', ko: '두더지', en: 'Mole', act: '제작', actEn: 'Make', hi: ['뚝딱뚝딱! 뭘 만들어 줄까?', 'Clang clang! What shall I make?'] },
@@ -2346,6 +2346,80 @@ const Farm = {
       Multi.editTile(near[Math.floor(Math.random() * near.length)], TILE.GRASS, crop.ripe);
     }
     for (const i of this.at.keys()) if (!live.has(i)) this.at.delete(i);
+  },
+};
+// 🐶 농부 보더콜리: 밭을 걸어 다니며 잡초 뽑기 · 돌멩이 골라 밖으로 던지기 · 물 주기. 그림뿐이라 밭의 칸은 안 바꾼다.
+// 할 일은 시계로 정해서 (JOB_SEC 마다 하나) 모든 기기에서 거의 같은 곳에 보인다. 늘 걸어서 가고 막는 칸은 돌아간다 (길이 없으면 쉰다)
+const FarmDog = {
+  JOB_SEC: 12, SPEED: 1.9,
+  x: 0, y: 0, face: -1, walkT: 0, slot: -1, job: null, path: [], t: 0, talk: false,
+  rnd(n, k) { const v = Math.sin(n * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); },
+  open(x, y) { return !!Farm.field(x, y) && !MONSTER_BLOCKING.has(World.tile(x, y)); },
+  tile() { return { x: Math.floor(this.x / T), y: Math.floor(this.y / T) }; },
+  // 밭 안에서 걸어갈 길 (칸 목록). 없으면 null
+  route(tx, ty) {
+    const a = this.tile(), key = (x, y) => y * World.w + x, from = new Map([[key(a.x, a.y), null]]), q = [a];
+    for (let p; (p = q.shift());) {
+      if (p.x === tx && p.y === ty) { const out = []; for (let v = p; v && v !== a; v = from.get(key(v.x, v.y))) out.unshift(v); return out; }
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const v = { x: p.x + dx, y: p.y + dy };
+        if (from.has(key(v.x, v.y)) || !this.open(v.x, v.y)) continue;
+        from.set(key(v.x, v.y), p); q.push(v);
+      }
+    }
+    return null;
+  },
+  // n 번째 할 일 { kind, ox, oy (일감 칸), sx, sy (설 칸), face }
+  plan(n) {
+    const h = World.house, F = FARM_FIELD, X = h.x + F.x, Y = h.y + F.y, crops = [];
+    for (let y = Y; y < Y + F.h; y++) for (let x = X; x < X + F.w; x++) if (CROP_TILES.has(World.tile(x, y))) crops.push({ x, y });
+    const k0 = this.rnd(n, 1);
+    for (let k = 0; k < 24; k++) {
+      const kind = k < 12 && crops.length && k0 > 0.6 ? 'water' : k0 < 0.35 || k0 > 0.8 ? 'weed' : 'stone';
+      const o = kind === 'water' ? crops[Math.floor(this.rnd(n, 10 + k) * crops.length)]
+        : { x: X + 1 + Math.floor(this.rnd(n, 40 + k) * (F.w - 2)), y: Y + 1 + Math.floor(this.rnd(n, 70 + k) * (F.h - 2)) };
+      if (kind !== 'water' && World.tile(o.x, o.y) !== TILE.GRASS) continue;
+      // 돌은 가까운 밭 끝을 보고 던진다
+      const face = kind === 'stone' ? (o.x - X < F.w / 2 ? -1 : 1) : this.rnd(n, 100 + k) < 0.5 ? -1 : 1, sx = o.x - face;
+      if (!this.open(sx, o.y)) continue;
+      const path = this.route(sx, o.y);
+      if (path) return { kind, ox: o.x, oy: o.y, sx, sy: o.y, face, path };
+    }
+    return null;
+  },
+  SPOUT: [13.5, 9.5], // 물뿌리개 주둥이 (발밑에서 앞 · 위 px)
+  LEN: { weed: 2.9, stone: 3.1, water: 3.4 },
+  update(dt) {
+    const h = World.house;
+    if (!h.x) return;
+    if (this.key !== `${h.x},${h.y}`) { this.key = `${h.x},${h.y}`; this.x = (h.x + FARM_FIELD.x + 5.5) * T; this.y = (h.y + FARM_FIELD.y + 2.7) * T; this.job = null; this.slot = -1; }
+    dt = Math.min(dt, 0.1);
+    const j = this.job, n = Math.floor(Date.now() / 1000 / this.JOB_SEC);
+    this.moving = false;
+    this.talkT = this.talk ? (this.talkT || 0) + dt : 0;
+    const wait = this.talk && this.talkT < 4; // 옆에 온 아이를 4초 기다리고 다시 일한다
+    if (j && !j.at) { // 걸어간다
+      if (wait) { this.face = Player.x < this.x ? -1 : 1; return; }
+      const p = j.path[0];
+      if (p && !this.open(p.x, p.y)) { const again = this.route(j.sx, j.sy); if (again) j.path = again; else this.job = null; return; }
+      const tx = ((p ? p.x : j.sx) + 0.5) * T, ty = ((p ? p.y : j.sy) + 0.7) * T, dx = tx - this.x, dy = ty - this.y, d = Math.hypot(dx, dy), st = this.SPEED * T * dt;
+      if (d <= st) { this.x = tx; this.y = ty; if (p) j.path.shift(); if (!j.path.length) { j.at = true; this.t = 0; this.face = j.face; } }
+      else { this.x += dx / d * st; this.y += dy / d * st; if (Math.abs(dx) > 1) this.face = Math.sign(dx); }
+      this.moving = true; this.walkT += dt;
+      return;
+    }
+    if (j) { this.t += dt; if (this.t >= this.LEN[j.kind]) { this.job = null; this.t = 0; } return; }
+    this.t += dt;
+    if (n !== this.slot && !wait) { this.slot = n; this.job = this.plan(n); this.t = 0; }
+  },
+  // 그림 번호: 0 앞 (인사) 1 · 2 걷기 3 뽑기 4 던지기 5 물 주기
+  frame() {
+    const j = this.job, t = this.t;
+    if (this.moving) return 1 + Math.floor(this.walkT * 6) % 2;
+    if (!j || !j.at) return 0;
+    if (j.kind === 'weed') return t < 1.8 ? 3 : 0;
+    if (j.kind === 'stone') return t < 0.9 ? 3 : t < 2.1 ? 4 : 0;
+    return t < 2.8 ? 5 : 0;
   },
 };
 const Crew = {
@@ -4523,7 +4597,7 @@ PixelSprite.init();
 const TileArt = {
   NAMES: ['tree0', 'tree1', 'tree2', 'sapling', 'gold_tree', 'lock_tree', 'rock0', 'rock1', 'rock2',
     'flower_red', 'flower_yellow', 'flower_pink', 'brick', 'gate', 'torch', 'thorn', 'chest',
-    'clover0', 'clover1', 'lucky0', 'lucky1', 'tent', 'forge', 'bridge', 'house', 'rockfill', 'clifftop', 'hedge', 'tower', 'snare', 'kitchen', 'smithy', 'blockshop', 'ws_anvil', 'ws_chest', 'ws_furnace', 'cinema', 'cine_seat', 'crop_carrot', 'crop_apple', 'plant_carrot', 'plant_apple'],
+    'clover0', 'clover1', 'lucky0', 'lucky1', 'tent', 'forge', 'bridge', 'house', 'rockfill', 'clifftop', 'hedge', 'tower', 'snare', 'kitchen', 'smithy', 'blockshop', 'barn', 'farm_weed', 'ws_anvil', 'ws_chest', 'ws_furnace', 'cinema', 'cine_seat', 'crop_carrot', 'crop_apple', 'plant_carrot', 'plant_apple'],
   img: {},
   started: false,
   start() {
@@ -7485,6 +7559,7 @@ const Town = {
   area(b) {
     const n = townSize(b), r = b.id === 'pen' ? penRect(b) : { x: b.x, y: b.y, w: n, h: n };
     const npc = this.npcAt(b.id);
+    if (npc && b.id === 'farm') return { ...r, nx: FarmDog.x, ny: FarmDog.y - 8 }; // 🐶 돌아다니는 농부
     return { ...r, nx: npc ? (r.x + r.w) * T + T * 0.45 : null, ny: npc ? (r.y + r.h) * T - 12 : null };
   },
   // 터 옆에 서면: 다 못 지었으면 재료 넣는 창, 다 지은 대장간/화덕은 제작대. 마을 사람 옆이어도 (npc: 사람까지 거리)
@@ -7503,22 +7578,29 @@ const Town = {
   // 건물/마을 사람 앞에 서서 그쪽을 보고 있으면 this.near (✋ / Space 로 열린다. 머리 위에 안내)
   check() {
     const n = this.nearest();
-    this.near = null;
+    this.near = null; FarmDog.talk = false;
     if (!n || Buddy.on) return;
     // 👴 마을 사람이 있는 건물: 사람 바로 옆 (1.3칸 안, 울타리 한 칸 너머 정도)에서만 말 걸기 (어느 쪽을 봐도)
     for (const b of World.town || []) {
       if (World.tile(b.x, b.y) !== TILE.STATION) continue;
       const a = this.area(b);
-      if (a.nx != null && Math.hypot(Player.x - a.nx, Player.y - a.ny) < T * 1.3) { this.near = b; return; }
+      if (a.nx == null || Math.hypot(Player.x - a.nx, Player.y - a.ny) >= T * 1.3) continue;
+      if (b.id === 'farm') { // 심거나 거두는 중이면 말 걸기보다 농사가 먼저
+        const f = Game.frontTile();
+        if (Game.planting || Game.seedTile() || CROP_TILES.has(World.tile(f.x, f.y))) continue;
+        FarmDog.talk = true;
+      }
+      this.near = b; return;
     }
     const w = Crew.list().map(e => [Crew.dist(e), e]).sort((a, b) => a[0] - b[0])[0]; // ⚒️ 앞마당 일꾼
     if (w && w[0] < T * 1.4) { this.near = w[1]; return; }
-    if (n.a.nx != null) return;
-    if (n.d > T * 1.8) return;
+    const barn = n.b.id === 'farm'; // 헛간은 농부가 밭에 나가 있어도 열린다
+    if (n.a.nx != null && !barn) return;
+    if ((barn ? n.box : n.d) > T * 1.8) return;
     const [fx, fy] = FACING[Player.dir];
     const dx = n.cx - Player.x, dy = n.cy - Player.y, d = Math.hypot(dx, dy) || 1;
     // 바로 옆 (반 칸 안)이면 어느 쪽을 봐도, 아니면 그쪽을 보고 있을 때만
-    if (n.d < T * 0.7 || (dx * fx + dy * fy) / d > 0.35) this.near = n.b;
+    if ((barn ? n.box : n.d) < T * 0.7 || (dx * fx + dy * fy) / d > 0.35) this.near = n.b;
   },
   // 마우스/손가락으로 건물이나 마을 사람을 눌렀다 (가까우면 열기). 눌렀으면 true
   tap(wx, wy) {
@@ -11575,6 +11657,7 @@ const Render = {
         drawables.push({ y: (tw.y + 1) * T - 1, draw: () => this.hd(c => this.drawTower(c, tw, time)) });
       }
     }
+    if (World.house.x && Math.abs(FarmDog.x - this.camX - viewW / 2) < viewW && Math.abs(FarmDog.y - this.camY - viewH / 2) < viewH) drawables.push({ y: FarmDog.y, draw: () => this.hd(c => this.drawFarmDog(c, time)) });
     for (const w of Crew.list()) if (Math.abs(w.x - this.camX - viewW / 2) < viewW && Math.abs(w.y - this.camY - viewH / 2) < viewH) drawables.push({ y: w.y - 2, draw: () => this.hd(c => this.drawCrew(c, w, time)) });
     for (const b of World.town || []) {
       const n = townSize(b), pr = b.id === 'pen' ? penRect(b) : null;
@@ -11870,11 +11953,11 @@ const Render = {
       rect(cx - 5, by - 18, 10, 14, '#6d4c41');
       rect(cx - 14, top - 2, 28, 4, '#5d4037'); rect(cx - 8, top - 13, 16, 11, '#fff59d'); rect(cx - 1, top - 13, 2, 11, '#5d4037');
       c.fillStyle = d.roof; c.beginPath(); c.moveTo(cx - 12, top - 12); c.lineTo(cx, top - 24); c.lineTo(cx + 12, top - 12); c.closePath(); c.fill();
-    } else if ((b.id === 'kitchen' && TileArt.img.kitchen) || (b.id === 'forge' && TileArt.img.smithy) || (b.id === 'workshop' && TileArt.img.blockshop)) {
+    } else if ((b.id === 'kitchen' && TileArt.img.kitchen) || (b.id === 'forge' && TileArt.img.smithy) || (b.id === 'workshop' && TileArt.img.blockshop) || (b.id === 'farm' && TileArt.img.barn)) {
       // 🍪 화덕: 과자집 그림 + 굴뚝 연기 / ⚒️ 대장간: 돌집 그림 + 굴뚝 불티 / 🧱 블럭공방: 블록집 그림
-      const fg = b.id === 'forge', im = TileArt.img[{ forge: 'smithy', kitchen: 'kitchen', workshop: 'blockshop' }[b.id]], ww = T * (b.id === 'workshop' ? 2.7 : 2.5), hh = ww * im.height / im.width;
+      const fg = b.id === 'forge', im = TileArt.img[{ forge: 'smithy', kitchen: 'kitchen', workshop: 'blockshop', farm: 'barn' }[b.id]], ww = T * (b.id === 'workshop' || b.id === 'farm' ? 2.7 : 2.5), hh = ww * im.height / im.width;
       c.drawImage(im, cx - ww / 2, by + 2 - hh, ww, hh);
-      if (b.id !== 'workshop') for (let i = 0; i < 3; i++) {
+      if (b.id !== 'workshop' && b.id !== 'farm') for (let i = 0; i < 3; i++) {
         const k = (time * 0.5 + i / 3) % 1;
         c.fillStyle = fg ? `rgba(255,${150 + 80 * k | 0},60,${0.7 * (1 - k)})` : `rgba(255,240,245,${0.6 * (1 - k)})`;
         c.beginPath(); c.arc(cx + ww * (fg ? 0.3 : 0.25) + Math.sin(k * 6 + i) * 3, by + 2 - hh - k * 18, 3 + k * 4, 0, Math.PI * 2); c.fill();
@@ -11902,7 +11985,7 @@ const Render = {
     }
     c.restore();
     // 👴 마을 사람 (건물 오른쪽 앞)
-    const npc = Town.npcAt(b.id);
+    const npc = b.id === 'farm' ? null : Town.npcAt(b.id); // 🐶 농부는 밭에 (drawFarmDog)
     if (npc) {
       const nx = x0 + w + T * 0.45, ny = by + 2, hop = Math.abs(Math.sin(time * 2.2 + b.x)) * 2;
       c.save();
@@ -11920,7 +12003,7 @@ const Render = {
       });
     }
     // 앞에 섰다: ✋ 누르면 열린다 (키보드면 Space)
-    if (Town.near === b) this.later(ctx => {
+    if (Town.near === b && !(b.id === 'farm' && FarmDog.talk)) this.later(ctx => {
       const hx = npc ? x0 + w + T * 0.45 : cx, hy = npc ? by - 62 : by - T * 0.6, k = document.body.classList.contains('touch');
       const label = k ? tr('✋ 누르기', '✋ Tap') : tr('✋ Space', '✋ Space');
       ctx.save();
@@ -11934,7 +12017,7 @@ const Render = {
     });
     // 이름 / 진행 막대 (글자는 맨 위에)
     this.later(ctx => {
-      const sx = cx, sy = built ? (b.id === 'pen' ? y0 + T * 0.45 - 24 : by - T * (b.id === 'light' ? 3.7 : b.id === 'workshop' ? 2.8 : b.id === 'kitchen' || b.id === 'forge' ? 2.65 : 2.3)) : by - T * 1.45;
+      const sx = cx, sy = built ? (b.id === 'pen' ? y0 + T * 0.45 - 24 : by - T * (b.id === 'light' ? 3.7 : b.id === 'workshop' || b.id === 'farm' ? 2.8 : b.id === 'kitchen' || b.id === 'forge' ? 2.65 : 2.3)) : by - T * 1.45;
       ctx.save();
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if (built) {
@@ -11956,6 +12039,73 @@ const Render = {
     });
   },
 
+  // 🐶 농부 보더콜리 + 뽑는 잡초 · 던지는 돌 · 물줄기
+  drawFarmDog(c, time) {
+    const D = FarmDog, j = D.job, t = D.t, f = D.frame(), sheet = NpcArt.get('farmdog'), x = D.x, y = D.y, H = 34;
+    const weed = (wx, wy, k, a = 0) => {
+      const im = TileArt.img.farm_weed; if (!im) return;
+      const hh = 17, ww = hh * im.width / im.height;
+      c.save(); c.translate(wx, wy); c.rotate(a); c.scale(1, k); c.drawImage(im, -ww * 0.6, -hh * 0.9, ww, hh); c.restore();
+    };
+    const stone = (wx, wy, a = 0, s = 1) => {
+      c.save(); c.translate(wx, wy); c.rotate(a); c.scale(s, s);
+      c.fillStyle = '#4e5358'; c.beginPath(); c.ellipse(0, 0, 6.4, 5.2, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#9aa3aa'; c.beginPath(); c.ellipse(-0.2, -0.3, 5.5, 4.3, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#cfd6da'; c.beginPath(); c.ellipse(-1.8, -1.8, 2.1, 1.3, -0.4, 0, Math.PI * 2); c.fill();
+      c.restore();
+    };
+    c.save();
+    if (j) {
+      const ox = (j.sx + 0.5) * T + j.face * 14, oy = (j.oy + 0.72) * T;
+      if (j.kind === 'weed') {
+        if (!j.at) weed(ox, oy, 1);
+        else if (t < 1.6) weed(ox, oy, 1 + 0.25 * Math.abs(Math.sin(t * 9)), Math.sin(t * 9) * 0.14); // 영차영차
+        else if (t < 2.5) { const k = (t - 1.6) / 0.9; c.globalAlpha = 1 - k * k; weed(ox + j.face * 14 * k, oy - Math.sin(k * Math.PI * 0.8) * 26, 1, k * 5 * j.face); c.globalAlpha = 1; }
+      } else if (j.kind === 'stone') {
+        const hx = x + j.face * 11, hy = y - H;
+        if (!j.at || t < 0.5) stone(ox, oy - 2);
+        else if (t < 0.9) { const k = (t - 0.5) / 0.4; stone(ox + (hx - ox) * k, oy - 2 + (hy - oy + 2) * k); }
+        else if (t < 1.7) stone(hx, hy + Math.sin(t * 20) * 0.5);
+        else if (t < 2.7) { // 밭 밖으로 휙
+          const k = (t - 1.7), F = FARM_FIELD, ex = (World.house.x + F.x + (j.face < 0 ? -1 : F.w + 1)) * T;
+          c.globalAlpha = k > 0.85 ? (1 - k) / 0.15 : 1; stone(hx + (ex - hx) * k, hy + (y - hy) * k * k - Math.sin(k * Math.PI) * 30, k * 9 * j.face); c.globalAlpha = 1;
+        }
+      } else if (j.at) { // 젖은 땅
+        c.fillStyle = `rgba(60,35,20,${0.3 * Math.min(1, t / 1.2)})`; c.beginPath(); c.ellipse((j.ox + 0.5) * T, (j.oy + 0.85) * T, 14, 5, 0, 0, Math.PI * 2); c.fill();
+      }
+    }
+    c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.ellipse(x, y - 1, 10, 3.4, 0, 0, Math.PI * 2); c.fill();
+    const bob = D.moving ? Math.abs(Math.sin(D.walkT * 9)) * 1.6 : f === 3 ? Math.sin(t * 9) * 0.8 : Math.sin(time * 2.4) * 0.5;
+    if (sheet) {
+      const fw = sheet.width / 6, ww = H * 1.12 * fw / sheet.height, hh = H * 1.12;
+      c.save(); c.translate(x, y - bob); if (f && D.face > 0) c.scale(-1, 1); if (D.moving) c.rotate(Math.sin(D.walkT * 9) * 0.04);
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+      c.drawImage(sheet, f * fw, 0, fw, sheet.height, -ww / 2, -hh * 0.985, ww, hh); c.restore();
+    }
+    if (j && j.at && j.kind === 'water' && t > 0.3 && t < 2.8) {
+      const sx = x + D.face * FarmDog.SPOUT[0], sy = y - FarmDog.SPOUT[1], ex = (j.ox + 0.5) * T, ey = (j.oy + 0.6) * T;
+      for (let k = 0; k < 16; k++) {
+        const q = (t * 1.9 + k / 16) % 1, sp = ((k * 7) % 5 - 2) * 2.2 * q;
+        c.fillStyle = k % 3 ? 'rgba(79,195,247,.95)' : 'rgba(225,245,254,.95)'; c.beginPath(); c.arc(sx + (ex - sx) * q + sp, sy + (ey - sy) * q * q - Math.sin(q * Math.PI) * 3, 1.5, 0, Math.PI * 2); c.fill();
+      }
+    }
+    c.restore();
+    const mk = Quests.marker('farmer'), near = D.talk && Town.near && Town.near.id === 'farm';
+    if (mk || near) this.later(ctx => {
+      ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const hop = Math.abs(Math.sin(time * 4)) * 3;
+      if (mk) { ctx.font = `18px ${FONT_EMOJI}`; ctx.fillStyle = '#000'; ctx.fillText(mk, x + (near ? 26 : 0), y - H - 13 - hop); }
+      if (near) {
+        const label = document.body.classList.contains('touch') ? tr('✋ 누르기', '✋ Tap') : tr('✋ Space', '✋ Space');
+        ctx.font = `900 11px ${FONT_UI}`;
+        const tw = ctx.measureText(label).width + 12, yy = y - H - 18 - hop * 0.6;
+        ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.strokeStyle = '#5d4037'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.roundRect(x - tw / 2, yy - 9, tw, 18, 9); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#3e2723'; ctx.fillText(label, x, yy + 0.5);
+      }
+      ctx.restore();
+    });
+  },
   // ⚒️ 앞마당 일꾼: 나무 받침 위에서 쉬지 않고 일한다 (두더지 망치질 / 여우 마법 / 공룡 쇳물 젓기)
   drawCrew(c, w, time) {
     const x = w.x, y = w.y, I = TileArt.img, sheet = NpcArt.get(w.id);
@@ -14080,7 +14230,7 @@ const Game = {
     this.updateFish(dt);
     this.updatePlanting(dt);
     this.checkStation();
-    Town.check(); this.renderAction();
+    FarmDog.update(dt); Town.check(); this.renderAction();
     Monsters.touch();
     if (this.state !== 'play') return; // 다쳐서 기절했을 수 있다
     const onDoor = World.tileAtPx(Player.x, Player.y) === TILE.DOOR;
@@ -14258,6 +14408,7 @@ const Game = {
     if (Cinema.inSite(tx, ty) || Cinema.inSite(tx, ty - 1) || Cinema.inSite(tx, ty - 2)) return false; // 🎬 영화관 문과 그 앞
     if (tx === World.door.x && ty > World.door.y && ty <= World.door.y + 4) return false;
     if (Crew.taken(tx, ty)) return false; // ⚒️ 대장간 앞마당
+    { const g = FarmDog.tile(); if (g.x === tx && g.y === ty) return false; } // 🐶 농부가 선 자리
     const x0 = tx * T, y0 = ty * T;
     const overlaps = (x, y, r) => x + r > x0 && x - r < x0 + T && y + r > y0 && y - r < y0 + T;
     const pr = CONFIG.PLAYER_RADIUS * T;
