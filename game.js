@@ -528,7 +528,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 204;
+const GAME_V = 205;
 const ART_V = 202; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -2322,7 +2322,15 @@ const CROPS = { carrot: { plant: TILE.CARROT_PLANT, ripe: TILE.CARROT_RIPE }, ap
 const RIPE = new Set(Object.values(CROPS).map(c => c.ripe));
 const CROP_TILES = new Set(Object.values(CROPS).flatMap(c => [c.plant, c.ripe]));
 const CROP_FIRST = 180, CROP_EVERY = 300; // 심고(나고) 처음 옆에 하나 늘 때까지 / 그다음 (초). 한 포기마다 옆 8칸 가운데 빈칸 하나에
+// 👪 마을 동물 가족이 저절로 늘어난 작물을 먹는다 (직접 심은 것은 안 먹는다). KEEP 포기는 남기고, 먹은 자리는 REST 초 동안 안 난다
+const CROP_KEEP = 20, CROP_REST = 600;
 const Farm = {
+  rest: new Map(), // 동물이 먹고 간 칸 → 다시 날 수 있는 시각 (서버 · 혼자)
+  ripe() {
+    const h = World.house, F = FARM_FIELD, out = [];
+    if (h.x) for (let y = h.y + F.y; y < h.y + F.y + F.h; y++) for (let x = h.x + F.x; x < h.x + F.x + F.w; x++) if (RIPE.has(World.tile(x, y))) out.push({ x, y, i: y * World.w + x });
+    return out;
+  },
   at: new Map(), // 심은 칸 → 다음에 늘어날 시각 (서버 · 혼자 할 때만 쓴다)
   // 밭이면 가장자리까지 거리 { l, t, r, b }
   field(x, y) {
@@ -2340,12 +2348,13 @@ const Farm = {
       if (!this.at.has(i)) this.at.set(i, now + CROP_FIRST * 1000);
       if (now < this.at.get(i)) continue;
       const near = [];
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (this.free(x + dx, y + dy)) near.push((y + dy) * World.w + x + dx);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (this.free(x + dx, y + dy) && !(this.rest.get((y + dy) * World.w + x + dx) > now)) near.push((y + dy) * World.w + x + dx);
       if (!near.length) { this.at.set(i, now + 10000); continue; } // 옆이 꽉 찼다: 거두면 다시
       this.at.set(i, now + CROP_EVERY * 1000);
       Multi.editTile(near[Math.floor(Math.random() * near.length)], TILE.GRASS, crop.ripe);
     }
     for (const i of this.at.keys()) if (!live.has(i)) this.at.delete(i);
+    for (const [i, t] of this.rest) if (t <= now) this.rest.delete(i);
   },
 };
 // 🐶 농부 보더콜리: 밭을 걸어 다니며 잡초 뽑기 · 돌멩이 골라 밖으로 던지기 · 물 주기. 그림뿐이라 밭의 칸은 안 바꾼다.
@@ -8200,6 +8209,8 @@ const Family = {
     // 🌙 습격 몹이 가까우면 도망
     const foe = Monsters.nearest(m, Monsters.list.filter(o => o.raid));
     if (foe && foe.d < CONFIG.FLEE_RANGE * T && foe.d > 1) { m.route = null; return { x: -foe.dx / foe.d * sp, y: -foe.dy / foe.d * sp }; }
+    const bite = this.munch(m, dt);
+    if (bite) return bite;
     if (m.kid) {
       // 🍼 다른 집 아기를 만나면 잠깐 술래잡기
       m.playCd = Math.max(0, (m.playCd || 0) - dt);
@@ -8237,13 +8248,40 @@ const Family = {
       if ((m.stayT = (m.stayT || 0) - dt) > 0) { m.route = null; return Monsters.wander(m, dt, 0.25); }
       if (!m.trip || (m.tripT = (m.tripT || 0) - dt) <= 0) { m.trip = this.spot(m); m.tripT = 60; m.route = null; }
       if (m.trip) {
-        if (Math.hypot((m.trip.x + 0.5) * T - m.x, (m.trip.y + 0.5) * T - m.y) < T * 1.2) { m.trip = null; m.stayT = randFloat(5, 12); m.route = null; return { x: 0, y: 0 }; }
+        if (Math.hypot((m.trip.x + 0.5) * T - m.x, (m.trip.y + 0.5) * T - m.y) < T * 1.2) { m.stayT = m.trip.farm ? randFloat(25, 40) : randFloat(5, 12); m.trip = null; m.route = null; return { x: 0, y: 0 }; }
         const v = Monsters.petWalk(m, dt, m.trip);
         return { x: v.x * 0.45, y: v.y * 0.45 }; // 천천히 (아기가 따라오게)
       }
     }
     m.route = null;
     return Monsters.wander(m, dt, 0.35);
+  },
+  // 🥕 밭이 가까우면 저절로 난 작물을 하나 골라 걸어가서 오물오물 먹는다. 많을수록 자주 먹고, CROP_KEEP 포기는 남긴다
+  munch(m, dt) {
+    const now = performance.now();
+    if (m.crop) {
+      const g = m.crop, tt = World.tile(g.x, g.y), dx = (g.x + 0.5) * T - m.x, dy = (g.y + 0.6) * T - m.y;
+      if (!RIPE.has(tt) || (m.cropT -= dt) <= 0) { m.crop = null; m.chew = 0; m.route = null; m.fullT = now + 4000; return null; } // 누가 거뒀거나 못 가는 곳: 그만
+      if (!m.chew && Math.hypot(dx, dy) > T * 0.5) { const v = Monsters.petWalk(m, dt, g); return { x: v.x * 0.45, y: v.y * 0.45 }; }
+      if (!m.chew) { m.chew = 2.6; m.route = null; }
+      if (Math.floor(m.chew / 0.65) !== Math.floor((m.chew - dt) / 0.65)) { m.hopT = 0.25; Monsters.emote(m, tt === TILE.CARROT_RIPE ? '🥕' : '🍎', 0.8); }
+      if ((m.chew -= dt) <= 0) {
+        const n = Farm.ripe().length;
+        m.crop = null; m.chew = 0;
+        m.fullT = now + (n > 60 ? 7 : n > 40 ? 14 : 40) * 1000;
+        if (n > CROP_KEEP) { Farm.rest.set(g.i, Date.now() + CROP_REST * 1000); Multi.editTile(g.i, tt, TILE.GRASS); Monsters.emote(m, '😋', 1.4); }
+      }
+      return { x: 0, y: 0 };
+    }
+    if (now < (m.fullT || 0) || (m.lookT = (m.lookT || 0) - dt) > 0) return null;
+    m.lookT = 1;
+    const R = Farm.ripe();
+    if (R.length <= CROP_KEEP) return null;
+    const d = g => Math.hypot((g.x + 0.5) * T - m.x, (g.y + 0.6) * T - m.y);
+    const g = R.filter(g => d(g) < 7 * T && !Monsters.list.some(o => o !== m && o.crop && o.crop.i === g.i)).sort((a, b) => d(a) - d(b))[0];
+    if (!g) return null;
+    m.crop = g; m.cropT = 14; m.chew = 0; m.route = null; m.pal = null;
+    return { x: 0, y: 0 };
   },
   // 🗺️ 마을에서 갈 곳 하나 (설 수 있는 마을 칸, 지금 자리에서 8칸 넘게 떨어진 곳)
   spot(m) {
@@ -8255,6 +8293,9 @@ const Family = {
         if (World.stageAt(x, y) === MAP.VILLAGE && World.region(x, y) === REGION.VILLAGE && World.canStand(x * T + T / 2, y * T + T / 2, r)) this.spots.push({ x, y });
       }
     }
+    // 🥕 밭이 무성하면 밭으로 자주 간다
+    const R = Farm.ripe();
+    if (R.length > CROP_KEEP && Math.random() < (R.length > 40 ? 0.75 : 0.4)) { const g = R[Math.floor(Math.random() * R.length)]; return { x: g.x, y: g.y, farm: true }; }
     const mx = m.x / T, my = m.y / T;
     for (let n = 0; n < 20 && this.spots.length; n++) {
       const c = this.spots[Math.floor(Math.random() * this.spots.length)];
