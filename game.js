@@ -528,7 +528,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 203;
+const GAME_V = 204;
 const ART_V = 202; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -10204,7 +10204,6 @@ const Cinema = {
 const TANK_MAX = { fish: 30, shell: 30 };
 const AQ_KINDS = { fish: 8, shell: 8 }; // 그림 종류 (sprites/aqua/fish.webp 4x2 칸, shell.webp 도 4x2 칸, 물고기는 왼쪽을 본다)
 const AQ_SIZE = [0.15, 0.2, 0.18, 0.18, 0.21, 0.23, 0.13, 0.25]; // 종류마다 몸길이 (수조 높이의 몇 배)
-const FISH_ICON_DIR = 1; // 🐟 아이템 그림이 왼쪽을 보면 1, 오른쪽이면 -1
 const Aquarium = {
   on: false, img: {}, born: {}, last: {}, me: null, say: '', sayT: 0,
   count(k) { return clamp(Town.have('tank', k), 0, TANK_MAX[k]); },
@@ -10288,7 +10287,7 @@ const Aquarium = {
   packet() { return this.on && this.me ? [Math.round(this.me.x / this.scene().wall * 1000), Math.round(this.me.y), DIRS.indexOf(this.me.dir), this.me.moving ? 1 : 0] : 0; },
   read(p, d) {
     if (!Array.isArray(d)) { p.aq = null; return; }
-    const old = p.aq, q = { x: clamp(Number(d[0]) || 0, -1000, 1000) / 1000, y: clamp(Number(d[1]) || 0, 0, 900), dir: DIRS[d[2]] || 'up', moving: !!d[3], walkT: old ? old.walkT : 0 };
+    const old = p.aq, q = { x: clamp(Number(d[0]) || 0, -1400, 1400) / 1000, y: clamp(Number(d[1]) || 0, 0, 900), dir: DIRS[d[2]] || 'up', moving: !!d[3], walkT: old ? old.walkT : 0 };
     q.sx = old ? old.sx : q.x; q.sy = old ? old.sy : q.y;
     p.aq = q;
   },
@@ -10484,7 +10483,7 @@ const Aquarium = {
         const b = e.target.closest('[data-k]');
         if (b) this.put(b.dataset.k); else if (e.target.closest('.cine-out')) finish();
       });
-      cv.addEventListener('pointerdown', e => { e.preventDefault(); const s = this.scene(); go = { x: clamp((e.clientX - innerWidth / 2) / s.k, -s.wall, s.wall), y: clamp(e.clientY / s.k, s.H - 74, s.H - 12) }; });
+      cv.addEventListener('pointerdown', e => { e.preventDefault(); const s = this.scene(); const x = (e.clientX - innerWidth / 2) / s.k; go = { x: Math.abs(x) > s.half - 56 ? Math.sign(x) * (s.half + 60) : x, y: clamp(e.clientY / s.k, s.H - 74, s.H - 12) }; });
       const frame = now => {
         raf = requestAnimationFrame(frame);
         const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -10496,7 +10495,8 @@ const Aquarium = {
           const d = Math.hypot(vx, vy);
           me.moving = d > 0;
           if (d) { me.x += vx / d * 185 * dt; me.y += vy / d * 185 * dt; me.walkT += dt; me.dir = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : vy > 0 ? 'down' : 'up'; }
-          me.x = clamp(me.x, -s.wall, s.wall); me.y = clamp(me.y, s.H - 74, s.H - 12);
+          me.y = clamp(me.y, s.H - 74, s.H - 12);
+          if (Math.abs(me.x) > s.half + 26) { finish(); return; } // 왼쪽 · 오른쪽 끝으로 걸어 나가면 다시 섬마을 (영화관처럼)
           for (const p of this.friends()) { const q = p.aq, k = Math.min(1, dt * 10); q.sx += (q.x - q.sx) * k; q.sy += (q.y - q.sy) * k; if (q.moving) q.walkT += dt; }
           this.track(); this.buttons();
           if (this.sayT && now > this.sayT) { this.sayT = 0; el.querySelector('.aq-say').classList.remove('on'); }
@@ -10532,6 +10532,15 @@ const Aquarium = {
     c.font = `900 19px ${FONT_UI}`; c.textAlign = 'left'; c.textBaseline = 'middle';
     const tw = c.measureText(say).width + 26; c.fillStyle = 'rgba(3,18,32,.62)'; c.beginPath(); c.roundRect(g.x + 12, g.y + 12, tw, 34, 17); c.fill();
     c.fillStyle = '#e3f6ff'; c.fillText(say, g.x + 25, g.y + 30); c.textBaseline = 'alphabetic';
+    // 양쪽 끝: 걸어 나가는 길 🏝️
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const d of [-1, 1]) {
+      const x = d * (s.half - 32 + Math.sin(performance.now() / 350) * 2.5), y = by - 34;
+      c.fillStyle = 'rgba(3,18,32,.62)'; c.beginPath(); c.arc(x, y, 21, 0, 7); c.fill();
+      c.font = `20px ${FONT_EMOJI}`; c.fillStyle = '#fff'; c.fillText('🏝️', x - d * 3, y + 1);
+      c.beginPath(); c.moveTo(x + d * 20, y); c.lineTo(x + d * 12, y - 6); c.lineTo(x + d * 12, y + 6); c.fill();
+    }
+    c.textBaseline = 'alphabetic';
     // 수조 앞을 지나가는 사람들
     const D = this.friends().map(p => ({ x: p.aq.sx * s.wall, y: clamp(p.aq.sy, s.H - 74, s.H - 12), e: p.aq, look: Multi.peerLook(p), wear: p.wear || [], name: p.name }));
     D.push({ x: this.me.x, y: this.me.y, e: this.me, look: Multi.myLook(), wear: wornList(Game.equip), name: Game.playerName, me: true });
@@ -12621,60 +12630,82 @@ const Render = {
     }
     c.restore();
   },
-  // 🐠 섬마을 큰 어항: 넣은 만큼 🐟 🐚 아이템 그림이 헤엄친다 (자리는 Aquarium 과 같다)
+  // 어항에 쓰는 작은 그림: 수족관 안과 같은 그림을 미리 줄여 둔다 (작게 그려도 깨지지 않고 가볍다)
+  tankArt() {
+    const I = Aquarium.img, A = this.tankPics || (this.tankPics = {}), now = performance.now();
+    if (!Aquarium.loading && now > (this.tankTry || 0)) { this.tankTry = now + 15000; Aquarium.load(); }
+    const make = (w, h, fn) => { const v = document.createElement('canvas'); v.width = w; v.height = h; const q = v.getContext('2d'); q.imageSmoothingQuality = 'high'; fn(q); return v; };
+    for (const n of ['fish', 'shell']) if (!A[n] && I[n]) A[n] = make(512, 256, q => q.drawImage(I[n], 0, 0, 512, 256));
+    // 배경: 양옆 산호는 그대로, 가운데 물만 늘린다
+    if (!A.bg && I.bg) A.bg = make(690, 264, q => { const g = I.bg, W = g.width, H = g.height, e = Math.round(W * 0.36), d = Math.round(264 * e / H); q.drawImage(g, 0, 0, e, H, 0, 0, d, 264); q.drawImage(g, W - e, 0, e, H, 690 - d, 0, d, 264); q.drawImage(g, e, 0, W - e * 2, H, d, 0, 690 - d * 2, 264); });
+    return A;
+  },
+  // 🐠 섬마을 큰 어항: 둥근 유리 수조. 넣은 만큼 수족관 안과 같은 물고기 · 조개가 같은 자리에 보인다
   drawTank(c, k, time) {
-    const x = k.x * T + 2, w = k.w * T - 4, by = (k.y + k.h) * T - 2, base = 20, gh = 88, gy = by - base - gh, gx = x + 5, gw = w - 10, O = '#4a2c1a', t = Aquarium.now();
+    const x = k.x * T + 2, w = k.w * T - 4, by = (k.y + k.h) * T - 4, cx = x + w / 2, rx = w / 2 - 8, ry = 13, base = 25, gh = 88, bot = by - base - 5, top = bot - gh, O = '#4a2c1a', t = Aquarium.now(), A = this.tankArt(), TAU = Math.PI * 2;
     if (!Aquarium.on) Aquarium.track();
+    // 둥근 통 옆면 (위 · 아래가 타원)
+    const drum = (y0, y1, a, b) => { c.beginPath(); c.moveTo(cx - a, y0); c.lineTo(cx - a, y1); c.ellipse(cx, y1, a, b, 0, Math.PI, 0, true); c.lineTo(cx + a, y0); c.ellipse(cx, y0, a, b, 0, 0, Math.PI, false); c.closePath(); };
+    let g;
     c.save();
-    c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(x + w / 2, by - 1, w * 0.53, 9, 0, 0, Math.PI * 2); c.fill();
-    // 받침: 돌 + 조개 장식
-    let g = c.createLinearGradient(0, by - base, 0, by); g.addColorStop(0, '#f3dcae'); g.addColorStop(1, '#c79a5f');
-    c.fillStyle = g; c.strokeStyle = O; c.lineWidth = 2; c.beginPath(); c.roundRect(x - 1, by - base - 2, w + 2, base + 2, 5); c.fill(); c.stroke();
-    c.strokeStyle = 'rgba(120,75,35,.45)'; c.lineWidth = 1.2; c.beginPath(); for (let n = 1; n < 6; n++) { const xx = x + w * n / 6; c.moveTo(xx, by - base + 3); c.lineTo(xx, by - 3); } c.stroke();
-    // 물
-    c.save(); c.beginPath(); c.roundRect(gx, gy, gw, gh, 5); c.clip();
-    g = c.createLinearGradient(0, gy, 0, gy + gh); g.addColorStop(0, '#a6ecff'); g.addColorStop(0.45, '#4cc3ee'); g.addColorStop(1, '#1b86c8');
-    c.fillStyle = g; c.fillRect(gx, gy, gw, gh);
-    c.fillStyle = 'rgba(255,255,255,.13)'; for (let n = 0; n < 4; n++) { const a = gx + gw * (0.1 + n * 0.25) + Math.sin(time * 0.5 + n * 2) * 6; c.beginPath(); c.moveTo(a, gy); c.lineTo(a + 12, gy); c.lineTo(a - 4, gy + gh); c.lineTo(a - 24, gy + gh); c.fill(); }
-    // 산호 (양옆) · 물풀
-    const branch = (bx, y, len, a, d, col) => { const ex = bx + Math.sin(a) * len, ey = y - Math.cos(a) * len; c.strokeStyle = col; c.lineWidth = d * 1.5 + 1.2; c.beginPath(); c.moveTo(bx, y); c.lineTo(ex, ey); c.stroke(); if (d > 0) { branch(ex, ey, len * 0.74, a - 0.5, d - 1, col); branch(ex, ey, len * 0.7, a + 0.45, d - 1, col); } };
-    c.lineCap = 'round';
-    const fl = gy + gh - 12;
-    for (const [bx, ln, dk, lt] of [[gx + 15, 11, '#c2305f', '#ff6f9c'], [gx + gw - 15, 12, '#d9621e', '#ffa04d'], [gx + gw - 34, 8, '#7b3fb0', '#c58cf0']]) { branch(bx, fl + 3, ln, 0, 2, dk); c.save(); c.translate(-0.9, -0.9); c.globalAlpha = 0.8; branch(bx, fl + 3, ln, 0, 2, lt); c.restore(); }
-    for (let n = 0; n < 5; n++) { const bx = gx + 30 + n * 4, sw = Math.sin(time * 1.3 + n) * 4; c.strokeStyle = n % 2 ? '#2e9d57' : '#5fcf7c'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(bx, fl + 4); c.quadraticCurveTo(bx - sw * 0.6, fl - 12, bx + sw, fl - 20 - (n % 3) * 6); c.stroke(); }
-    c.fillStyle = '#f6e0a6'; c.beginPath(); c.moveTo(gx, gy + gh); c.lineTo(gx, fl); for (let n = 0; n <= 8; n++) c.lineTo(gx + gw * n / 8, fl + Math.sin(n * 1.9) * 2); c.lineTo(gx + gw, gy + gh); c.fill();
-    // 🐚 조개 · 🐟 물고기: 가방에서 보던 그림 그대로
-    const L = [], pf = itemPic('FISH'), ps = itemPic('SHELL');
-    for (let i = 0; i < Aquarium.count('shell'); i++) { const q = Aquarium.rest(i), yy = fl + 9 - q.z * 9; L.push({ z: q.z + 0.5, p: ps, x: q.x, y: (gy - 8) * (1 - q.k) + yy * q.k - 5, s: 13, m: i % 2 ? -1 : 1, e: '🐚', a: 0 }); }
-    for (let i = 0; i < Aquarium.count('fish'); i++) { const q = Aquarium.swim(i, t); L.push({ z: q.z, p: pf, x: q.x, y: gy + 4 + q.y * (gh - 14), s: 21 - q.z * 6, m: Math.cos(q.yaw) >= 0 ? 1 : -1, e: '🐟', a: Math.sin(time * 6 + i) * 0.07 }); }
-    for (const o of L.sort((a, b) => b.z - a.z)) {
-      c.save(); c.translate(gx + 10 + o.x * (gw - 20), o.y); c.rotate(o.a); c.scale(o.m * FISH_ICON_DIR, 1);
-      if (o.p.ok) c.drawImage(o.p.canvas, -o.s / 2, -o.s / 2, o.s, o.s); else { c.font = `${o.s * 0.8}px ${FONT_EMOJI}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#000'; c.fillText(o.e, 0, 0); }
+    c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.ellipse(cx + 4, by - 2, w * 0.53, 17, 0, 0, TAU); c.fill();
+    // 받침: 둥근 돌
+    const br = w / 2 + 1, b1 = by - 10, b0 = b1 - base + 8;
+    g = c.createLinearGradient(cx - br, 0, cx + br, 0); g.addColorStop(0, '#a88f72'); g.addColorStop(0.3, '#f1e2c6'); g.addColorStop(0.62, '#dcc7a3'); g.addColorStop(1, '#8f775c');
+    c.fillStyle = g; c.strokeStyle = O; c.lineWidth = 2; c.beginPath(); c.moveTo(cx - br, b0); c.lineTo(cx - br, b1); c.ellipse(cx, b1, br, 13, 0, Math.PI, 0, true); c.lineTo(cx + br, b0); c.fill(); c.stroke();
+    c.strokeStyle = 'rgba(100,70,45,.4)'; c.lineWidth = 1.2; c.beginPath(); for (let n = 1; n < 10; n++) { const a = Math.PI * n / 10, xx = cx - Math.cos(a) * br, dy = Math.sin(a) * 13; c.moveTo(xx, b0 + dy + 1); c.lineTo(xx, b1 + dy - 1); } c.stroke();
+    g = c.createLinearGradient(cx - br, 0, cx + br, 0); g.addColorStop(0, '#cdb896'); g.addColorStop(0.35, '#fff6e2'); g.addColorStop(1, '#b89f7d');
+    c.fillStyle = g; c.lineWidth = 2; c.beginPath(); c.ellipse(cx, b0, br, 15, 0, 0, TAU); c.fill(); c.stroke();
+    // 물속
+    c.save(); drum(top, bot, rx, ry); c.clip();
+    g = c.createLinearGradient(0, top, 0, bot + ry); g.addColorStop(0, '#2fb4ea'); g.addColorStop(0.7, '#0b5fb0'); g.addColorStop(1, '#cfe4ee');
+    c.fillStyle = g; c.fillRect(cx - rx, top, rx * 2, gh + ry);
+    if (A.bg) c.drawImage(A.bg, cx - rx - 2, top + 2, rx * 2 + 4, gh + ry - 2);
+    c.fillStyle = 'rgba(190,240,255,.1)'; for (let n = 0; n < 4; n++) { const a = cx + rx * (-0.7 + n * 0.42) + Math.sin(time * 0.5 + n * 2) * 7; c.beginPath(); c.moveTo(a, top); c.lineTo(a + 13, top); c.lineTo(a - 6, bot); c.lineTo(a - 32, bot); c.fill(); }
+    // 🐚 · 🐟 (뒤에서 앞으로)
+    const L = Aquarium.things(t).filter(o => o.k !== 'reef'), y0 = top + ry - 1, hh = bot + ry - y0;
+    for (const o of L) {
+      const fish = o.k === 'fish', pic = A[o.k], sz = o.size * hh * (fish ? 1.12 : 1.35), cs = Math.cos(o.yaw || 0), xx = cx + (o.x - 0.5) * (rx * 2 - 22);
+      const yy = fish ? y0 + o.y * hh : y0 + o.y * hh - sz / 2 - 13 * (1 - Math.sqrt(Math.max(0, 1 - ((xx - cx) / rx) ** 2)));
+      c.save(); c.translate(xx, yy);
+      if (fish) { c.rotate(Math.sin(time * 5 + o.i) * 0.05); c.scale((cs < 0 ? -1 : 1) * Math.max(0.3, Math.abs(cs)), 1); c.globalAlpha = 1 - o.z * 0.25; }
+      if (pic) c.drawImage(pic, (o.s % 4) * 128, (o.s >> 2) * 128, 128, 128, -sz / 2, -sz / 2, sz, sz);
+      else { const p = itemPic(fish ? 'FISH' : 'SHELL'); if (p.ok) c.drawImage(p.canvas, -sz / 2, -sz / 2, sz, sz); }
       c.restore();
     }
-    for (let n = 0; n < 9; n++) { const f = (time * (0.16 + n * 0.013) + n * 0.37) % 1; c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.arc(gx + (n % 2 ? 24 : gw - 24) + Math.sin(time * 2 + n) * 3, fl - f * (gh - 14), 0.9 + (n % 3) * 0.6, 0, Math.PI * 2); c.fill(); }
-    c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(gx, gy + 3 + Math.sin(time * 2) * 0.6, gw, 1.4);
-    c.fillStyle = 'rgba(255,255,255,.17)'; for (const [a, b] of [[0.06, 0.09], [0.18, 0.03], [0.8, 0.05]]) { c.beginPath(); c.moveTo(gx + gw * a + 14, gy); c.lineTo(gx + gw * (a + b) + 14, gy); c.lineTo(gx + gw * (a + b) - 14, gy + gh); c.lineTo(gx + gw * a - 14, gy + gh); c.fill(); }
+    for (let n = 0; n < 9; n++) { const f = (time * (0.16 + n * 0.013) + n * 0.37) % 1; c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.arc(cx + (n % 2 ? -1 : 1) * (rx - 26) + Math.sin(time * 2 + n) * 3, bot - 4 - f * (gh - 14), 0.8 + (n % 3) * 0.5, 0, TAU); c.fill(); }
+    // 둥근 유리: 양옆은 어둡고 왼쪽에 반짝
+    g = c.createLinearGradient(cx - rx, 0, cx + rx, 0); g.addColorStop(0, 'rgba(3,35,75,.6)'); g.addColorStop(0.1, 'rgba(3,35,75,.12)'); g.addColorStop(0.2, 'rgba(3,35,75,0)'); g.addColorStop(0.82, 'rgba(3,35,75,0)'); g.addColorStop(0.92, 'rgba(3,35,75,.15)'); g.addColorStop(1, 'rgba(3,35,75,.65)');
+    c.fillStyle = g; c.fillRect(cx - rx, top, rx * 2, gh + ry);
     c.restore();
-    // 유리 테두리 + 나무 틀
-    c.strokeStyle = O; c.lineWidth = 5; c.beginPath(); c.roundRect(gx - 1, gy - 1, gw + 2, gh + 2, 6); c.stroke();
-    c.strokeStyle = '#d99a5b'; c.lineWidth = 2.4; c.stroke();
-    g = c.createLinearGradient(0, gy - 11, 0, gy + 1); g.addColorStop(0, '#e9b071'); g.addColorStop(1, '#a9652f');
-    c.fillStyle = g; c.strokeStyle = O; c.lineWidth = 2; c.beginPath(); c.roundRect(x - 3, gy - 10, w + 6, 11, 4); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.34)'; c.beginPath(); c.roundRect(cx - rx + 11, top + 17, 5, gh - 26, 2.5); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.2)'; c.beginPath(); c.roundRect(cx - rx + 20, top + 21, 2.4, gh - 46, 1.2); c.fill();
+    c.strokeStyle = O; c.lineWidth = 2; drum(top, bot, rx, ry); c.stroke();
+    // 아래 테두리 (금빛)
+    for (const [lw, col] of [[6, O], [3, '#e0b45c']]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.ellipse(cx, bot, rx, ry, 0, 0, Math.PI); c.stroke(); }
+    // 물 위: 찰랑이는 수면
+    g = c.createLinearGradient(0, top - ry, 0, top + ry); g.addColorStop(0, '#2b9fd6'); g.addColorStop(1, '#9be9ff');
+    c.fillStyle = g; c.beginPath(); c.ellipse(cx, top, rx, ry, 0, 0, TAU); c.fill();
+    c.save(); c.clip(); c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1.3;
+    for (let n = 0; n < 3; n++) { const f = (time * 0.22 + n / 3) % 1; c.globalAlpha = 1 - f; c.beginPath(); c.ellipse(cx + (n - 1) * rx * 0.45, top + (n % 2) * 3 - 1, 6 + f * 42, 1.5 + f * 7, 0, 0, TAU); c.stroke(); }
     c.restore();
-    this.later(ctx => { // 받침돌에 몇 마리인지
-      const say = `🐟 ${Aquarium.count('fish')}  🐚 ${Aquarium.count('shell')}`, yy = by - base / 2;
-      ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `900 11px ${FONT_UI}`;
-      for (const xx of [x + 40, x + w - 40]) { ctx.fillStyle = 'rgba(62,39,35,.82)'; ctx.beginPath(); ctx.roundRect(xx - 37, yy - 8, 74, 16, 8); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(say, xx, yy + 0.5); }
-      ctx.restore();
+    for (const [lw, col] of [[8, O], [5, '#d9a441'], [1.6, '#ffe9a8']]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.ellipse(cx, top - (lw < 2 ? 1 : 0), rx + 1, ry + 1, 0, 0, TAU); c.stroke(); }
+    c.restore();
+    // 받침 오른쪽의 작은 나무 팻말: 몇 마리인지 (한 번만)
+    this.later(ctx => {
+      const say = `🐟${Aquarium.count('fish')} 🐚${Aquarium.count('shell')}`, py = by - 12;
+      ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `900 10px ${FONT_UI}`;
+      const tw = ctx.measureText(say).width + 11, px = x + w - 3 - tw / 2;
+      ctx.fillStyle = '#8a5a33'; ctx.strokeStyle = O; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.roundRect(px - tw / 2, py - 8, tw, 16, 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.fillRect(px - tw / 2 + 3, py - 6.4, tw - 6, 1.8);
+      ctx.fillStyle = '#fff8e1'; ctx.fillText(say, px, py + 0.5); ctx.restore();
     });
     this.later(ctx => {
       ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const cx = x + w / 2;
       if (Town.near === k) {
         const label = document.body.classList.contains('touch') ? tr('✋ 누르기', '✋ Tap') : tr('✋ Space', '✋ Space');
         ctx.font = `900 11px ${FONT_UI}`;
-        const tw = ctx.measureText(label).width + 12, yy = Math.max(gy + 14, this.camY + 74) - Math.abs(Math.sin(time * 4)) * 2;
+        const tw = ctx.measureText(label).width + 12, yy = Math.max(top + 24, this.camY + 74) - Math.abs(Math.sin(time * 4)) * 2;
         ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.strokeStyle = '#5d4037'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.roundRect(cx - tw / 2, yy - 9, tw, 18, 9); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#3e2723'; ctx.fillText(label, cx, yy + 0.5);
