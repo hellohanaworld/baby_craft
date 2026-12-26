@@ -166,8 +166,8 @@ const ITEMS = {
   bridge:  { emoji: '🌉', ko: '다리',   en: 'bridge',  kind: 'block', tile: 'BRIDGE',  weight: 0 }, // 물/낭떠러지/바다 위에만 놓는다
   torch:   { emoji: '🔥', ko: '횃불',   en: 'torch',   kind: 'block', tile: 'TORCH',   weight: 0 }, // 둘레에 몬스터가 못 온다
   fence:   { emoji: '🌵', ko: '가시 울타리', en: 'spike fence', kind: 'block', tile: 'THORN', weight: 0 },
-  tower:   { emoji: '🏹', ko: '망루', en: 'watchtower', kind: 'block', tile: 'TOWER', icon: 'TOWER', weight: 0 }, // 🌙 4부: 저절로 화살
-  snare:   { emoji: '🪤', ko: '덫',   en: 'snare',      kind: 'block', tile: 'SNARE', icon: 'SNARE', weight: 0 }, // 밟으면 다치고 느려진다 // 막고, 부딪친 사나운 동물은 따끔
+  tower:   { emoji: '🏹', ko: '망루', en: 'watchtower', kind: 'block', tile: 'TOWER', icon: 'TOWER', weight: 0 }, // 저절로 화살 (v198 부터 못 만든다. 마을 문 앞 것과 이미 가진 것만)
+  snare:   { emoji: '🪤', ko: '덫',   en: 'snare',      kind: 'block', tile: 'SNARE', icon: 'SNARE', weight: 0 }, // 밟으면 다치고 느려진다 (v198 부터 못 만든다) // 막고, 부딪친 사나운 동물은 따끔
   // 맵에 떠 있는 ❤️ (HEART_COUNT 개). 다쳤을 때만 주워서 바로 먹는다 (가방에 넣지 않는다)
   heart:   { emoji: '❤️', ko: '하트',   en: 'heart',   kind: 'heart', weight: 0, icon: 'HEART' },
 };
@@ -204,8 +204,6 @@ const RECIPES = [
   { result: 'bridge', needs: { wood: 1 }, count: 2 },
   { result: 'torch',  needs: { wood: 1, stone: 1 }, count: 2 },
   { result: 'fence',  needs: { thorn: 2, wood: 1 }, count: 2 },
-  { result: 'tower',  needs: { wood: 6, stone: 4, string: 2 } },
-  { result: 'snare',  needs: { string: 2, wood: 1 }, count: 2 },
   // 🍲 화덕 (이 차례대로 4칸씩 두 줄): HP · MP · 큰 HP · 큰 MP / 눈알 · 사탕 · 토끼 · 사자
   { result: 'redpot',    needs: { apple: 1, honey: 1 }, count: 1 },
   { result: 'mppot',     needs: { flower: 2, honey: 1 }, count: 1 },
@@ -234,7 +232,7 @@ const recipeGroup = r => {
 };
 
 // 지도 네 구역 (집은 가운데, 경계는 구불구불하게 이어진다). 구역마다 땅 색과 사는 동물이 다르다
-const REGION = { FOREST: 0, LAKE: 1, SWAMP: 2, MEADOW: 3, CLOVER: 4, MAZE: 5, JUNGLE: 6, CANYON: 7, SEA: 8, VILLAGE: 9, ISLE: 10 };
+const REGION = { FOREST: 0, LAKE: 1, SWAMP: 2, MEADOW: 3, CLOVER: 4, MAZE: 5, JUNGLE: 6, CANYON: 7, SEA: 8, VILLAGE: 9, ISLE: 10, CINE: 11 };
 // 미로 탄 구역 (3탄 ~ 6탄)
 const MAZE_REGIONS = new Set([REGION.MAZE, REGION.JUNGLE, REGION.CANYON, REGION.SEA]);
 // 어두운 구역: 🍄 늪, 🧭 절벽 미로 (내 둘레와 🔥 횃불 둘레만 밝다)
@@ -251,6 +249,7 @@ const REGIONS = [
   { emoji: '🌊', ko: '바다 미로', en: 'Sea Maze' },     // 6탄: 섬과 다리. 끊어진 다리는 🌉 다리를 놓아서 건넌다
   { emoji: '🏘️', ko: '마을',     en: 'Village' },     // 가운데: 건물과 마을 사람. 사냥 몬스터도 밤도 습격도 없다
   { emoji: '🏝️', ko: '섬마을',   en: 'Island Village' }, // 바다 미로 끝에서 ⛵ 배로. 쉬는 곳 (몬스터 · 밤 · 습격 없음)
+  { emoji: '🎬', ko: '영화관',   en: 'Cinema' }, // 마을 서문 밖. 가운데에 영화관 (몬스터 · 밤 · 습격 없음)
 ];
 // 구역 색감 (soft-light 로 얹는 색 r, g, b, 세기): 숲은 깊은 초록, 호수는 맑은 파랑, 늪은 보라, 초원은 따뜻한 햇살,
 // 절벽은 흙빛, 정글은 눅눅한 초록, 골짜기는 노을, 바다는 청록
@@ -259,7 +258,7 @@ const REGION_GRADE = {
   [REGION.FOREST]: [40, 110, 70, 0.32], [REGION.LAKE]: [130, 200, 255, 0.28], [REGION.SWAMP]: [110, 70, 150, 0.38],
   [REGION.MEADOW]: [255, 220, 120, 0.3], [REGION.CLOVER]: [210, 255, 150, 0.24], [REGION.MAZE]: [230, 170, 110, 0.26],
   [REGION.JUNGLE]: [60, 170, 100, 0.32], [REGION.CANYON]: [255, 140, 70, 0.34], [REGION.SEA]: [60, 210, 220, 0.3],
-  [REGION.VILLAGE]: [255, 226, 160, 0.24], [REGION.ISLE]: [255, 230, 150, 0.26],
+  [REGION.VILLAGE]: [255, 226, 160, 0.24], [REGION.ISLE]: [255, 230, 150, 0.26], [REGION.CINE]: [255, 226, 160, 0.24],
 };
 // 땅 색 (풀 + 점, 물, 모래, 나뭇잎). DEFAULT 는 블록 그림 같은 구역 없는 그림
 const GROUND = {
@@ -276,7 +275,7 @@ const GROUND = {
   [REGION.CANYON]: { grass: ['#d7a77a', '#c8966a', '#e6bb92'], water: ['#3b8de0', '#74b9f0'], sand: ['#e6c49b', '#d6b088', '#f0d4b0'], leaf: ['#6d7a3a', '#7d8b45', '#9aab5a'] },
   [REGION.SEA]:    { grass: ['#f0dc9c', '#e3cc86', '#f8e8b8'], water: ['#26c6da', '#80deea'], sand: ['#f0dc9c', '#e3cc86', '#f8e8b8'], leaf: ['#2e7d32', '#43a047', '#66bb6a'] },
 };
-GROUND[REGION.VILLAGE] = GROUND[REGION.MEADOW];
+GROUND[REGION.VILLAGE] = GROUND[REGION.CINE] = GROUND[REGION.MEADOW];
 GROUND[REGION.ISLE] = { ...GROUND[REGION.MEADOW], water: ['#26c6da', '#80deea'], sand: GROUND[REGION.SEA].sand };
 
 // 동물 (이름도 글자로 같이 보여준다. emoji 가 words.csv 와 같으면 잡은 뒤 그 단어 카드가 나온다)
@@ -529,7 +528,7 @@ function itemNames(def) {
 // net.js 는 한 주소로만 불러온다 (주소가 다르면 Firebase 가 두 번 시작되어 오류)
 const NET_URL = './net.js?v=36';
 // 게임 버전 (index.html 의 game.js?v= 와 같게). 서버가 방 정보에 적어 두면, 더 옛 버전 기기는 새로고침해서 새 버전으로
-const GAME_V = 197;
+const GAME_V = 198;
 const ART_V = 184; // 🎨 sprites 그림을 바꿨을 때만 올린다 (배포할 때마다 그림을 다시 받지 않게)
 
 // 지금은 모두 한 방에서 논다: ▶ 를 누르면 이 방으로 (열려 있으면 들어가고, 없으면 내가 연다).
@@ -1901,7 +1900,7 @@ const Craft = {
 const MAKE_AT = {
   make: { only: CRAFT_AT.forge, groups: ['weapon', 'wear'], n: 7, m: 2 },
   kitchen: { only: CRAFT_AT.kitchen, groups: ['food', 'potion'], n: 4, m: 2, icon: '🍲', guide: ['만들 물약이나 사탕을 선택하세요', 'Choose a potion or candy'] },
-  workshop: { only: CRAFT_AT.workshop, groups: ['block'], n: 4, m: 2, icon: '🧱', guide: ['만들 블록을 선택하세요', 'Choose a block to make'] },
+  workshop: { only: CRAFT_AT.workshop, groups: ['block'], n: 5, m: 1, icon: '🧱', guide: ['만들 블록을 선택하세요', 'Choose a block to make'] },
   station: { only: CRAFT_AT.station, groups: ['block', 'potion'], n: 4, m: 2, guide: ['만들 것을 선택하세요', 'Choose what to make'] },
 };
 const Forge = {
@@ -2106,6 +2105,7 @@ const TILE = {
   JUNGLE: 22, CHASM: 23, SEA: 24, // 4탄 동글동글 덤불 벽 / 5탄 낭떠러지 / 6탄 깊은 바다. 캘 수 없다 (낭떠러지/바다 위에는 🌉 다리를 놓는다)
   CRACK: 25, BUSH: 26, // 3탄 금 간 바위 벽 / 4탄 얇은 덤불 벽: 부수면 길이 생긴다 (미로 벽의 절반쯤)
   PORTAL: 29, // 🚪 맵 사이 문 (맵 테두리. 밟으면 이어진 맵으로)
+  CARROT_PLANT: 30, CARROT_RIPE: 31, APPLE_PLANT: 32, APPLE_RIPE: 33, // 🥕 밭: 심은 것(PLANT) 옆 빈칸에 열매(RIPE)가 생긴다 (지나갈 수 있다)
   TOWER: 27, SNARE: 28, // 🏹 망루 (가까운 사나운 동물에게 저절로 화살) / 🪤 덫 (밟은 사나운 동물이 다치고 느려진다. 한 번 쓰면 없어진다)
 };
 const BLOCKING = new Set([TILE.TOWER, TILE.TREE, TILE.WATER, TILE.ROCK, TILE.HOUSE, TILE.BRICK, TILE.TORCH, TILE.LOCK_TREE, TILE.GOLD_TREE, TILE.THORN, TILE.CLIFF, TILE.CHEST, TILE.STATION, TILE.SAPLING, TILE.JUNGLE, TILE.CHASM, TILE.SEA, TILE.CRACK, TILE.BUSH]);
@@ -2120,13 +2120,15 @@ const NO_SHADOW_ON = new Set([...ROUND_CASTERS, ...WALL_CASTERS, TILE.HOUSE, TIL
 const MINI_COLORS = ['#7ccf6f', '#2e7d32', '#3b8de0', '#e9d68f', '#8d939b', '#f48fb1', '#c0392b', '#c0392b', '#c8a06a',
   '#b5523b', '#8d5a2b', '#a0703f', '#ffb300',
   '#5fbf4f', '#5fbf4f', '#2e7d32', '#ffd54f', '#33691e', '#5d4037', '#ffb300', '#e65100', '#66bb6a',
-  '#1b5e20', '#2b1a12', '#0d47a1', '#a1907f', '#558b2f', '#8d5a2b', '#9e9e9e', '#f6d365']; // 네잎클로버는 작은 지도에서 세잎클로버와 같은 색 (찾는 재미)
+  '#1b5e20', '#2b1a12', '#0d47a1', '#a1907f', '#558b2f', '#8d5a2b', '#9e9e9e', '#f6d365', '#43a047', '#fb8c00', '#2e7d32', '#e53935']; // 네잎클로버는 작은 지도에서 세잎클로버와 같은 색 (찾는 재미)
 // 캐기: 칸 → 나오는 것, 맨손 횟수, 도구 횟수(tools 를 들었을 때), 캔 뒤 칸
 const DIG = {
   [TILE.FLOWER]: { gives: ['flower'], hand: 1 },
   [TILE.TREE]: { gives: ['wood', 'wood', 'sapling'], hand: 'TREE_HITS', tool: 1, tools: ['axe'] }, // 통나무 2 + 묘목 (심으면 다시 나무)
   [TILE.ROCK]: { gives: ['stone', 'stone'], hand: 'ROCK_HITS', tool: 'ROCK_HITS_TOOL', tools: ['axe', 'sword'] },
   [TILE.SAPLING]: { gives: ['sapling'], hand: 1 },
+  [TILE.CARROT_PLANT]: { gives: ['carrot'], hand: 3 }, [TILE.APPLE_PLANT]: { gives: ['apple'], hand: 3 }, // 심은 것을 뽑으면 심은 만큼만
+  [TILE.CARROT_RIPE]: { gives: ['carrot'], hand: 1 }, [TILE.APPLE_RIPE]: { gives: ['apple'], hand: 1 },
   [TILE.BRICK]: { gives: ['brick'], hand: 'ROCK_HITS', tool: 'ROCK_HITS_TOOL', tools: ['axe', 'sword'] },
   [TILE.GATE]: { gives: ['gate'], hand: 'TREE_HITS', tool: 1, tools: ['axe'] },
   [TILE.BRIDGE]: { gives: ['bridge'], hand: 1, after: TILE.WATER },
@@ -2147,6 +2149,7 @@ const LAND = new Set([TILE.GRASS, TILE.SAND, TILE.WATER, TILE.PATH]);
 // 땅이 바뀐 칸은 원래 맵대로 되돌린다 (땅을 캐고 놓던 때 바뀐 칸: 흙 자국, 옮긴 물/모래/풀)
 function fixLand(i, v) {
   const base = World.base[i];
+  if (base === TILE.STATION) return base; // 건물 터는 늘 건물 (옮겨 온 자리에 예전에 바뀐 칸이 남아 있어도)
   if (v === base || !LAND.has(v)) return v;
   if (v === TILE.WATER && base === TILE.BRIDGE) return v; // 다리를 캔 자리는 물
   if (v === TILE.GRASS && !LAND.has(base)) return v; // 나무/바위/꽃을 캔 자리 (원래대로 풀밭)
@@ -2202,7 +2205,7 @@ const ATK_PER_LV = 4;                               // 레벨마다 공격 +4%
 const xpNeed = lv => 20 + lv * 15;                 // 다음 레벨까지 경험치
 // 🗺️ 맵 (World.stageAt 이 돌려주는 번호). 맵마다 따로 테두리가 있고, 테두리의 🚪 문(TILE.PORTAL)으로 이어진다.
 // 위 줄(STAGE_H 위)은 아래 MAP_RECTS 자리에, 미로 4개는 예전 3탄~6탄 자리 그대로
-const MAP = { VILLAGE: 0, MEADOW: 1, FOREST: 2, LAKE: 3, SWAMP: 4, MAZE: 5, JUNGLE: 6, CANYON: 7, SEA: 8, ISLE: 9 };
+const MAP = { VILLAGE: 0, MEADOW: 1, FOREST: 2, LAKE: 3, SWAMP: 4, MAZE: 5, JUNGLE: 6, CANYON: 7, SEA: 8, ISLE: 9, CINE: 10 };
 const isMaze = st => st >= MAP.MAZE && st <= MAP.SEA; // 미로 4개는 서로 길로 이어져 있다
 const MAP_RECTS = [
   { x: 84, y: 66, w: 48, h: 36 },  // 🏘️ 마을
@@ -2212,14 +2215,15 @@ const MAP_RECTS = [
   { x: 0, y: 64, w: 80, h: 68 },   // 🍄 사냥터4 늪 (🐉 용)
 ];
 MAP_RECTS[MAP.ISLE] = { x: 0, y: CONFIG.ISLE_Y, w: 48, h: 36 }; // 🏝️ 섬마을 (미로 자리는 비워 둔다)
+MAP_RECTS[MAP.CINE] = { x: 60, y: CONFIG.ISLE_Y, w: 41, h: 29 }; // 🎬 영화관 (섬마을 줄의 빈 땅)
 const MAP_INFO = [
   ['🏘️', '마을', 'Village'], ['🌼', '초원', 'Meadow'], ['🌲', '무서운 숲', 'Dark Forest'], ['🏞️', '호수', 'Lakes'], ['🍄', '어두운 늪', 'Dark Swamp'],
   ['🧭', '절벽 미로', 'Cliff Maze'], ['🌴', '정글 미로', 'Jungle Maze'], ['🏔️', '골짜기 미로', 'Canyon Maze'], ['🌊', '바다 미로', 'Sea Maze'],
-  ['🏝️', '섬마을', 'Island Village'],
+  ['🏝️', '섬마을', 'Island Village'], ['🎬', '영화관', 'Cinema'],
 ];
 // 모든 채널이 같은 기본 맵 (바뀐 칸만 채널마다 따로 저장)
 const BASE_SEED = 20261129;
-const STAGE_LV = [1, 1, 5, 10, 15, 10, 15, 20, 25, 1];  // 맵마다 추천 레벨
+const STAGE_LV = [1, 1, 5, 10, 15, 10, 15, 20, 25, 1, 1];  // 맵마다 추천 레벨
 const stageMul = st => 1 + 0.07 * ((STAGE_LV[st] || 1) - 1); // 추천 레벨이 높은 맵일수록 몹 체력 (Lv1 1배 ~ Lv25 2.7배)
 const mobMaxHp = (def, x, y) => (def.boss || x == null ? def.hp : Math.max(1, Math.round(def.hp * stageMul(World.stageAtPx(x, y)))));
 // ⭐ 몹 레벨: 맵 추천 레벨 + 몸집 (토끼 +0 ~ 호랑이 +3), 보스 +5. 이름표에 보인다. 0 = 레벨 없음 (🌙 습격 몹은 따로 세진다)
@@ -2263,16 +2267,16 @@ const SKILLS = {
 const SKILL_KEYS = ['KeyZ', 'KeyX', 'KeyV', 'KeyR'];
 // 🏚️ 무너진 마을 (3-1): 집 둘레 터 5곳. 재료를 넣으면 (방 모두 같이) 다시 지어진다. at: 집(왼쪽 위) 기준 2x2 터의 왼쪽 위
 // open: 처음부터 다 지어진 건물 (🏘️ 마을 1: 재료 모으기가 너무 힘들어서). 나중에 마을 2 건물은 open 없이 → 재료를 채워서 짓는다
-const OLD_HALL = [3, -9]; // 예전 촌장 집 터 (v197 에 없앰): 지금은 풀밭. 둘레 칸은 예전 그대로라 WORLD_GEN 은 안 올린다
+const OLD_LOTS = [[3, -9], [-9, -3], [-21, 9]]; // 건물이 있던 2x2 터 (촌장 집, 옮기기 전 화덕 · 밭): 지금은 풀밭. 다른 칸은 예전 그대로라 WORLD_GEN 은 안 올린다
 const TOWN = [
   { id: 'forge',   open: true, emoji: '⚒️', ko: '대장간',    en: 'Forge',      at: [9, -3],  needs: { stone: 25, wood: 10, gem: 3 },
     roof: '#616161', wall: '#bcaaa4', desc: ['앞마당: 🔨 두더지 제작 · ✨ 여우 강화 · 🔥 공룡 분해', 'In the yard: 🔨 Mole makes · ✨ Fox upgrades · 🔥 Dino salvages'] },
-  { id: 'kitchen', open: true, emoji: '🍲', ko: '화덕',      en: 'Kitchen',    at: [-9, -3], needs: { stone: 15, wood: 10, meat: 5, honey: 3 },
+  { id: 'kitchen', open: true, emoji: '🍲', ko: '화덕',      en: 'Kitchen',    at: [12, 11], needs: { stone: 15, wood: 10, meat: 5, honey: 3 },
     roof: '#e53935', wall: '#fff3e0', desc: ['물약 · 사탕 만들기', 'Make potions and candy'] },
   { id: 'workshop', open: true, emoji: '🧱', ko: '블럭공방', en: 'Block workshop', at: [7, 11], needs: { wood: 15, stone: 15 },
-    roof: '#8d6e63', wall: '#ffccbc', desc: ['벽돌 · 문 · 다리 · 횃불 · 울타리 · 망루 · 덫 만들기', 'Make bricks, doors, bridges, torches, fences, towers, snares'] },
-  { id: 'farm',    open: true, emoji: '🥕', ko: '밭',        en: 'Farm',       at: [-21, 9], // 마을 왼쪽 끝 (변두리) needs: { wood: 10, sapling: 6, carrot: 8, apple: 5 },
-    desc: ['당근 · 사과 · 꽃을 길러요', 'Grow carrots, apples and flowers'] },
+    roof: '#8d6e63', wall: '#ffccbc', desc: ['벽돌 · 문 · 다리 · 횃불 · 울타리 만들기', 'Make bricks, doors, bridges, torches and fences'] },
+  { id: 'farm',    open: true, emoji: '🥕', ko: '농부 집',   en: 'Farm house', at: [-7, -11], needs: { wood: 10, sapling: 6, carrot: 8, apple: 5 },
+    roof: '#fb8c00', wall: '#fff3e0', desc: ['바로 앞 밭에 당근 · 사과를 심어요', 'Plant carrots and apples in the field'] },
   { id: 'pen',     open: true, emoji: '🐾', ko: '동물 우리', en: 'Animal pen', at: [-7, 10], size: 3, needs: { wood: 20, leather: 6, thorn: 6 },
     desc: ['동물을 맡기면 재료를 모아 줘요', 'Animals here make materials for you'] },
 ];
@@ -2312,6 +2316,37 @@ const CREW = [
 ];
 // ⚒️ 대장간 땅 (칸, 집 기준): 은은한 흙빛으로 그린다. 그림뿐이라 맵의 칸은 그대로 (꽃도 그대로 피어 있다)
 const FORGE_YARD = { x: 8, y: -3, w: 13, h: 8 };
+// 🥕 밭 (칸, 집 기준): 마을 왼쪽 위. 흙빛 땅 + 이랑. 동물이 좋아하는 먹이(사탕 빼고)를 들고 ✋ 하면 앞칸에 심는다
+const FARM_FIELD = { x: -15, y: -8, w: 11, h: 9 };
+const CROPS = { carrot: { plant: TILE.CARROT_PLANT, ripe: TILE.CARROT_RIPE }, apple: { plant: TILE.APPLE_PLANT, ripe: TILE.APPLE_RIPE } };
+const RIPE = new Set(Object.values(CROPS).map(c => c.ripe));
+const CROP_FIRST = 30, CROP_EVERY = 60; // 심고 첫 열매까지 / 그다음 열매까지 (초). 한 포기마다 옆 8칸 가운데 빈칸 하나에
+const Farm = {
+  at: new Map(), // 심은 칸 → 다음 열매 시각 (서버 · 혼자 할 때만 쓴다)
+  // 밭이면 가장자리까지 거리 { l, t, r, b }
+  field(x, y) {
+    const h = World.house, F = FARM_FIELD, a = x - h.x - F.x, b = y - h.y - F.y;
+    return h.x && a >= 0 && b >= 0 && a < F.w && b < F.h ? { l: a, t: b, r: F.w - 1 - a, b: F.h - 1 - b } : null;
+  },
+  free(x, y) { return !!this.field(x, y) && World.tile(x, y) === TILE.GRASS && !Items.list.some(it => it.tx === x && it.ty === y); },
+  // 심은 것 옆 빈칸에 열매가 열린다 (5초마다, 서버 · 혼자)
+  grow() {
+    const h = World.house, F = FARM_FIELD, now = Date.now(), live = new Set();
+    for (let y = h.y + F.y; y < h.y + F.y + F.h; y++) for (let x = h.x + F.x; x < h.x + F.x + F.w; x++) {
+      const i = y * World.w + x, crop = Object.values(CROPS).find(c => c.plant === World.tiles[i]);
+      if (!crop) continue;
+      live.add(i);
+      if (!this.at.has(i)) this.at.set(i, now + CROP_FIRST * 1000);
+      if (now < this.at.get(i)) continue;
+      const near = [];
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (this.free(x + dx, y + dy)) near.push((y + dy) * World.w + x + dx);
+      if (!near.length) { this.at.set(i, now + 10000); continue; } // 꽉 찼다: 거두면 다시
+      this.at.set(i, now + CROP_EVERY * 1000);
+      Multi.editTile(near[Math.floor(Math.random() * near.length)], TILE.GRASS, crop.ripe);
+    }
+    for (const i of this.at.keys()) if (!live.has(i)) this.at.delete(i);
+  },
+};
 const Crew = {
   // 이 칸이 대장간 땅이면 가장자리까지 거리 { l, t, r, b }
   yard(x, y) {
@@ -2353,8 +2388,8 @@ const NPC_OF = Object.fromEntries(Object.entries(NPCS).map(([k, v]) => [v.home, 
 const QUEST_MAX = 3;
 const BRAVE_ATK = 30; // 🦁 용맹 물약: 공격력 +%
 // 🥕 밭: 내 밭 4칸 (이름마다). 심고 기다리면 3개
-const FARM_PLOTS = 4;
-const CROPS = {
+// 예전 (v197 까지) 농부 창에서 심던 작물: 가방에 남아 있으면 거둔 것으로 돌려준다
+const OLD_CROPS = {
   carrot: { seed: 'carrot',  give: 'carrot', n: 3, min: 6 },
   apple:  { seed: 'sapling', give: 'apple',  n: 3, min: 10 },
   flower: { seed: 'flower',  give: 'flower', n: 3, min: 4 },
@@ -4486,7 +4521,7 @@ PixelSprite.init();
 const TileArt = {
   NAMES: ['tree0', 'tree1', 'tree2', 'sapling', 'gold_tree', 'lock_tree', 'rock0', 'rock1', 'rock2',
     'flower_red', 'flower_yellow', 'flower_pink', 'brick', 'gate', 'torch', 'thorn', 'chest',
-    'clover0', 'clover1', 'lucky0', 'lucky1', 'tent', 'forge', 'bridge', 'house', 'rockfill', 'clifftop', 'hedge', 'tower', 'snare', 'kitchen', 'smithy', 'ws_anvil', 'ws_chest', 'ws_furnace', 'cinema', 'cine_seat'],
+    'clover0', 'clover1', 'lucky0', 'lucky1', 'tent', 'forge', 'bridge', 'house', 'rockfill', 'clifftop', 'hedge', 'tower', 'snare', 'kitchen', 'smithy', 'ws_anvil', 'ws_chest', 'ws_furnace', 'cinema', 'cine_seat', 'crop_carrot', 'crop_apple'],
   img: {},
   started: false,
   start() {
@@ -4567,6 +4602,7 @@ const World = {
     this.linkPortals(t, W);
     this.buildStations(t, W);
     this.buildIsle(t, W); // 난수 순서가 바뀌지 않게 맨 끝에
+    this.buildCine(t, W);
     this.base = t.slice();
     this.edited();
   },
@@ -4579,7 +4615,7 @@ const World = {
     for (let y = SH; y < CONFIG.ISLE_Y; y++) for (let x = 0; x < W; x++) m[y * W + x] = y >= MY ? (x >= SW ? MAP.SEA : MAP.CANYON) : (x >= SW ? MAP.MAZE : MAP.JUNGLE);
   },
 
-  // 🏘️ 마을 (48x36): 가운데 내 집 + 광장, 십자 길이 네 문으로. 동문 → 🧭 미로, 남문 → 🌼 사냥터, 북문은 🏝️ 섬마을, 서쪽 길 끝은 🎬 영화관 (Cinema).
+  // 🏘️ 마을 (48x36): 가운데 내 집 + 광장, 십자 길이 네 문으로. 동문 → 🧭 미로, 남문 → 🌼 사냥터, 북문은 🏝️ 섬마을, 서문 → 🎬 영화관.
   // 건물 터는 TOWN 의 at (집 기준 자리), 🏹 망루 3개가 문을 지킨다
   buildVillage(t, W) {
     const R = MAP_RECTS[MAP.VILLAGE], X = R.x, Y = R.y, X1 = X + R.w, Y1 = Y + R.h;
@@ -4802,6 +4838,35 @@ const World = {
     this.isleKey = null;
     this.linkIsle(false);
   },
+  // 🎬 영화관 맵 (41x29): 한가운데 영화관, 앞은 광장, 동쪽 🚪 문은 마을 서문과 이어진다. 난수를 쓰지 않는다.
+  // 섬마을 줄의 아무도 못 가던 빈 땅이라 다른 맵 칸은 그대로 (WORLD_GEN 을 올리지 않는다)
+  buildCine(t, W) {
+    const R = MAP_RECTS[MAP.CINE], at = (x, y) => (R.y + y) * W + R.x + x, cx = R.w >> 1, by = 15, ey = 16; // by: 건물 맨 아래 줄, ey: 문에서 오는 길 (바로 앞이라 걸어오면서 건물 간판이 보인다)
+    const set = (x0, y0, w, h, v) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) t[at(x, y)] = v; };
+    for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) {
+      this.regions[at(x, y)] = REGION.CINE;
+      const edge = x === 0 || y === 0 || x === R.w - 1 || y === R.h - 1, h = hash(x, y, 77);
+      t[at(x, y)] = edge ? TILE.TREE : h < 0.07 ? TILE.FLOWER : TILE.GRASS;
+    }
+    // 가로수 (띄엄띄엄이라 길이 막히지 않는다)
+    for (let x = 4; x < R.w - 4; x += 4) for (const y of [4, 25]) t[at(x, y)] = TILE.TREE;
+    for (const y of [9, 13, 20]) for (const x of [5, 9, 31, 35]) t[at(x, y)] = TILE.TREE;
+    set(cx - 8, ey, 13, 5, TILE.PATH); // 광장
+    set(cx + 5, ey, R.w - 1 - cx - 5, 1, TILE.PATH);
+    // 건물 (5칸 폭): 문 3칸만 밟을 수 있다. 상영중 간판 (5칸)은 문 왼쪽 조금 앞: 문 앞에 서면 다 보인다
+    set(cx - 2, by - 4, 5, 5, TILE.STATION); set(cx - 1, by, 3, 1, TILE.PATH);
+    set(cx - 7, ey + 1, 5, 1, TILE.STATION);
+    this.cinema = { x: R.x + cx - 2, y: R.y + by - 4, w: 5, h: 5, door: { x: R.x + cx - 1, y: R.y + by, w: 3 }, board: { x: R.x + cx - 7, y: R.y + ey + 1, w: 5 } };
+    this.regionCenters[REGION.CINE] = { x: R.x + cx, y: R.y + ey };
+    const V = this.closedGates.find(c => c.side === 'W'), E = { x: R.x + R.w - 1, y: R.y + ey, side: 'E' };
+    for (const p of [{ ...V, map: MAP.VILLAGE, to: { x: E.x - 2, y: E.y }, toMap: MAP.CINE }, { ...E, map: MAP.CINE, to: { x: V.x + 2, y: V.y }, toMap: MAP.VILLAGE }]) {
+      this.landPortals.list.push(p);
+      for (let d = -1; d <= 1; d++) this.landPortals.at.set((p.y + d) * W + p.x, p);
+    }
+    for (let d = -1; d <= 1; d++) { t[E.x + (E.y + d) * W] = TILE.PORTAL; t[E.x - 1 + (E.y + d) * W] = d ? TILE.GRASS : TILE.PATH; }
+    this.isleKey = null;
+    this.linkIsle(false);
+  },
   // ⛵ 배를 찾았으면 배, 🗼 등대를 지었으면 북문을 🚪 문 목록에 넣는다 (칸은 바꾸지 않는다). 바뀌었을 때만 새로
   linkIsle(refresh = true) {
     if (!this.isleLinks) return;
@@ -4820,9 +4885,8 @@ const World = {
   // 맵 테두리인지 (캐거나 놓을 수 없다)
   isEdge(tx, ty) {
     if (tx <= 0 || ty <= 0 || tx >= this.w - 1 || ty >= this.h - 1) return true;
-    if (ty >= CONFIG.ISLE_Y) { const I = MAP_RECTS[MAP.ISLE]; return tx <= I.x || ty <= I.y || tx >= I.x + I.w - 1 || ty >= I.y + I.h - 1; }
     if (ty === CONFIG.ISLE_Y - 1) return true;
-    if (ty >= CONFIG.STAGE_H) return tx % CONFIG.STAGE_W === CONFIG.STAGE_W - 1 || ty === CONFIG.MAZE_Y - 1;
+    if (ty >= CONFIG.STAGE_H && ty < CONFIG.ISLE_Y) return tx % CONFIG.STAGE_W === CONFIG.STAGE_W - 1 || ty === CONFIG.MAZE_Y - 1;
     if (ty === CONFIG.STAGE_H - 1) return true;
     const m = this.mapIdx[ty * this.w + tx];
     if (m === 255) return true;
@@ -5057,7 +5121,7 @@ const World = {
     this.stations = [];
     // 🏚️ 마을 터: 둘레 한 칸까지 풀밭으로 치우고 2x2 칸을 막는다 (그림은 Render.drawTown)
     this.town = [];
-    for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) t[(this.house.y + OLD_HALL[1] + dy) * W + this.house.x + OLD_HALL[0] + dx] = TILE.GRASS;
+    for (const [ox, oy] of OLD_LOTS) for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) t[(this.house.y + oy + dy) * W + this.house.x + ox + dx] = TILE.GRASS;
     for (const b of TOWN) {
       const x = this.house.x + b.at[0], y = this.house.y + b.at[1];
       const n = townSize(b);
@@ -5296,7 +5360,7 @@ const World = {
     const g = this.mini.getContext('2d'), tt = this.tile(x, y), gr = GROUND[this.region(x, y)];
     // 풀/나무/물/모래는 구역 색으로 (작은 지도에서 네 구역이 보이게)
     const own = { [TILE.GRASS]: gr.grass[0], [TILE.FLOWER]: gr.grass[2], [TILE.TREE]: gr.leaf[0], [TILE.LOCK_TREE]: gr.leaf[0], [TILE.WATER]: gr.water[0], [TILE.SAND]: gr.sand[0] }[tt];
-    g.fillStyle = ((tt === TILE.GRASS || tt === TILE.FLOWER) && Crew.yard(x, y) ? '#a9cf83' : own) || MINI_COLORS[tt] || '#5cb85c';
+    g.fillStyle = (tt === TILE.GRASS && Farm.field(x, y) ? '#b07f56' : (tt === TILE.GRASS || tt === TILE.FLOWER) && Crew.yard(x, y) ? '#a9cf83' : own) || MINI_COLORS[tt] || '#5cb85c';
     g.fillRect(x, y, 1, 1);
   },
 
@@ -5623,6 +5687,10 @@ const World = {
         break;
       }
       case TILE.STATION: grass(); break; // 텐트/대장간 그림은 Render.drawStation (칸 위로 크게)
+      case TILE.CARROT_PLANT: case TILE.APPLE_PLANT: case TILE.CARROT_RIPE: case TILE.APPLE_RIPE:
+        grass();
+        blob(16, 25, 8, 4, 0, () => '#6d4c41'); blob(16, 16, 6, 7, 0, () => (RIPE.has(type) ? (type === TILE.CARROT_RIPE ? '#fb8c00' : '#e53935') : '#43a047'));
+        break;
       case TILE.SAPLING: {
         // 묘목: 흙 둔덕 + 가는 줄기 + 잎 두 장
         grass();
@@ -5691,6 +5759,27 @@ const World = {
         g.globalAlpha = 1;
       }
     };
+    // 🥕 밭: 갈아 놓은 흙 (가장자리는 부드럽게) + 가로 이랑
+    const fieldTint = e => {
+      const soft = 1.1 * T, at = (px, py) => {
+        const dx = Math.max(0, soft - Math.min(e.l * T + px, e.r * T + T - px)), dy = Math.max(0, soft - Math.min(e.t * T + py, e.b * T + T - py));
+        const k = clamp(1 - Math.hypot(dx, dy) / soft, 0, 1);
+        return k * k * (3 - 2 * k);
+      };
+      for (let j = 0; j < T; j += 2) for (let i = 0; i < T; i += 2) {
+        const a = 0.88 * at(i + 1, j + 1);
+        if (a > 0.004) { g.fillStyle = `rgba(158,108,68,${a.toFixed(3)})`; g.fillRect(X + i, Y + j, 2, 2); }
+      }
+      // 이랑: 칸이 이어지는 물결 줄 (그늘 + 햇빛)
+      const wave = (px, k) => k + Math.sin((x * T + px) * 0.05 + (y * 2 + k / 16) * 1.3) * 0.9;
+      for (const [off, col, lw] of [[5, '104,66,38', 3.4], [8.4, '203,157,112', 1.8]]) for (let k = off; k < T; k += 16) for (let px = 0; px < T; px += 4) {
+        const a = 0.62 * at(px + 2, k);
+        if (a < 0.01) continue;
+        g.strokeStyle = `rgba(${col},${a.toFixed(3)})`; g.lineWidth = lw; g.lineCap = 'butt';
+        g.beginPath(); g.moveTo(X + px, Y + wave(px, k)); g.lineTo(X + px + 4, Y + wave(px + 4, k)); g.stroke();
+      }
+      if (at(T / 2, T / 2) > 0.6) for (let k = 0; k < 4; k++) { g.fillStyle = k % 2 ? 'rgba(92,58,34,.5)' : 'rgba(214,172,128,.6)'; g.beginPath(); g.arc(X + 3 + r(410 + k) * 26, Y + 3 + r(420 + k) * 26, 0.9, 0, 7); g.fill(); }
+    };
     const grass = () => {
       if (bare) return;
       const [g0, g1, g2] = gr.grass;
@@ -5736,6 +5825,8 @@ const World = {
       }
       const yd = Crew.yard(x, y);
       if (yd) yardTint(yd);
+      const fd = Farm.field(x, y);
+      if (fd) fieldTint(fd);
     };
     const WET = new Set([TILE.WATER, TILE.SEA, TILE.BRIDGE, TILE.CHASM]);
     const water = (c0, c1, foam = true) => {
@@ -6097,6 +6188,26 @@ const World = {
         path(lin(24, 29, '#a1887f', '#5d4037'), rrect(1, 23.5, 30, 5.5, 2.4), 'auto', 0.75);
         break;
       }
+      case TILE.CARROT_PLANT: case TILE.APPLE_PLANT: case TILE.CARROT_RIPE: case TILE.APPLE_RIPE: {
+        // 🥕 심은 것: 흙 둔덕 위 잎 (당근) / 작은 사과나무. 열매: 흙 위에 놓인 당근 · 사과
+        if (!bare) grass();
+        const carrot = type === TILE.CARROT_PLANT || type === TILE.CARROT_RIPE;
+        path(lin(21, 31, '#8d6242', '#5b3a24'), oval(16, 26.5, 11, 4.6), '#4e311f', 0.6);
+        path('rgba(255,225,185,.28)', oval(14, 24.6, 6.5, 1.5), null);
+        const leaf = (lx, ly, a, l, w) => { g.save(); g.translate(X + lx, Y + ly); g.rotate(a); g.fillStyle = '#2e7d32'; g.beginPath(); g.ellipse(0, -l / 2, w + 0.6, l / 2 + 0.6, 0, 0, 7); g.fill(); g.fillStyle = '#66bb6a'; g.beginPath(); g.ellipse(-0.3, -l / 2, w, l / 2, 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(0, -1.5); g.lineTo(0, -l + 2); g.stroke(); g.restore(); };
+        if (RIPE.has(type)) {
+          const name = carrot ? 'crop_carrot' : 'crop_apple';
+          if (!TileArt.draw(g, X, Y, name, 21, 23, 28)) path(carrot ? '#fb8c00' : '#e53935', circle(16, 18, 7), 'auto', 0.7);
+        } else if (carrot) {
+          for (const [a, l] of [[-0.95, 13], [0.95, 13], [-0.5, 17], [0.5, 17], [0, 20]]) leaf(16, 25, a, l, 2.6);
+          path('#fb8c00', oval(16, 25, 4.2, 2.4), '#c25e00', 0.6);
+        } else {
+          g.strokeStyle = '#6d4321'; g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(X + 16, Y + 26); g.lineTo(X + 16, Y + 14); g.stroke();
+          path('#2e7d32', oval(16, 10.5, 10.5, 8.6), '#1b5e20', 0.7); path('#4caf50', oval(14.5, 8.6, 7.4, 5.6), null);
+          for (const [ax, ay] of [[11, 12], [20.5, 9], [17, 15]]) { path('#e53935', circle(ax, ay, 2.3), '#8e1b1b', 0.5); path('rgba(255,255,255,.75)', circle(ax - 0.8, ay - 0.8, 0.6), null); }
+        }
+        break;
+      }
       case TILE.SAPLING: {
         if (!bare) grass();
         if (TileArt.draw(g, X, Y, 'sapling', 22, 24, 30)) break;
@@ -6253,7 +6364,7 @@ const Items = {
         if (!World.reachable[y * World.w + x]) continue;
         if (![TILE.GRASS, TILE.FLOWER, TILE.SAND].includes(tt)) continue;
         if (Math.abs(x - (house.x + 1)) <= 3 && Math.abs(y - (house.y + 2)) <= 3) continue;
-        if (World.stageAt(x, y) === MAP.VILLAGE) continue; // 🏘️ 마을에는 아이템이 안 생긴다
+        if ([MAP.VILLAGE, MAP.CINE].includes(World.stageAt(x, y))) continue; // 🏘️ 마을 · 🎬 영화관에는 아이템이 안 생긴다
         this.spots.push({ x, y, stage: this.stageOf(x, y) });
       }
     }
@@ -6547,6 +6658,7 @@ const Monsters = {
     this.growT -= dt;
     if (!(this.growT > 0)) {
       this.growT = 5;
+      Farm.grow();
       World.tiles.forEach((tt, i) => {
         if (tt === TILE.SAPLING && Math.random() < 1 / 6) Multi.editTile(i, TILE.SAPLING, TILE.TREE);
       });
@@ -7147,6 +7259,7 @@ const CHIP_COLORS = {
   [TILE.TREE]: ['#795548', '#5d4037', '#43a047', '#66bb6a'], [TILE.SAPLING]: ['#66bb6a', '#43a047'],
   [TILE.BUSH]: ['#43a047', '#66bb6a', '#8d6e63'], [TILE.JUNGLE]: ['#2e7d32', '#43a047', '#81c784'],
   [TILE.ROCK]: ['#9e9e9e', '#bdbdbd', '#757575'], [TILE.CRACK]: ['#9e9e9e', '#8d6e63', '#bdbdbd'], [TILE.BRICK]: ['#b5533c', '#8d3a28'],
+  [TILE.CARROT_PLANT]: ['#8d6242', '#66bb6a'], [TILE.APPLE_PLANT]: ['#8d6242', '#66bb6a'], [TILE.CARROT_RIPE]: ['#fb8c00', '#8d6242', '#66bb6a'], [TILE.APPLE_RIPE]: ['#e53935', '#8d6242', '#66bb6a'],
   [TILE.FLOWER]: ['#e74c3c', '#f1c40f', '#66bb6a'], [TILE.LUCKY]: ['#66bb6a', '#a5d6a7'], [TILE.SAND]: ['#e9d68f', '#d8c27a'],
   DEFAULT: ['#8d6e63', '#a1887f', '#66bb6a'],
 };
@@ -7502,8 +7615,6 @@ const Town = {
     else if (k === 'all') await this.giveAll(b.id);
     else if (k === 'qtake') Quests.take(x);
     else if (k === 'qdone') Quests.finish(x);
-    else if (k === 'plant') Village.plant(+x, y);
-    else if (k === 'harvest') Village.harvest(+x);
     else if (k === 'penin') Village.penIn(+x);
     else if (k === 'penout') Village.penOut(+x);
     else if (k === 'collect') Village.collect();
@@ -7552,17 +7663,8 @@ const Village = {
         `<small>${tr('🐟 생선 · 🐚 조개 · 가끔 💎 보석. 조개 5개와 실 1개로 ⚒️ 대장간에서 조개 목걸이를 만들어요', '🐟 fish · 🐚 shell · sometimes 💎. Make a shell necklace at the ⚒️ forge with 5 shells and 1 string')}</small></div>`;
     }
     // ⚒️ 대장간 · 🍲 화덕 · 🧱 블럭공방: 만드는 것은 모두 Forge 창 (여기는 부탁만)
-    if (id === 'farm') {
-      const now = Date.now();
-      return `<div class="vg-sec"><b>🥕 ${tr('내 밭', 'My farm')}</b><div class="vg-plots">${Game.farm.map((p, i) => {
-        if (!p) return `<div class="vg-plot empty"><span>🟫</span><button data-act="plant:${i}:carrot"${(Game.inventory.carrot | 0) ? '' : ' disabled'}>🥕 ${tr('심기', 'Plant')}</button>` +
-          `<button data-act="plant:${i}:apple"${(Game.inventory.sapling | 0) ? '' : ' disabled'}>🌱→🍎</button>` +
-          `<button data-act="plant:${i}:flower"${(Game.inventory.flower | 0) ? '' : ' disabled'}>🌷 ${tr('심기', 'Plant')}</button></div>`;
-        const c = CROPS[p.c], left = p.at + c.min * 60000 - now;
-        return left > 0 ? `<div class="vg-plot"><span>🌱</span><small>${this.min(left)}${tr('분', ' min')}</small><div class="vg-grow"><b style="width:${Math.round((1 - left / (c.min * 60000)) * 100)}%"></b></div></div>`
-          : `<div class="vg-plot ripe"><span>${ITEMS[c.give].emoji}</span><button data-act="harvest:${i}">${tr('거두기', 'Harvest')} ×${c.n}</button></div>`;
-      }).join('')}</div><small>${tr('🥕 당근 1개 → 6분 뒤 당근 3개 · 🌱 묘목 → 10분 뒤 사과 3개 · 🌷 꽃 1개 → 4분 뒤 꽃 3개 (게임을 꺼도 자라요)', '🥕 1 carrot → 3 carrots in 6 min · 🌱 sapling → 3 apples in 10 min · 🌷 1 flower → 3 flowers in 4 min (grows while away)')}</small></div>`;
-    }
+    if (id === 'farm') return `<div class="vg-sec"><b>🥕 ${tr('밭에서 기르기', 'Growing in the field')}</b><div class="vg-now">${tr('🥕 당근이나 🍎 사과를 들고 밭에서 ✋ → 앞에 심어요', 'Hold a 🥕 or 🍎 in the field and press ✋ to plant')}</div>` +
+      `<small>${tr('옆 땅이 비어 있으면 1분마다 하나씩 열려요. 손이나 무기로 거둬요', 'If the ground beside it is empty, one grows every minute. Pick it by hand or weapon')}</small></div>`;
     if (id === 'pen') {
       const mine = Monsters.list.filter(m => m.owner === Multi.sid && m.def);
       const ready = Game.pen.reduce((a, p) => a + this.penReady(p), 0);
@@ -7607,30 +7709,6 @@ const Village = {
     }
     Game.writeSave();
   },
-  // 🍲 요리
-  // 🥕 밭
-  plant(i, c) {
-    const crop = CROPS[c];
-    if (!crop || Game.farm[i] || !((Game.inventory[crop.seed] | 0) > 0)) return;
-    Game.inventory[crop.seed]--;
-    Game.renderInventory();
-    Game.farm[i] = { c, at: Date.now() };
-    Sfx.pickup();
-    Game.writeSave();
-  },
-  harvest(i) {
-    const p = Game.farm[i], c = p && CROPS[p.c];
-    if (!c || Date.now() < p.at + c.min * 60000) return;
-    Game.farm[i] = null;
-    Game.inventory[c.give] = (Game.inventory[c.give] | 0) + c.n;
-    Game.renderInventory();
-    Game.gainXp(5);
-    Quests.onAct('harvest');
-    Sfx.gain();
-    toast(`${iconHtml(ITEMS[c.give])} ${itemNames(ITEMS[c.give]).main} +${c.n}`);
-    Game.writeSave();
-  },
-  ripe() { return Game.farm.filter(p => p && Date.now() >= p.at + CROPS[p.c].min * 60000).length; },
   // 🐾 우리
   penReady(p) { return penGrow(p) < 1 ? 0 : Math.min(PEN_CAP, Math.floor((Date.now() - p.at) / PEN_MS)); },
   // 🐾 공동 우리 (Firebase). 연결이 안 됐으면 null (그때는 맡기기 · 데려가기를 못 한다)
@@ -7902,9 +7980,8 @@ const Village = {
     Sfx.gain();
     Game.writeSave();
   },
-  // 머리 위 표시: 밭에 다 자란 것 / 우리에 모인 것
+  // 머리 위 표시: 우리에 모인 것
   badge(id) {
-    if (id === 'farm' && this.ripe()) return '🥕';
     if (id === 'pen' && Game.pen.some(p => this.penReady(p) > 0)) return '🧺';
     return '';
   },
@@ -9144,6 +9221,7 @@ const Player = {
     this.sayT = Math.max(0, this.sayT - dt);
     // 설 수 없는 곳에 갇혔으면 (다른 사람이 발밑 다리를 캔 경우 등) 가장 가까운 땅으로
     if (!this.canStand(this.x, this.y)) this.unstuck();
+    if (Game.planting && this.knock.t <= 0) { this.moving = false; return; } // 🥕 심는 동안은 제자리
     if (this.knock.t > 0) {
       this.knock.t -= dt;
       const kx = this.x + this.knock.x * dt, ky = this.y + this.knock.y * dt;
@@ -9342,8 +9420,8 @@ const DayNight = {
     const t = (p - c) / (1 - c);
     return { dark: 1 - smooth(t), glow: Math.sin(Math.PI * t), moon: t < 0.5 };
   },
-  // 내가 있는 맵의 밤낮 (화면용): 🏘️ 마을 · 🏝️ 섬마을은 늘 낮. 시계와 다른 맵의 밤 (밤 몬스터) 은 그대로
-  here() { return [MAP.VILLAGE, MAP.ISLE].includes(World.stageAtPx(Player.x, Player.y)) ? { dark: 0, glow: 0, moon: false } : this.state(); },
+  // 내가 있는 맵의 밤낮 (화면용): 🏘️ 마을 · 🏝️ 섬마을 · 🎬 영화관은 늘 낮. 시계와 다른 맵의 밤 (밤 몬스터) 은 그대로
+  here() { return [MAP.VILLAGE, MAP.ISLE, MAP.CINE].includes(World.stageAtPx(Player.x, Player.y)) ? { dark: 0, glow: 0, moon: false } : this.state(); },
 };
 
 // ============================================================
@@ -9537,10 +9615,12 @@ const Inn = {
 };
 
 // ============================================================
-// 🎬 Cinema — 마을 서쪽 길 끝 영화관. 건물에 들어가면 안이 나오고 (여관처럼 따로 그린 장면), 자리에 앉으면 유튜브 영상이 크게 나온다.
+// 🎬 Cinema — 마을 서문 밖 영화관 맵 (MAP.CINE) 한가운데 건물. 문으로 들어가면 안이 나오고 (여관처럼 따로 그린 장면), 자리에 앉으면 유튜브 영상이 크게 나온다.
 // 영상은 게임 그림 속에 그리지 않고 진짜 재생기(iframe)를 화면 위에 올린다: 원래 화질 그대로. 양옆 커튼 · 아래 의자는 영상을 가리지 않는다.
 // 영상 목록: movies.txt (부모가 고른 것만). 같이 보기: 저마다 "무엇을 몇 초째 보는지"를 소식(cn)에 실어 보내고, 늦게 앉으면 그 장면부터
+// 상영 영상은 MOVIE_MIN 분마다 차례로 바뀐다 (시계로 정하니 모든 기기가 같다). 이미 보던 영상은 끝까지 나온다
 // ============================================================
+const MOVIE_MIN = 10;
 const SEATS = [0, 1].flatMap(row => [-225, -150, -75, 75, 150, 225].map(x => ({ x, y: row ? 474 : 386, row })));
 const CINE_SIGN = [0, 0.36]; // 건물 그림에서 간판 가운데 (가운데에서 옆으로, 위에서 아래로)
 const Cinema = {
@@ -9558,15 +9638,12 @@ const Cinema = {
     } catch (err) { console.log('[Cinema] movies.txt 못 읽음', err); }
   },
   movie(id) { return this.list.find(m => m.id === id) || null; },
+  now() { return this.list.length ? this.list[Math.floor(Date.now() / (MOVIE_MIN * 60000)) % this.list.length] : null; }, // 지금 상영하는 영상
   thumbs: {},
   thumb(id) { let i = this.thumbs[id]; if (!i) { i = this.thumbs[id] = new Image(); i.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`; } return i.complete && i.naturalWidth ? i : null; },
 
-  // ---------- 마을에 있는 건물 (그림뿐이라 맵의 칸은 그대로). 건물 자리나 서문을 밟으면 들어간다 ----------
-  site() { const g = (World.closedGates || []).find(c => c.side === 'W'); return g ? { x: g.x + 1, y: g.y - 2, w: 5, h: 2, gate: g } : null; },
-  inSite(tx, ty) {
-    const s = this.site();
-    return !!s && ((tx >= s.x && tx < s.x + s.w && ty >= s.y && ty < s.y + s.h) || (tx === s.gate.x && Math.abs(ty - s.gate.y) <= 1));
-  },
+  // ---------- 건물 (World.cinema). 문 칸을 밟으면 들어간다 ----------
+  inSite(tx, ty) { const d = World.cinema && World.cinema.door; return !!d && ty === d.y && tx >= d.x && tx < d.x + d.w; },
   check() {
     const inside = this.inSite(Math.floor(Player.x / T), Math.floor(Player.y / T));
     if (inside && !this.wasIn && !Buddy.on) { this.enter(); return; }
@@ -9676,14 +9753,15 @@ const Cinema = {
   ended() { this.stand(); Sfx.success(); }, // 다 보면 저절로 일어나 좌석 고르는 화면으로
   curtain(open) { if (this.el) this.el.classList.toggle('open', open); },
   hint(text) { if (this.el) this.el.querySelector('.cine-hint').textContent = text; },
-  // 커튼 앞 포스터: 부모가 고른 영상만. 누르면 시작
+  // 커튼 앞 안내 + 지금 상영하는 영상 포스터 (못 틀었을 때 다시 누르게)
   menu(title) {
     const m = this.el.querySelector('.cine-menu');
     m.classList.toggle('hidden', !title);
     if (!title) return;
-    m.innerHTML = `<b></b><div>${this.list.map(v => `<button class="cine-poster" data-v="${v.id}"><img src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" alt=""><i>▶</i><span></span></button>`).join('')}</div>`;
-    m.querySelector('b').textContent = this.list.length ? title : tr('아직 볼 영상이 없어요', 'No movies yet');
-    m.querySelectorAll('.cine-poster span').forEach((s, i) => { s.textContent = this.list[i].ko; });
+    const list = [this.now()].filter(Boolean);
+    m.innerHTML = `<b></b><div>${list.map(v => `<button class="cine-poster" data-v="${v.id}"><img src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" alt=""><i>▶</i><span></span></button>`).join('')}</div>`;
+    m.querySelector('b').textContent = title;
+    m.querySelectorAll('.cine-poster span').forEach((s, i) => { s.textContent = list[i].ko; });
   },
   // 1초마다: 보고 있는 사람들과 3초 넘게 어긋나면 맞춘다 (한 번 맞추면 20초는 그대로: 자꾸 끊기지 않게)
   sync(now) {
@@ -9716,8 +9794,8 @@ const Cinema = {
       this.layout();
       const p = this.leader();
       if (p) this.play(p.cn.vid, this.posOf(p));
-      else if (this.list.length === 1) this.play(this.list[0].id);
-      else this.menu(tr('🍿 무엇을 볼까요?', '🍿 What shall we watch?'));
+      else if (this.now()) this.play(this.now().id);
+      else this.menu(tr('아직 볼 영상이 없어요', 'No movies yet'));
     }, 700);
   },
   stand() {
@@ -9921,7 +9999,7 @@ const Cinema = {
     c.strokeStyle = '#d9a441'; c.lineWidth = 3; c.stroke();
     this.drape(c, -R, 0, R + sx - 12, 276, t); this.drape(c, sx + sc.w + 12, 0, R - (sx + sc.w) - 12, 276, t + 2);
     // 스크린: 친구가 보는 영상의 그림, 아니면 안내
-    const lead = this.leader(), v = lead ? lead.cn.vid : this.list[0] && this.list[0].id, im = v && this.thumb(v);
+    const lead = this.leader(), v = lead ? lead.cn.vid : this.now() && this.now().id, im = v && this.thumb(v);
     c.save(); c.beginPath(); c.rect(sx, sc.y, sc.w, sc.h); c.clip();
     c.fillStyle = '#f7f1e3'; c.fillRect(sx, sc.y, sc.w, sc.h);
     if (im) c.drawImage(im, sx, sc.y, sc.w, sc.h);
@@ -11312,10 +11390,8 @@ const Render = {
     Particles.drawGlow(ctx, wx => (wx - this.camX) * this.scale, wy => (wy - this.camY) * this.scale, this.scale);
     const stHere = World.stageAtPx(Player.x, Player.y);
     if (stHere === MAP.VILLAGE) {
-      const cs = Cinema.site();
       this.drawEdgeArrow(World.door.x * T + T / 2, World.door.y * T, '🏠', '');
-      if (cs) this.drawEdgeArrow((cs.x + 2.5) * T, (cs.y + 1) * T, '🎬', '');
-    }
+    } else if (stHere === MAP.CINE) this.drawEdgeArrow((World.cinema.x + 2.5) * T, (World.cinema.y + 4) * T, '🎬', '');
     for (const p of World.portals || []) if (p.map === stHere && (p.side === 'N' || p.boat || p.toMap === MAP.VILLAGE || stHere === MAP.VILLAGE)) this.drawEdgeArrow((p.x + 0.5) * T, (p.y + 0.5) * T, MAP_INFO[p.toMap][0], '🚪');
     const peers = Multi.visiblePeers().filter(p => World.stageAtPx(p.x, p.y) === stHere);
     const boss = Monsters.bossIn(World.stageAtPx(Player.x, Player.y));
@@ -11443,13 +11519,17 @@ const Render = {
       }
     }
     for (const g of World.closedGates || []) {
-      if (World.portalAt.has(g.y * World.w + g.x) || g.side === 'W') continue; // 열린 북문, 서문은 🎬 영화관
+      if (World.portalAt.has(g.y * World.w + g.x)) continue; // 열린 문
       if (Math.abs(g.x * T - this.camX - viewW / 2) < viewW && Math.abs(g.y * T - this.camY - viewH / 2) < viewH) {
         this.later(ctx => this.mapSign(ctx, (g.x + 0.5) * T, g.y * T + T * 1.7, '🚧', tr('준비 중', 'Coming soon'), '#757575'));
       }
     }
-    const cs = Cinema.site();
-    if (cs && Math.abs((cs.x + 2.5) * T - this.camX - viewW / 2) < viewW && Math.abs(cs.y * T - this.camY - viewH / 2) < viewH) drawables.push({ y: (cs.y + cs.h) * T - 1, draw: () => this.hd(c => this.drawCinema(c, cs, time)) });
+    const cs = World.cinema;
+    if (cs && Math.abs((cs.x + 2.5) * T - this.camX - viewW / 2) < viewW && Math.abs((cs.y + 2) * T - this.camY - viewH / 2) < viewH) {
+      drawables.push({ y: (cs.y + cs.h) * T - 1, draw: () => this.hd(c => this.drawCinema(c, cs, time)) });
+      drawables.push({ y: (cs.board.y + 1) * T - 1, draw: () => this.hd(c => this.drawNowShowing(c, cs.board, time)) });
+    }
+    if (Game.planting) drawables.push({ y: (Game.planting.y + 0.7) * T, draw: () => this.hd(c => this.drawPlanting(c, Game.planting)) });
     if (Game.guide) drawables.push({ y: -1, draw: () => this.hd(c => this.drawGuide(c, time)) });
     if (Game.fish) drawables.push({ y: Player.y + 1, draw: () => this.hd(c => this.drawFishing(c, time)) });
     for (const tw of World.towers || []) {
@@ -11547,10 +11627,11 @@ const Render = {
   drawTarget(time) {
     if (Game.state !== 'play') return;
     const ctx = this.ctx, block = Game.heldBlock;
-    const spot = block ? Game.placeTile() : Game.digTile();
+    const seed = Game.seedTile(), spot = seed ? (seed.ok || RIPE.has(World.tile(seed.x, seed.y)) ? seed : null) : block ? Game.placeTile() : Game.digTile();
     const t = spot || Game.frontTile();
     let color = null;
-    if (block) color = spot ? 'rgba(76,175,80,.9)' : 'rgba(229,57,53,.7)';
+    if (seed && seed.ok) color = 'rgba(255,241,118,.95)';
+    else if (block) color = spot ? 'rgba(76,175,80,.9)' : 'rgba(229,57,53,.7)';
     else if (spot && !Monsters.anyInFront()) color = `rgba(255,255,255,${0.55 + Math.sin(time * 6) * 0.25})`;
     if (!color) return;
     if (block && spot) this.hd(c => { c.globalAlpha = 0.6; c.drawImage(blockArt(ITEMS[block].tile).canvas, t.x * T, t.y * T, T, T); });
@@ -11645,8 +11726,7 @@ const Render = {
     }
     for (const mz of World.mazes || []) if (World.tile(mz.goal.x, mz.goal.y) === TILE.CHEST) mark(mz.goal.x, mz.goal.y, '🎁');
     for (const p of World.portals || []) if (p.map === st) mark(p.x, p.y, MAP_INFO[p.toMap][0]);
-    const cs = st === MAP.VILLAGE && Cinema.site();
-    if (cs) mark(cs.x + 1.5, cs.y + 0.5, '🎬');
+    if (st === MAP.CINE) mark(World.cinema.x + 2, World.cinema.y + 2, '🎬');
     const bench = World.stationIn(st);
     if (bench) mark(bench.x, bench.y, STATION_EMOJI[bench.kind]);
     for (const b of World.town || []) if (World.tile(b.x, b.y) === TILE.STATION) mark(b.x + townSize(b) / 2 - 0.5, b.y + townSize(b) / 2 - 0.5, Town.built(b.id) ? b.def.emoji : '🏚️');
@@ -11695,19 +11775,6 @@ const Render = {
       rect(cx + T * 0.55 - 9, by - 40, 21, 14, '#a1683a');
       c.font = `11px ${FONT_EMOJI}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#000';
       c.fillText(d.emoji, cx + T * 0.55 + 1.5, by - 33);
-    } else if (b.id === 'farm') {
-      // 울타리 친 밭 + 당근 줄
-      rect(x0 + 2, by - T * 1.5, w - 4, T * 1.4, '#6d4c41');
-      for (let r = 0; r < 3; r++) {
-        rect(x0 + 6, by - T * 1.35 + r * 14, w - 12, 6, '#5d4037');
-        for (let k = 0; k < 5; k++) {
-          const px = x0 + 10 + k * ((w - 20) / 4), py = by - T * 1.35 + r * 14;
-          c.fillStyle = '#43a047'; c.beginPath(); c.ellipse(px, py - 1, 2.5, 4.5, Math.sin(time * 2 + k + r) * 0.2, 0, Math.PI * 2); c.fill();
-          c.fillStyle = '#fb8c00'; c.fillRect(px - 1.5, py + 2, 3, 3);
-        }
-      }
-      for (let k = 0; k <= 6; k++) rect(x0 + 1 + k * ((w - 4) / 6), by - T * 1.6, 2.5, T * 1.55, '#a1683a');
-      rect(x0, by - T * 1.45, w, 2.5, '#8d5a2b'); rect(x0, by - 6, w, 2.5, '#8d5a2b');
     } else if (b.id === 'pen') {
       // 우리 바닥 (풀밭 + 흙 자국) + 뒤 · 옆 울타리 + 짚더미 + 물통 + 밥그릇. 앞 울타리는 drawPenFront (동물 앞에)
       const top = y0 + T * 0.45;
@@ -11830,7 +11897,7 @@ const Render = {
     });
     // 이름 / 진행 막대 (글자는 맨 위에)
     this.later(ctx => {
-      const sx = cx, sy = built ? (b.id === 'pen' ? y0 + T * 0.45 - 24 : by - T * (b.id === 'farm' ? 1.75 : b.id === 'light' ? 3.7 : b.id === 'kitchen' || b.id === 'forge' ? 2.65 : 2.3)) : by - T * 1.45;
+      const sx = cx, sy = built ? (b.id === 'pen' ? y0 + T * 0.45 - 24 : by - T * (b.id === 'light' ? 3.7 : b.id === 'kitchen' || b.id === 'forge' ? 2.65 : 2.3)) : by - T * 1.45;
       ctx.save();
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if (built) {
@@ -11960,20 +12027,56 @@ const Render = {
     const sx = ns ? cx : cx + (p.side === 'E' ? -T * 1.3 : T * 1.3), sy = ns ? (p.side === 'N' ? (p.y + 1) * T - 48 : p.y * T - 24) : cy - T * 1.9;
     this.later(ctx => this.mapSign(ctx, sx, sy, e, tr(ko, en), '#5d4037'));
   },
-  // 🎬 영화관 건물 (마을 서쪽 길 끝): 간판 전구가 차례로 반짝, 문에서 나오는 빛
+  // 🥕 심는 모습: 앞칸에 판 구멍 + 손에서 쏙 들어가는 먹이 + 덮는 흙
+  drawPlanting(c, p) {
+    const x = (p.x + 0.5) * T, y = (p.y + 0.8) * T, k = clamp(p.t / 0.2, 0, 1), f = clamp((p.t - 0.2) / 0.3, 0, 1), m = clamp((p.t - 0.5) / 0.3, 0, 1);
+    c.save();
+    c.fillStyle = '#8d6242'; c.beginPath(); c.ellipse(x, y, 11 * k, 5 * k, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#4a2d1a'; c.beginPath(); c.ellipse(x, y, 8 * k * (1 - m), 3.6 * k * (1 - m), 0, 0, Math.PI * 2); c.fill();
+    const im = TileArt.img[p.food === 'carrot' ? 'crop_carrot' : 'crop_apple'];
+    if (f < 1 && im) {
+      const sx = Player.x + (x - Player.x) * f, sy = Player.y - 14 + (y - Player.y + 10) * f - Math.sin(f * Math.PI) * 14, s = 18 * (1 - f * 0.35), w = s * im.width / im.height;
+      c.drawImage(im, sx - w / 2, sy - s / 2, w, s);
+    }
+    if (m > 0) { c.fillStyle = '#a0744d'; c.beginPath(); c.ellipse(x, y - 2 * m, 10 * m, 5 * m, 0, Math.PI, 0); c.fill(); }
+    c.restore();
+  },
+  // 🎬 영화관 건물: 간판 전구가 차례로 반짝, 문에서 나오는 빛
   drawCinema(c, s, time) {
     const im = TileArt.img.cinema, w = s.w * T, x = s.x * T + w / 2, y = (s.y + s.h) * T, h = im ? w * im.height / im.width : 130;
     c.save();
     c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(x, y - 2, w * 0.47, 8, 0, 0, Math.PI * 2); c.fill();
     if (im) c.drawImage(im, x - w / 2, y - h, w, h);
     else { TileArt.start(); c.fillStyle = '#c62828'; c.beginPath(); c.roundRect(x - w / 2, y - h, w, h, 10); c.fill(); }
-    const gl = c.createRadialGradient(x, y - 2, 3, x, y - 2, 40);
+    const gl = c.createRadialGradient(x, y - 2, 3, x, y - 2, w / 4);
     gl.addColorStop(0, `rgba(255,236,150,${0.5 + 0.15 * Math.sin(time * 3)})`); gl.addColorStop(1, 'rgba(255,236,150,0)');
-    c.fillStyle = gl; c.beginPath(); c.ellipse(x, y - 1, 40, 13, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = gl; c.beginPath(); c.ellipse(x, y - 1, w / 4, w / 12, 0, 0, Math.PI * 2); c.fill();
     if (im) { // 빈 간판에 글자
-      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#b71c1c'; c.font = `900 15px ${FONT_UI}`;
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#b71c1c'; c.font = `900 ${Math.round(w * 0.094)}px ${FONT_UI}`;
       c.fillText(tr('영화관', 'CINEMA'), x + w * CINE_SIGN[0], y - h * (1 - CINE_SIGN[1]));
     }
+    c.restore();
+  },
+  // 🎬 영화관 앞 "상영중" 간판: 지금 상영하는 영상의 대표 그림 + 제목 (Cinema.now 와 같이 저절로 바뀐다)
+  drawNowShowing(c, b, time) {
+    const w = b.w * T, x = b.x * T, y = (b.y + 1) * T - 3, pad = 7, tw = w - pad * 2, th = tw * 9 / 16, hh = 26, fh = 21, h = hh + th + fh + 6, top = y - 13 - h, v = Cinema.now();
+    c.save();
+    c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.ellipse(x + w / 2, y, w * 0.48, 6, 0, 0, Math.PI * 2); c.fill();
+    for (const px of [x + 20, x + w - 28]) { c.fillStyle = '#5d4037'; c.fillRect(px, y - 20, 8, 20); c.fillStyle = '#8d6e63'; c.fillRect(px, y - 20, 3, 20); }
+    c.fillStyle = '#7f1019'; c.strokeStyle = '#d9a441'; c.lineWidth = 3;
+    c.beginPath(); c.roundRect(x, top, w, h, 9); c.fill(); c.stroke();
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `900 17px ${FONT_UI}`; c.fillStyle = '#ffe082'; c.fillText(tr('🎬 상영중', '🎬 NOW SHOWING'), x + w / 2, top + hh / 2 + 2);
+    for (let i = 0; i < 4; i++) for (const d of [-1, 1]) { // 반짝이는 전구
+      c.fillStyle = (Math.floor(time * 3) + i) % 2 ? '#fff59d' : '#b8860b';
+      c.beginPath(); c.arc(x + w / 2 + d * (tw / 2 - 4 - i * 8), top + hh / 2 + 1, 2.2, 0, Math.PI * 2); c.fill();
+    }
+    const im = v && Cinema.thumb(v.id);
+    c.fillStyle = '#2b1218'; c.fillRect(x + pad, top + hh, tw, th);
+    if (im) c.drawImage(im, x + pad, top + hh, tw, th);
+    else { c.font = `34px ${FONT_EMOJI}`; c.fillStyle = '#fff'; c.fillText('🍿', x + w / 2, top + hh + th / 2); }
+    c.font = `900 13px ${FONT_UI}`; c.fillStyle = '#fff';
+    c.fillText(v ? v.ko : tr('준비 중', 'Coming soon'), x + w / 2, top + hh + th + fh / 2 + 2, tw);
     c.restore();
   },
   // ⛵ 배: 문 칸 옆 바다에 떠 있다 (반짝이는 칸을 밟으면 탄다)
@@ -13456,7 +13559,7 @@ const Game = {
     this.xp = Math.max(0, bag.xp | 0);
     this.cls = CLASSES[bag.cls] ? bag.cls : null;
     this.kid = !!bag.kid;
-    this.farm = Array.from({ length: FARM_PLOTS }, (_, i) => { const p = (bag.farm || [])[i]; return p && CROPS[p.c] ? { c: p.c, at: +p.at || 0 } : null; });
+    for (const p of bag.farm || []) { const o = p && OLD_CROPS[p.c]; if (o) this.inventory[o.give] = (this.inventory[o.give] | 0) + o.n; } // 예전 밭에 심어 둔 것
     // 🐾 예전 (v173 까지) 내 우리: 공동 우리로 옮길 때까지 가방에 둔다 (Village.migratePen)
     this.oldPen = (bag.pen || []).map(p => penNorm(p && p.id || penId(), p)).filter(Boolean);
     this.quests = (bag.quests || []).filter(q => q && NPCS[q.npc] && q.npc !== 'granny' && (RAIDS_ON || !(q.k === 'act' && ['raid', 'fix'].includes(q.t)))).slice(0, QUEST_MAX);
@@ -13465,7 +13568,7 @@ const Game = {
   },
 
   bagItems() {
-    return { v: BAG_V, gv: 2, inventory: this.inventory, equip: this.equip, gear: this.gear || [], quick: this.quick, seen: [...this.seen], picked: this.picked, lastWeapon: this.lastWeapon, kills: this.kills, lv: this.level, xp: this.xp, cls: this.cls, kid: this.kid, farm: this.farm, pen: this.oldPen || [], quests: this.quests };
+    return { v: BAG_V, gv: 2, inventory: this.inventory, equip: this.equip, gear: this.gear || [], quick: this.quick, seen: [...this.seen], picked: this.picked, lastWeapon: this.lastWeapon, kills: this.kills, lv: this.level, xp: this.xp, cls: this.cls, kid: this.kid, pen: this.oldPen || [], quests: this.quests };
   },
 
   // 가방 + 누구 것인지(owner: 이름) + 마지막으로 바뀐 때(t). 바뀌었을 때만 t 를 새로
@@ -13961,6 +14064,7 @@ const Game = {
     this.checkPortal(dt);
     this.checkMaze();
     this.updateFish(dt);
+    this.updatePlanting(dt);
     this.checkStation();
     Town.check(); this.renderAction();
     Monsters.touch();
@@ -13978,7 +14082,7 @@ const Game = {
       if (Town.near && !Monsters.anyInFront()) { Town.open(Town.near); return; }
       Player.swingT = 0.25;
       if (this.heldBlock) { this.place(); return; }
-      if (this.heldFood) { this.throwFood(); return; }
+      if (this.heldFood) { if (!this.plantFood()) this.throwFood(); return; }
       if (this.heldPotion) { this.drink(this.heldPotion); return; }
       if (this.castLine()) return;
       Sfx.swing();
@@ -14039,7 +14143,7 @@ const Game = {
     const f = this.frontTile(), me = { x: Math.floor(Player.x / T), y: Math.floor(Player.y / T) };
     if (World.diggable(f.x, f.y) && !(DIG[World.tile(f.x, f.y)].after === TILE.WATER && this.someoneOn(f.x, f.y))) return f;
     // 밟고 있는 칸은 꽃과 네잎클로버만 (발밑 풀밭을 캐지 않게)
-    return [TILE.FLOWER, TILE.LUCKY].includes(World.tile(me.x, me.y)) ? me : null;
+    return [TILE.FLOWER, TILE.LUCKY, ...RIPE].includes(World.tile(me.x, me.y)) ? me : null;
   },
 
   // 그 칸에 나나 다른 사람의 몸이 걸쳐 있는지
@@ -14078,6 +14182,7 @@ const Game = {
     const ok = await Multi.editTile(i, tt, under ?? dig.after ?? (World.base[i] === TILE.SAND ? TILE.SAND : TILE.GRASS));
     this.busy = false;
     if (ok) dig.gives.forEach(type => this.addItem(type));
+    if (ok && RIPE.has(tt)) { this.gainXp(3); Quests.onAct('harvest'); }
     if (ok && tt === TILE.LUCKY) this.onClover();
   },
 
@@ -14136,7 +14241,7 @@ const Game = {
     // 다리는 물/낭떠러지/바다 위에만 (탄 사이 테두리는 안 된다), 나머지는 풀밭/모래에만
     if (next === TILE.BRIDGE ? !BRIDGE_ON.has(tt) : !PLACE_ON.has(tt)) return false;
     if (World.isEdge(tx, ty)) return false; // 맵 테두리
-    if (Cinema.inSite(tx, ty)) return false; // 🎬 영화관 자리
+    if (Cinema.inSite(tx, ty) || Cinema.inSite(tx, ty - 1) || Cinema.inSite(tx, ty - 2)) return false; // 🎬 영화관 문과 그 앞
     if (tx === World.door.x && ty > World.door.y && ty <= World.door.y + 4) return false;
     if (Crew.taken(tx, ty)) return false; // ⚒️ 대장간 앞마당
     const x0 = tx * T, y0 = ty * T;
@@ -14167,6 +14272,54 @@ const Game = {
         Player.x = Math.floor(Player.x / T) * T + T / 2;
         Player.y = Math.floor(Player.y / T) * T + T / 2;
       }
+    }
+    this.renderInventory();
+  },
+
+  // 🥕 밭에서 당근 · 사과를 들고 있으면 심을 앞칸 { x, y, ok 심을 수 있나 }. 밭이 아니면 null (던진다)
+  seedTile() {
+    if (!CROPS[this.heldFood] || Buddy.on) return null;
+    const f = this.frontTile();
+    return Farm.field(f.x, f.y) ? { ...f, ok: Farm.free(f.x, f.y) } : null;
+  },
+  planting: null, // 심는 중 { x, y, food, t, step }
+  // ✋: 밭이면 앞칸에 심기 시작 (다 익은 것이 있으면 거둔다). 밭이 아니면 false
+  plantFood() {
+    const f = this.seedTile();
+    if (!f) return false;
+    if (this.planting || this.busy) return true;
+    if (RIPE.has(World.tile(f.x, f.y))) { Sfx.swing(); this.digAt(f.x, f.y); return true; }
+    if (!f.ok) { Sfx.soft(); return true; }
+    this.planting = { x: f.x, y: f.y, food: this.heldFood, t: 0, step: 0 };
+    return true;
+  },
+  // 심는 모습 (0.9초): 땅 파기 → 쏙 넣기 → 흙 토닥토닥 → 싹
+  updatePlanting(dt) {
+    const p = this.planting;
+    if (!p) return;
+    p.t += dt;
+    const cx = (p.x + 0.5) * T, cy = (p.y + 0.8) * T;
+    const dirt = n => Particles.add(cx, cy, n, { speed: [15, 45], life: [0.25, 0.5], colors: ['#8d6242', '#6d4527', '#b07f56'], size: 2.4, gravity: 160, up: 30 });
+    const at = (t, f) => { if (p.t >= t && p.step < f[0]) { p.step = f[0]; f[1](); } };
+    at(0, [1, () => { Player.swingT = 0.25; Sfx.hit(); dirt(9); }]);
+    at(0.3, [2, () => Sfx.click()]);
+    at(0.55, [3, () => { Player.swingT = 0.2; Sfx.hit(); dirt(6); }]);
+    at(0.75, [4, () => { Player.swingT = 0.2; dirt(5); }]);
+    if (p.t < 0.9) return;
+    this.planting = null;
+    this.finishPlanting(p);
+  },
+  async finishPlanting(p) {
+    if (!((this.inventory[p.food] | 0) > 0) || !Farm.free(p.x, p.y) || this.busy) { Sfx.soft(); return; }
+    this.inventory[p.food]--;
+    this.busy = true;
+    const ok = await Multi.editTile(p.y * World.w + p.x, TILE.GRASS, CROPS[p.food].plant);
+    this.busy = false;
+    if (!ok) this.inventory[p.food]++;
+    else {
+      if (!this.inventory[p.food]) this.picked = this.lastWeapon;
+      Sfx.pickup();
+      for (let k = 0; k < 3; k++) Floaters.add((p.x + 0.5) * T + (k - 1) * 11, p.y * T + 4, k === 1 ? '🌱' : '✨', k === 1 ? 17 : 12);
     }
     this.renderInventory();
   },
@@ -14732,7 +14885,7 @@ const Game = {
       Input.reset();
       const rows = [
         ['🚶', '움직이기', 'Move', 'WASD / ← ↑ → ↓', '왼쪽 아래 조이스틱', 'Joystick'],
-        ['✋', '때리기 · 캐기 · 놓기 · 먹이 던지기', 'Hit · Dig · Place · Throw food', 'Space', '✋ 큰 버튼', 'Big ✋ button'],
+        ['✋', '때리기 · 캐기 · 놓기 · 먹이 던지기 · 밭에 심기', 'Hit · Dig · Place · Throw food · Plant', 'Space', '✋ 큰 버튼', 'Big ✋ button'],
         ['🗡️', '손에 들 것 (무기 · 블록 · 음식 · 물약)', 'Hold (weapon · block · food · potion)', '1 / 2 / 3 / 4', '아래 주머니 4칸', '4 pockets at the bottom'],
         ['🔁', '같은 칸의 다음 것', 'Next in the same pocket', 'Q', '같은 칸 한 번 더', 'Tap the pocket again'],
         ['✨', '스킬 (레벨 5 · 10 · 15 · 20 에 하나씩, 💧 마나)', 'Skills (one at level 5, 10, 15, 20, 💧 mana)', 'Z / X / V / R', '✋ 둘레 동그란 단추', 'Round buttons around ✋'],
@@ -15345,10 +15498,11 @@ const Game = {
 
   // 큰 단추: 손에 든 것 + 누르면 하는 일 (때리기 / 놓기 / 던지기 / 마시기, 마을 사람 옆에서는 열기)
   renderAction() {
-    const town = Town.near && !Monsters.anyInFront(), k = town ? 'town' : pouchOf(this.held) || 'weapon', key = `${k}|${this.held}|${Store.settings.lang}`;
+    const town = Town.near && !Monsters.anyInFront(), seed = !town && this.seedTile();
+    const k = town ? 'town' : seed ? (RIPE.has(World.tile(seed.x, seed.y)) ? 'pick' : 'plant') : pouchOf(this.held) || 'weapon', key = `${k}|${this.held}|${Store.settings.lang}`;
     if (key === this.actionKey) return;
     this.actionKey = key;
-    const [ko, en] = { town: ['열기', 'Open'], weapon: ['때리기', 'Hit'], block: ['놓기', 'Place'], food: ['던지기', 'Throw'], potion: ['마시기', 'Drink'] }[k];
+    const [ko, en] = { town: ['열기', 'Open'], weapon: ['때리기', 'Hit'], block: ['놓기', 'Place'], food: ['던지기', 'Throw'], plant: ['심기', 'Plant'], pick: ['거두기', 'Pick'], potion: ['마시기', 'Drink'] }[k];
     $('#btn-action').innerHTML = `${town ? '💬' : iconHtml(WEAPONS[this.held] || ITEMS[this.held])}<em class="act-lab">${tr(ko, en)}</em>`;
   },
 
